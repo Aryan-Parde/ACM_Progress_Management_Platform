@@ -154,9 +154,11 @@ export function DashboardLayout({
       >
         <div className="flex h-16 items-center justify-between border-b border-zinc-800/80 px-5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-indigo-600 font-mono text-sm font-bold text-white shadow">
-              {'</>'}
-            </div>
+            <img
+              src="/acm-logo.png"
+              alt="ACM Logo"
+              className="h-9 w-9 object-contain"
+            />
             <div>
               <p className="text-sm font-bold tracking-tight text-zinc-100">
                 ACM CodeHub
