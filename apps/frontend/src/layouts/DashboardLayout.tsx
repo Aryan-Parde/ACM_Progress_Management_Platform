@@ -155,7 +155,7 @@ export function DashboardLayout({
         <div className="flex h-16 items-center justify-between border-b border-zinc-800/80 px-5">
           <div className="flex items-center gap-2.5">
             <img
-              src="/acm-logo.png"
+              src={`${import.meta.env.BASE_URL}acm-logo.png`}
               alt="ACM Logo"
               className="h-9 w-9 object-contain"
             />

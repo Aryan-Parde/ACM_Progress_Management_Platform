@@ -125,7 +125,7 @@ export function LoginPage() {
                 className="relative flex items-center justify-center gap-2.5"
               >
                 <img
-                  src="/acm-logo.png"
+                  src={`${import.meta.env.BASE_URL}acm-logo.png`}
                   alt="ACM"
                   className="h-8 w-8 object-contain"
                 />
@@ -134,11 +134,28 @@ export function LoginPage() {
                 </h1>
               </div>
 
-              {/* Form card */}
+              {/* Form card with light rotating blue-shades fluorescent glow */}
               <div
-                style={{ transform: 'translateZ(28px)' }}
-                className="relative rounded-xl border border-white/10 bg-zinc-950/85 p-6 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.1)]"
+                style={{ transform: 'translateZ(28px)', transformStyle: 'preserve-3d' }}
+                className="relative"
               >
+                {/* Light diffused rotating outer halo in shades of blue */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-1.5 flex items-center justify-center overflow-hidden rounded-2xl opacity-25 blur-md"
+                >
+                  <div className="aspect-square w-[190%] shrink-0 animate-[spin_7s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_0deg,rgba(147,197,253,0.45)_55deg,rgba(56,189,248,0.55)_115deg,rgba(103,232,249,0.5)_165deg,transparent_225deg,rgba(37,99,235,0.35)_285deg,rgba(96,165,250,0.45)_330deg,transparent_360deg)]" />
+                </div>
+
+                {/* Thin light rotating blue-shades rim around inner black box */}
+                <div className="relative overflow-hidden rounded-xl p-[1.5px] shadow-[0_0_18px_rgba(56,189,248,0.12),0_20px_50px_-12px_rgba(0,0,0,0.9)]">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                  >
+                    <div className="aspect-square w-[190%] shrink-0 animate-[spin_7s_linear_infinite] bg-[conic-gradient(from_0deg,rgba(56,189,248,0.06)_0deg,rgba(191,219,254,0.48)_50deg,rgba(56,189,248,0.58)_105deg,rgba(34,211,238,0.52)_155deg,rgba(56,189,248,0.06)_215deg,rgba(29,78,216,0.36)_275deg,rgba(96,165,250,0.48)_325deg,rgba(56,189,248,0.06)_360deg)]" />
+                  </div>
+                  <div className="relative rounded-[10.5px] bg-zinc-950/92 p-6 shadow-[inset_0_0_12px_rgba(56,189,248,0.06),inset_0_1px_0_0_rgba(224,242,254,0.12)]">
                 <div className="mb-5 flex gap-2 rounded-lg bg-zinc-900 p-1">
                   <button
                     type="button"
@@ -288,6 +305,8 @@ export function LoginPage() {
                       ))}
                     </div>
                   )}
+                </div>
+                </div>
                 </div>
               </div>
             </div>

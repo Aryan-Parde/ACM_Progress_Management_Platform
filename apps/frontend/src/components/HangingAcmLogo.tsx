@@ -532,7 +532,7 @@ export function HangingAcmLogo({
 
               {/* Subtle 3D back thickness silhouette for realism while spinning */}
               <img
-                src="/acm-logo.png"
+                src={`${import.meta.env.BASE_URL}acm-logo.png`}
                 alt=""
                 aria-hidden="true"
                 draggable={false}
@@ -542,7 +542,7 @@ export function HangingAcmLogo({
 
               {/* Main Hanging ACM Diamond */}
               <img
-                src="/acm-logo.png"
+                src={`${import.meta.env.BASE_URL}acm-logo.png`}
                 alt="Interactive Hanging ACM Logo"
                 draggable={false}
                 className={`relative h-44 w-44 object-contain transition-[filter] duration-300 sm:h-52 sm:w-52 ${

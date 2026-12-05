@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
+  base:
+    process.env.VITE_BASE_PATH ||
+    (process.env.GITHUB_ACTIONS ? '/ACM_Progress_Management_Platform/' : '/'),
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
