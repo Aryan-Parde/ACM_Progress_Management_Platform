@@ -1,0 +1,299 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  Award,
+  Bell,
+  CalendarDays,
+  CheckCheck,
+  Code2,
+  Flame,
+  GraduationCap,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  ScrollText,
+  Settings,
+  Shield,
+  Sliders,
+  Trophy,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import type { AppNotification, UserRole } from '@acm-codehub/shared';
+import { useAuth } from '../context/AuthContext';
+import { apiRequest } from '../services/api';
+
+export type NavKey =
+  | 'dashboard'
+  | 'potd'
+  | 'progress'
+  | 'profiles'
+  | 'leaderboard'
+  | 'achievements'
+  | 'settings'
+  | 'my-members'
+  | 'potd-manage'
+  | 'verify'
+  | 'group-analytics'
+  | 'members-admin'
+  | 'mentors-admin'
+  | 'club-analytics'
+  | 'contest-attendance'
+  | 'batches'
+  | 'integrations'
+  | 'audit-logs';
+
+interface NavItem {
+  key: NavKey;
+  label: string;
+  icon: ReactNode;
+}
+
+const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
+  member: [
+    { key: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { key: 'potd', label: 'Daily POTD', icon: <Flame className="h-4 w-4" /> },
+    { key: 'progress', label: 'My Progress', icon: <Code2 className="h-4 w-4" /> },
+    { key: 'profiles', label: 'My Profiles', icon: <UserCheck className="h-4 w-4" /> },
+    { key: 'leaderboard', label: 'Leaderboard', icon: <Trophy className="h-4 w-4" /> },
+    { key: 'achievements', label: 'Achievements', icon: <Award className="h-4 w-4" /> },
+    { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
+  ],
+  mentor: [
+    { key: 'dashboard', label: 'Group Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { key: 'my-members', label: 'Mentee Analytics', icon: <Users className="h-4 w-4" /> },
+    { key: 'potd-manage', label: 'POTD & Rotation', icon: <Flame className="h-4 w-4" /> },
+    { key: 'verify', label: 'Verify Submissions', icon: <CheckCheck className="h-4 w-4" /> },
+    { key: 'leaderboard', label: 'Leaderboards', icon: <Trophy className="h-4 w-4" /> },
+  ],
+  core: [
+    { key: 'dashboard', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { key: 'members-admin', label: 'Member Management', icon: <Users className="h-4 w-4" /> },
+    { key: 'mentors-admin', label: 'Mentor & Rotation', icon: <Shield className="h-4 w-4" /> },
+    { key: 'potd-manage', label: 'POTD Management', icon: <Flame className="h-4 w-4" /> },
+    { key: 'verify', label: 'Verify Submissions', icon: <CheckCheck className="h-4 w-4" /> },
+    { key: 'club-analytics', label: 'Platform Analytics', icon: <Code2 className="h-4 w-4" /> },
+    { key: 'contest-attendance', label: 'Contest Attendance', icon: <CalendarDays className="h-4 w-4" /> },
+    { key: 'leaderboard', label: 'Leaderboards', icon: <Trophy className="h-4 w-4" /> },
+    { key: 'batches', label: 'Academic Batches', icon: <GraduationCap className="h-4 w-4" /> },
+    { key: 'integrations', label: 'Integrations & Scoring', icon: <Sliders className="h-4 w-4" /> },
+    { key: 'audit-logs', label: 'Audit Logs', icon: <ScrollText className="h-4 w-4" /> },
+    { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
+  ],
+};
+
+interface DashboardLayoutProps {
+  activeNav: NavKey;
+  onNavigate: (key: NavKey) => void;
+  children: ReactNode;
+}
+
+export function DashboardLayout({
+  activeNav,
+  onNavigate,
+  children,
+}: DashboardLayoutProps) {
+  const { user, logout } = useAuth();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<
+    Array<AppNotification & { read?: boolean }>
+  >([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadNotifications = async () => {
+    try {
+      const res = await apiRequest<{
+        notifications: Array<AppNotification & { read?: boolean }>;
+        unreadCount: number;
+      }>('/notifications');
+      setNotifications(res.notifications);
+      setUnreadCount(res.unreadCount);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    void loadNotifications();
+  }, [activeNav]);
+
+  const markAllRead = async () => {
+    await apiRequest('/notifications/read-all', { method: 'POST' });
+    await loadNotifications();
+  };
+
+  if (!user) return null;
+  const navItems: NavItem[] =
+    user.role === 'mentor' && user.alsoMember
+      ? [
+          ...NAV_BY_ROLE.mentor,
+          { key: 'potd', label: 'My Daily POTD', icon: <Flame className="h-4 w-4" /> },
+          { key: 'progress', label: 'My Progress', icon: <Code2 className="h-4 w-4" /> },
+          { key: 'profiles', label: 'My Profiles', icon: <UserCheck className="h-4 w-4" /> },
+          { key: 'achievements', label: 'Achievements', icon: <Award className="h-4 w-4" /> },
+          { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
+        ]
+      : NAV_BY_ROLE[user.role];
+
+  return (
+    <div className="flex min-h-screen bg-zinc-950 text-zinc-100">
+      {/* Mobile backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/60 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Left Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-zinc-800/80 bg-zinc-900/95 backdrop-blur transition-transform lg:static lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex h-16 items-center justify-between border-b border-zinc-800/80 px-5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-indigo-600 font-mono text-sm font-bold text-white shadow">
+              {'</>'}
+            </div>
+            <div>
+              <p className="text-sm font-bold tracking-tight text-zinc-100">
+                ACM CodeHub
+              </p>
+              <p className="text-[11px] uppercase tracking-wider text-cyan-400">
+                {user.role} portal
+              </p>
+            </div>
+          </div>
+          <button
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+          {navItems.map((item) => {
+            const active = activeNav === item.key;
+            return (
+              <button
+                key={item.key}
+                onClick={() => {
+                  onNavigate(item.key);
+                  setSidebarOpen(false);
+                }}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition ${
+                  active
+                    ? 'bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-500/30'
+                    : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100'
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-zinc-800/80 p-3">
+          <div className="flex items-center justify-between rounded-lg bg-zinc-950/80 px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-zinc-100">
+                {user.name}
+              </p>
+              <p className="truncate text-xs text-zinc-400">{user.email}</p>
+            </div>
+            <button
+              onClick={() => void logout()}
+              title="Sign out"
+              className="ml-2 rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-rose-400"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-zinc-800/80 bg-zinc-950/90 px-4 backdrop-blur lg:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              className="rounded-lg border border-zinc-800 p-2 text-zinc-300 hover:bg-zinc-900 lg:hidden"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <p className="text-xs font-medium text-zinc-400">
+              ACM Competitive Programming Management Platform
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="hidden items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 text-xs text-zinc-400 md:flex">
+              <CalendarDays className="h-3.5 w-3.5 text-cyan-400" />
+              <span>Fall 2026</span>
+            </div>
+
+            <div className="relative">
+              <button
+                onClick={() => setNotifOpen((v) => !v)}
+                className="relative rounded-lg border border-zinc-800 bg-zinc-900/80 p-2 text-zinc-300 transition hover:border-zinc-700 hover:text-white"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-500 px-1 text-[10px] font-bold text-zinc-950">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 rounded-xl border border-zinc-800 bg-zinc-900 p-3 shadow-2xl">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                      Notifications
+                    </span>
+                    <button
+                      onClick={() => void markAllRead()}
+                      className="text-xs text-cyan-400 hover:text-cyan-300"
+                    >
+                      Mark all read
+                    </button>
+                  </div>
+                  <div className="max-h-72 space-y-2 overflow-y-auto">
+                    {notifications.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-zinc-500">
+                        No notifications yet.
+                      </p>
+                    ) : (
+                      notifications.slice(0, 8).map((n) => (
+                        <div
+                          key={n.id}
+                          className={`rounded-lg border p-2.5 text-xs ${
+                            n.read
+                              ? 'border-zinc-800 bg-zinc-950/50 text-zinc-400'
+                              : 'border-cyan-500/30 bg-cyan-500/10 text-zinc-200'
+                          }`}
+                        >
+                          <p className="font-semibold">{n.title}</p>
+                          <p className="mt-0.5 text-zinc-400">{n.message}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

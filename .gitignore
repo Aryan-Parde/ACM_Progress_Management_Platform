@@ -1,0 +1,8 @@
+node_modules
+dist
+.env
+.env.local
+.auth-store
+*.log
+coverage
+.DS_Store

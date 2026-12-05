@@ -1,0 +1,330 @@
+import { useEffect, useState } from 'react';
+import {
+  Award,
+  CheckCircle2,
+  ExternalLink,
+  Flame,
+  MessageSquare,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
+import type {
+  MemberCpProfile,
+  MentorFeedback,
+  MentorRecord,
+  PotdRecord,
+  PotdSubmission,
+  UserProfile,
+} from '@acm-codehub/shared';
+import { apiRequest } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { StatCard } from '../components/StatCard';
+import { StatusBadge } from '../components/StatusBadge';
+import { ActivityHeatmap } from '../components/ActivityHeatmap';
+import type { NavKey } from '../layouts/DashboardLayout';
+
+interface MemberProfileResponse {
+  member: UserProfile;
+  mentor: MentorRecord | null;
+  cpProfile: MemberCpProfile | null;
+  acmStats: {
+    potdsSubmitted: number;
+    potdsVerified: number;
+  };
+  feedback: MentorFeedback[];
+}
+
+export function MemberDashboardPage({
+  onNavigate,
+}: {
+  onNavigate: (k: NavKey) => void;
+}) {
+  const { user } = useAuth();
+  const [profileData, setProfileData] = useState<MemberProfileResponse | null>(
+    null
+  );
+  const [todayPotd, setTodayPotd] = useState<{
+    potd: PotdRecord | null;
+    mySubmission: PotdSubmission | null;
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user) return;
+    Promise.all([
+      apiRequest<MemberProfileResponse>(`/profiles/${user.id}`),
+      apiRequest<{ potd: PotdRecord | null; mySubmission: PotdSubmission | null }>(
+        '/potd/today'
+      ),
+    ])
+      .then(([p, potd]) => {
+        setProfileData(p);
+        setTodayPotd(potd);
+      })
+      .finally(() => setLoading(false));
+  }, [user]);
+
+  if (loading || !profileData) {
+    return (
+      <div className="py-12 text-center text-sm text-zinc-400">
+        Loading your CodeHub dashboard...
+      </div>
+    );
+  }
+
+  const cp = profileData.cpProfile;
+  const totalCpSolved =
+    (cp?.leetcode?.totalSolved ?? 0) +
+    (cp?.codeforces?.solvedCount ?? 0) +
+    (cp?.codechef?.solvedCount ?? 0);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-white">
+            Welcome back, {profileData.member.name}
+          </h1>
+          <p className="text-sm text-zinc-400">
+            {profileData.member.branch} · Class of {profileData.member.academicYear}
+            {profileData.mentor && (
+              <>
+                {' '}
+                · Mentor:{' '}
+                <span className="font-medium text-cyan-300">
+                  {profileData.mentor.name}
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+        <button
+          onClick={() => onNavigate('profiles')}
+          className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
+        >
+          Manage CP Profiles
+        </button>
+      </div>
+
+      {/* Top KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Total CP Solved"
+          value={totalCpSolved}
+          sublabel="LeetCode + Codeforces + CodeChef"
+          icon={<TrendingUp className="h-5 w-5" />}
+          accent="cyan"
+        />
+        <StatCard
+          label="Verified POTDs"
+          value={profileData.acmStats.potdsVerified}
+          sublabel={`${profileData.acmStats.potdsSubmitted} submitted total`}
+          icon={<CheckCircle2 className="h-5 w-5" />}
+          accent="emerald"
+        />
+        <StatCard
+          label="Current Streak"
+          value={`${cp?.leetcode?.currentStreak ?? 0}d`}
+          sublabel={`${cp?.leetcode?.activeDays ?? 0} active days`}
+          icon={<Flame className="h-5 w-5" />}
+          accent="amber"
+        />
+        <StatCard
+          label="Best Contest Rating"
+          value={
+            Math.max(
+              cp?.leetcode?.contestRating ?? 0,
+              cp?.codeforces?.rating ?? 0,
+              cp?.codechef?.rating ?? cp?.codechef?.highestRating ?? 0
+            ) || '—'
+          }
+          sublabel="Peak across LC / CF / CC"
+          icon={<Award className="h-5 w-5" />}
+          accent="indigo"
+        />
+      </div>
+
+      {/* Today's POTD + Unified CP Summary */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5 lg:col-span-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Flame className="h-5 w-5 text-amber-400" />
+              <h2 className="text-base font-semibold text-white">
+                Problem of the Day
+              </h2>
+            </div>
+            {todayPotd?.mySubmission ? (
+              <StatusBadge status={todayPotd.mySubmission.status} />
+            ) : (
+              <StatusBadge status="Not Started" />
+            )}
+          </div>
+
+          {todayPotd?.potd ? (
+            <div className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs text-cyan-400">
+                  {todayPotd.potd.id}
+                </span>
+                <span className="text-lg font-bold text-white">
+                  {todayPotd.potd.title}
+                </span>
+                <StatusBadge status={todayPotd.potd.difficulty} />
+              </div>
+              <p className="text-sm text-zinc-400">
+                {todayPotd.potd.description ||
+                  'Solve today’s challenge and submit your accepted submission URL for mentor verification.'}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {todayPotd.potd.topics.map((t) => (
+                  <span
+                    key={t}
+                    className="rounded-md bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300"
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <a
+                  href={todayPotd.potd.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
+                >
+                  Open on {todayPotd.potd.platform}
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <button
+                  onClick={() => onNavigate('potd')}
+                  className="rounded-lg bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
+                >
+                  {todayPotd.mySubmission
+                    ? 'View / Update Submission'
+                    : 'Submit Completion'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-4 text-sm text-zinc-500">
+              No POTD published yet for today.
+            </p>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5 lg:col-span-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-white">
+              Connected Platforms
+            </h2>
+            <Sparkles className="h-4 w-4 text-cyan-400" />
+          </div>
+          <div className="mt-4 overflow-hidden rounded-lg border border-zinc-800">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-zinc-950/70 text-xs uppercase text-zinc-400">
+                <tr>
+                  <th className="px-3 py-2">Platform</th>
+                  <th className="px-3 py-2">Rating</th>
+                  <th className="px-3 py-2 text-right">Solved</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800/70 font-mono text-xs">
+                <tr>
+                  <td className="px-3 py-2.5 font-sans font-medium text-amber-300">
+                    LeetCode
+                  </td>
+                  <td className="px-3 py-2.5 text-zinc-200">
+                    {cp?.leetcode?.contestRating ?? '—'}
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-zinc-200">
+                    {cp?.leetcode?.totalSolved ?? 0}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2.5 font-sans font-medium text-cyan-300">
+                    Codeforces
+                  </td>
+                  <td className="px-3 py-2.5 text-zinc-200">
+                    {cp?.codeforces?.rating ?? '—'}
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-zinc-200">
+                    {cp?.codeforces?.solvedCount ?? 0}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2.5 font-sans font-medium text-emerald-300">
+                    CodeChef
+                  </td>
+                  <td className="px-3 py-2.5 text-zinc-200">
+                    {cp?.codechef?.rating ?? '—'}
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-zinc-200">
+                    {cp?.codechef?.solvedCount ?? 0}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-[11px] text-zinc-500">
+            Raw platform ratings are kept separate; club rank uses the weighted
+            ACM Performance Score.
+          </p>
+        </div>
+      </div>
+
+      {/* Heatmap + Mentor Feedback */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+          <h2 className="mb-4 text-base font-semibold text-white">
+            Daily Activity Heatmap
+          </h2>
+          <ActivityHeatmap calendar={cp?.leetcode?.submissionCalendar ?? {}} />
+        </div>
+
+        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+          <div className="mb-3 flex items-center gap-2">
+            <MessageSquare className="h-4 w-4 text-indigo-400" />
+            <h2 className="text-base font-semibold text-white">
+              Mentor Feedback
+            </h2>
+          </div>
+          {profileData.feedback.length === 0 ? (
+            <p className="text-sm text-zinc-500">
+              No mentor feedback recorded yet.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {profileData.feedback.slice(0, 3).map((fb) => (
+                <div
+                  key={fb.id}
+                  className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
+                >
+                  <div className="flex items-center justify-between text-xs text-zinc-400">
+                    <span className="font-semibold text-indigo-300">
+                      {fb.mentorName}
+                    </span>
+                    <span>{fb.createdAt.slice(0, 10)}</span>
+                  </div>
+                  <p className="mt-1.5 text-sm text-zinc-200">{fb.message}</p>
+                  {fb.focusTopics.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {fb.focusTopics.map((topic) => (
+                        <span
+                          key={topic}
+                          className="rounded bg-indigo-500/15 px-2 py-0.5 text-[11px] text-indigo-300"
+                        >
+                          Focus: {topic}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

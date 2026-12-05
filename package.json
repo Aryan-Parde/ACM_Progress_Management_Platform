@@ -1,0 +1,23 @@
+{
+  "name": "acm-codehub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ACM CodeHub — Centralized Competitive Programming Management Platform",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,green \"npm run dev --workspace=@acm-codehub/backend\" \"npm run dev --workspace=@acm-codehub/frontend\"",
+    "dev:backend": "npm run dev --workspace=@acm-codehub/backend",
+    "dev:frontend": "npm run dev --workspace=@acm-codehub/frontend",
+    "dev:worker": "npm run dev --workspace=@acm-codehub/worker",
+    "build": "npm run build --workspace=@acm-codehub/shared && npm run build --workspace=@acm-codehub/backend && npm run build --workspace=@acm-codehub/worker && npm run build --workspace=@acm-codehub/frontend",
+    "test": "npm run test --workspace=@acm-codehub/shared && npm run test --workspace=@acm-codehub/backend && npm run test --workspace=@acm-codehub/frontend",
+    "typecheck": "npm run typecheck --workspace=@acm-codehub/shared && npm run typecheck --workspace=@acm-codehub/backend && npm run typecheck --workspace=@acm-codehub/worker && npm run typecheck --workspace=@acm-codehub/frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2"
+  }
+}
