@@ -51,7 +51,7 @@ export function LeaderboardPage() {
           <select
             value={mentorFilter}
             onChange={(e) => setMentorFilter(e.target.value)}
-            className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-200"
+            className="rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-200"
           >
             <option value="">All Mentor Groups</option>
             {mentors.map((m) => (
@@ -71,7 +71,7 @@ export function LeaderboardPage() {
             className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
               activeType === t.type
                 ? 'bg-cyan-500 text-zinc-950'
-                : 'border border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
+                : 'border border-zinc-800 bg-zinc-950/90 text-zinc-300 hover:border-zinc-700'
             }`}
           >
             {t.label}
@@ -97,7 +97,7 @@ export function LeaderboardPage() {
             </thead>
             <tbody className="divide-y divide-zinc-800/70">
               {entries.map((row) => (
-                <tr key={row.memberId} className="hover:bg-zinc-900">
+                <tr key={row.memberId} className="hover:bg-zinc-900/50">
                   <td className="font-num py-3 pr-4 text-xs font-bold text-cyan-400">
                     {row.rank <= 3 ? (
                       <span className="inline-flex items-center gap-1">

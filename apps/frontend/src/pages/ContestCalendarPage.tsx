@@ -502,7 +502,7 @@ export function ContestCalendarPage() {
                     isSelected
                       ? 'border-cyan-400 bg-cyan-500/15'
                       : isToday
-                        ? 'border-cyan-500/40 bg-zinc-900/90'
+                        ? 'border-cyan-500/40 bg-zinc-950/90'
                         : 'border-zinc-800/80 bg-zinc-950/60 hover:border-zinc-700'
                   }`}
                 >
@@ -601,7 +601,7 @@ export function ContestCalendarPage() {
                           >
                             {ev.platform}
                           </span>
-                          <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[10px] capitalize text-zinc-400">
+                          <span className="rounded bg-black/50 px-1.5 py-0.5 text-[10px] capitalize text-zinc-400">
                             {ev.source === 'history' ? 'Past' : ev.source}
                           </span>
                         </div>
@@ -623,7 +623,7 @@ export function ContestCalendarPage() {
                           href={googleCalendarUrl(ev)}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:border-cyan-500/40 hover:text-cyan-300"
+                          className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-300 hover:border-cyan-500/40 hover:text-cyan-300"
                         >
                           <CalendarPlus className="h-3 w-3" />
                           Google Cal
@@ -631,7 +631,7 @@ export function ContestCalendarPage() {
                         <button
                           type="button"
                           onClick={() => downloadIcs(ev)}
-                          className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-700"
+                          className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-700"
                         >
                           <Download className="h-3 w-3" />
                           .ics

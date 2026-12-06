@@ -151,7 +151,7 @@ export function DashboardLayout({
 
       {/* Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-zinc-800/80 bg-zinc-900/95 backdrop-blur transition-transform lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-zinc-800/80 bg-zinc-950/95 backdrop-blur transition-transform lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -247,7 +247,7 @@ export function DashboardLayout({
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-zinc-800/80 bg-black/55 px-4 backdrop-blur-md lg:px-6">
           <div className="flex items-center gap-3">
             <button
-              className="rounded-lg border border-zinc-800 p-2 text-zinc-300 hover:bg-zinc-900 lg:hidden"
+              className="rounded-lg border border-zinc-800 p-2 text-zinc-300 hover:bg-zinc-950 lg:hidden"
               onClick={() => setSidebarOpen(true)}
             >
               <Menu className="h-4 w-4" />
@@ -258,7 +258,7 @@ export function DashboardLayout({
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 text-xs text-zinc-400 md:flex">
+            <div className="hidden items-center gap-1.5 rounded-lg border border-zinc-800/80 bg-zinc-950/90 px-2.5 py-1.5 text-xs text-zinc-400 md:flex">
               <CalendarDays className="h-3.5 w-3.5 text-cyan-400" />
               <span>Fall 2026</span>
             </div>
@@ -266,7 +266,7 @@ export function DashboardLayout({
             <div className="relative">
               <button
                 onClick={() => setNotifOpen((v) => !v)}
-                className="relative rounded-lg border border-zinc-800 bg-zinc-900/80 p-2 text-zinc-300 transition hover:border-zinc-700 hover:text-white"
+                className="relative rounded-lg border border-zinc-800/80 bg-zinc-950/90 p-2 text-zinc-300 transition hover:border-zinc-700 hover:text-white"
               >
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
@@ -277,7 +277,7 @@ export function DashboardLayout({
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-xl border border-zinc-800 bg-zinc-900 p-3 shadow-2xl">
+                <div className="absolute right-0 mt-2 w-80 rounded-xl border border-zinc-800/80 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur-xl">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                       Notifications

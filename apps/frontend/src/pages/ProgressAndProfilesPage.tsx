@@ -746,7 +746,7 @@ export function ProgressAndProfilesPage({
                   yScaleMode: prev.yScaleMode === 'auto' ? 'zero' : 'auto',
                 }))
               }
-              className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-cyan-500/40 hover:text-cyan-300"
+              className="rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-cyan-500/40 hover:text-cyan-300"
             >
               Y-Scale: {graphSettings.yScaleMode === 'auto' ? 'Auto' : '0–Max'}
             </button>

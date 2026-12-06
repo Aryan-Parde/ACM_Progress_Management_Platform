@@ -157,7 +157,7 @@ export function RecentContestsPanel({ contests }: { contests: ContestRecord[] })
           aria-label="All Contest History"
         >
           <div
-            className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl"
+            className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border border-zinc-800/80 bg-zinc-950/95 shadow-2xl backdrop-blur-xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Window Header */}
@@ -182,7 +182,7 @@ export function RecentContestsPanel({ contests }: { contests: ContestRecord[] })
             </div>
 
             {/* Filter Bar */}
-            <div className="space-y-3 border-b border-zinc-800/80 bg-zinc-950/50 px-5 py-3.5">
+            <div className="space-y-3 border-b border-zinc-800/80 bg-black/40 px-5 py-3.5">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -190,7 +190,7 @@ export function RecentContestsPanel({ contests }: { contests: ContestRecord[] })
                   className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                     platformFilter === 'ALL'
                       ? 'bg-cyan-500 font-semibold text-zinc-950'
-                      : 'border border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
+                      : 'border border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
                   }`}
                 >
                   All Platforms
@@ -203,7 +203,7 @@ export function RecentContestsPanel({ contests }: { contests: ContestRecord[] })
                     className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
                       platformFilter === platform
                         ? PLATFORM_BADGE[platform]
-                        : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                        : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
                     }`}
                   >
                     {platform}
@@ -218,7 +218,7 @@ export function RecentContestsPanel({ contests }: { contests: ContestRecord[] })
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search contest name or ID..."
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-1.5 pl-8 pr-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 py-1.5 pl-8 pr-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
 
@@ -228,7 +228,7 @@ export function RecentContestsPanel({ contests }: { contests: ContestRecord[] })
                     setDeltaFilter(e.target.value as 'all' | 'gain' | 'drop')
                   }
                   aria-label="Filter by rating change"
-                  className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200 focus:border-cyan-500 focus:outline-none"
+                  className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 focus:border-cyan-500 focus:outline-none"
                 >
                   <option value="all">All Rating Changes</option>
                   <option value="gain">Positive (+Δ)</option>
@@ -241,7 +241,7 @@ export function RecentContestsPanel({ contests }: { contests: ContestRecord[] })
                     setSortBy(e.target.value as 'newest' | 'oldest' | 'best-rank')
                   }
                   aria-label="Sort contests"
-                  className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200 focus:border-cyan-500 focus:outline-none"
+                  className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 focus:border-cyan-500 focus:outline-none"
                 >
                   <option value="newest">Newest First</option>
                   <option value="oldest">Oldest First</option>
