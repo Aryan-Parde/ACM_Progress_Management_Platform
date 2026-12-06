@@ -3,6 +3,7 @@ import { Award, CheckCircle2, Lock, Save } from 'lucide-react';
 import type { AchievementDefinition } from '@acm-codehub/shared';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { GlimpseCard } from '../components/GlimpseCard';
 
 interface AchievementRow extends AchievementDefinition {
   unlocked: boolean;
@@ -29,14 +30,11 @@ export function AchievementsPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((a) => (
-          <div
+        {items.map((a, idx) => (
+          <GlimpseCard
             key={a.id}
-            className={`rounded-xl border p-5 transition ${
-              a.unlocked
-                ? 'border-emerald-500/30 bg-emerald-500/10'
-                : 'border-zinc-800 bg-zinc-900/60 opacity-75'
-            }`}
+            delayMs={(idx % 6) * 200}
+            className={`p-5 transition ${a.unlocked ? '' : 'opacity-75'}`}
           >
             <div className="flex items-start justify-between">
               <div
@@ -64,11 +62,11 @@ export function AchievementsPage() {
             </h3>
             <p className="mt-1 text-xs text-zinc-400">{a.description}</p>
             {a.unlockedAt && (
-              <p className="mt-2 font-mono text-[11px] text-emerald-400">
+              <p className="font-num mt-2 text-[11px] text-emerald-400">
                 Earned {a.unlockedAt.slice(0, 10)}
               </p>
             )}
-          </div>
+          </GlimpseCard>
         ))}
       </div>
     </div>
@@ -128,68 +126,67 @@ export function SettingsPage() {
         </div>
       )}
 
-      <form
-        onSubmit={handleSave}
-        className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/70 p-6"
-      >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Full Name</label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-            />
+      <GlimpseCard className="p-6">
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Full Name</label>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Branch</label>
+              <input
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">
+                Academic Year
+              </label>
+              <input
+                value={academicYear}
+                onChange={(e) => setAcademicYear(e.target.value)}
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              />
+            </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Branch</label>
-            <input
-              value={branch}
-              onChange={(e) => setBranch(e.target.value)}
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">
-              Academic Year
-            </label>
-            <input
-              value={academicYear}
-              onChange={(e) => setAcademicYear(e.target.value)}
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-            />
-          </div>
-        </div>
 
-        <hr className="border-zinc-800" />
-        <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          Change Password (optional)
-        </p>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <input
-            type="password"
-            placeholder="Current password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-          />
-          <input
-            type="password"
-            placeholder="New password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-          />
-        </div>
+          <hr className="border-zinc-800" />
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            Change Password (optional)
+          </p>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <input
+              type="password"
+              placeholder="Current password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            />
+            <input
+              type="password"
+              placeholder="New password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            />
+          </div>
 
-        <button
-          type="submit"
-          className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
-        >
-          <Save className="h-3.5 w-3.5" />
-          Save Changes
-        </button>
-      </form>
+          <button
+            type="submit"
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
+          >
+            <Save className="h-3.5 w-3.5" />
+            Save Changes
+          </button>
+        </form>
+      </GlimpseCard>
     </div>
   );
 }

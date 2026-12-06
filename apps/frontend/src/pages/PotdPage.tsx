@@ -21,6 +21,7 @@ import type {
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
+import { GlimpseCard } from '../components/GlimpseCard';
 
 interface PendingSubmissionRow extends PotdSubmission {
   memberName: string;
@@ -302,7 +303,7 @@ export function PotdPage({
 
       {/* 7-Day Mentor Turn Schedule */}
       {(mode === 'manage' || user?.role !== 'member') && schedule.length > 0 && (
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+        <GlimpseCard delayMs={0} className="p-5">
           <h2 className="mb-3 text-base font-semibold text-white">
             7-Day Mentor POTD Turn Schedule
           </h2>
@@ -318,7 +319,7 @@ export function PotdPage({
                       : 'border-zinc-800 bg-zinc-950/60'
                   }`}
                 >
-                  <p className="font-mono text-[11px] text-zinc-400">
+                  <p className="font-num text-[11px] text-zinc-400">
                     {day.date} {idx === 0 ? '· Today' : ''}
                   </p>
                   <p className="mt-1 font-semibold text-zinc-100">
@@ -336,13 +337,13 @@ export function PotdPage({
               );
             })}
           </div>
-        </div>
+        </GlimpseCard>
       )}
 
       {/* Verification Queue for Mentors/Core */}
       {(mode === 'verify' ||
         (user?.role !== 'member' && pendingQueue.length > 0)) && (
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+        <GlimpseCard delayMs={300} className="p-5">
           <h2 className="mb-4 text-base font-semibold text-white">
             Submission Verification Queue
           </h2>
@@ -365,7 +366,7 @@ export function PotdPage({
                       {row.memberName}
                     </td>
                     <td className="py-3 pr-4 text-zinc-300">{row.potdTitle}</td>
-                    <td className="py-3 pr-4 font-mono text-xs text-zinc-400">
+                    <td className="py-3 pr-4 font-num text-xs text-zinc-400">
                       {row.date}
                     </td>
                     <td className="py-3 pr-4 text-xs">
@@ -409,15 +410,13 @@ export function PotdPage({
               </tbody>
             </table>
           </div>
-        </div>
+        </GlimpseCard>
       )}
 
       {/* Direct POTD Publishing Form for Assigned Turn Mentor / Core */}
       {mode === 'manage' && user?.role !== 'member' && (
-        <form
-          onSubmit={handleCreatePotd}
-          className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5"
-        >
+        <GlimpseCard delayMs={600} className="p-5">
+          <form onSubmit={handleCreatePotd}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Plus className="h-4 w-4 text-cyan-400" />
@@ -549,19 +548,20 @@ export function PotdPage({
           <button
             type="submit"
             disabled={!isMyTurnOnSelectedDate}
-            className="mt-4 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Publish POTD to All Members
           </button>
-        </form>
+          </form>
+        </GlimpseCard>
       )}
 
       {/* Active Daily POTD Card */}
       {mode === 'member' && today?.potd && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+          <GlimpseCard delayMs={0} className="p-5">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-amber-400">
+              <span className="font-num inline-flex items-center gap-1.5 text-xs text-amber-400">
                 <Flame className="h-4 w-4" />
                 {today.potd.date} · {today.potd.id}
               </span>
@@ -645,12 +645,10 @@ export function PotdPage({
                 Auto-detected from {today.mySubmission.detectedPlatform}
               </p>
             )}
-          </div>
+          </GlimpseCard>
 
-          <form
-            onSubmit={handleSubmitPotd}
-            className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5"
-          >
+          <GlimpseCard delayMs={350} className="p-5">
+            <form onSubmit={handleSubmitPotd}>
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-white">
                 Record Completion &amp; Proof
@@ -686,17 +684,18 @@ export function PotdPage({
               </div>
               <button
                 type="submit"
-                className="w-full rounded-lg bg-cyan-500 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-cyan-400"
+                className="w-full rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500"
               >
                 Mark Completed &amp; Submit for Verification
               </button>
             </div>
-          </form>
+            </form>
+          </GlimpseCard>
         </div>
       )}
 
       {/* Historical POTDs */}
-      <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+      <GlimpseCard delayMs={400} className="p-5">
         <h2 className="mb-4 text-base font-semibold text-white">
           POTD History
         </h2>
@@ -717,7 +716,7 @@ export function PotdPage({
             <tbody className="divide-y divide-zinc-800/70">
               {history.map((p) => (
                 <tr key={p.id}>
-                  <td className="py-3 pr-4 font-mono text-xs text-zinc-400">
+                  <td className="py-3 pr-4 font-num text-xs text-zinc-400">
                     {p.date}
                   </td>
                   <td className="py-3 pr-4 font-medium text-zinc-100">
@@ -756,7 +755,7 @@ export function PotdPage({
             </tbody>
           </table>
         </div>
-      </div>
+      </GlimpseCard>
     </div>
   );
 }

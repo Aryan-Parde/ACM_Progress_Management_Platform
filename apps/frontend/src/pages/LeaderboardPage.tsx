@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Trophy } from 'lucide-react';
 import type { LeaderboardEntry, LeaderboardType, MentorRecord } from '@acm-codehub/shared';
 import { apiRequest } from '../services/api';
+import { GlimpseCard } from '../components/GlimpseCard';
 
 const LEADERBOARD_TABS: Array<{ type: LeaderboardType; label: string }> = [
   { type: 'acm-overall', label: 'ACM Overall' },
@@ -78,7 +79,7 @@ export function LeaderboardPage() {
         ))}
       </div>
 
-      <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4">
+      <GlimpseCard className="p-4">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
@@ -97,7 +98,7 @@ export function LeaderboardPage() {
             <tbody className="divide-y divide-zinc-800/70">
               {entries.map((row) => (
                 <tr key={row.memberId} className="hover:bg-zinc-900">
-                  <td className="py-3 pr-4 font-mono text-xs font-bold text-cyan-400">
+                  <td className="font-num py-3 pr-4 text-xs font-bold text-cyan-400">
                     {row.rank <= 3 ? (
                       <span className="inline-flex items-center gap-1">
                         <Trophy
@@ -124,23 +125,23 @@ export function LeaderboardPage() {
                   <td className="py-3 pr-4 text-xs text-zinc-400">
                     {row.mentorName ?? 'Unassigned'}
                   </td>
-                  <td className="py-3 pr-4 font-mono text-sm font-bold text-emerald-400">
+                  <td className="font-num py-3 pr-4 text-sm font-bold text-emerald-400">
                     {row.acmScore.toFixed(1)}
                   </td>
-                  <td className="py-3 pr-4 font-mono text-[11px] text-zinc-400">
+                  <td className="font-num py-3 pr-4 text-[11px] text-zinc-400">
                     {Math.round(row.components.P)}/{Math.round(row.components.C)}/
                     {Math.round(row.components.D)}/{Math.round(row.components.A)}
                   </td>
-                  <td className="py-3 pr-4 font-mono text-xs text-amber-300">
+                  <td className="font-num py-3 pr-4 text-xs text-amber-300">
                     {row.leetcodeRating ?? '—'} ({row.leetcodeSolved})
                   </td>
-                  <td className="py-3 pr-4 font-mono text-xs text-cyan-300">
+                  <td className="font-num py-3 pr-4 text-xs text-cyan-300">
                     {row.codeforcesRating ?? '—'} ({row.codeforcesSolved})
                   </td>
-                  <td className="py-3 pr-4 font-mono text-xs text-zinc-200">
+                  <td className="font-num py-3 pr-4 text-xs text-zinc-200">
                     {row.potdsVerified}
                   </td>
-                  <td className="py-3 text-right font-mono text-xs text-amber-400">
+                  <td className="font-num py-3 text-right text-xs text-amber-400">
                     {row.currentStreak}d
                   </td>
                 </tr>
@@ -148,7 +149,7 @@ export function LeaderboardPage() {
             </tbody>
           </table>
         </div>
-      </div>
+      </GlimpseCard>
     </div>
   );
 }

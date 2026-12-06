@@ -28,6 +28,7 @@ import type {
 import { apiRequest } from '../services/api';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
+import { GlimpseCard } from '../components/GlimpseCard';
 
 export type CoreTab =
   | 'overview'
@@ -261,7 +262,7 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
         <div className="flex gap-2">
           <button
             onClick={() => void handleSyncClub()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Sync All Members
@@ -318,7 +319,7 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
             />
           </div>
 
-          <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+          <GlimpseCard delayMs={0} className="p-5">
             <h2 className="mb-4 text-base font-semibold text-white">
               Mentor-wise Group Performance
             </h2>
@@ -350,16 +351,14 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </div>
+          </GlimpseCard>
         </>
       )}
 
       {tab === 'members-admin' && (
         <div className="space-y-6">
-          <form
-            onSubmit={handleInviteUser}
-            className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5"
-          >
+          <GlimpseCard delayMs={0} className="p-5">
+            <form onSubmit={handleInviteUser}>
             <div className="mb-3 flex items-center gap-2">
               <UserPlus className="h-4 w-4 text-cyan-400" />
               <h2 className="text-base font-semibold text-white">
@@ -422,7 +421,7 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
             </div>
             <button
               type="submit"
-              className="mt-3 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
+              className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
             >
               Generate Verified Invite
             </button>
@@ -431,9 +430,10 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
                 Invite Token: {lastInviteToken}
               </p>
             )}
-          </form>
+            </form>
+          </GlimpseCard>
 
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">
+          <GlimpseCard delayMs={300} className="p-5">
             <h2 className="mb-4 text-base font-semibold text-white">
               All Club Members
             </h2>
@@ -459,7 +459,8 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
                         {m.email}
                       </td>
                       <td className="py-3 pr-4 text-xs text-zinc-300">
-                        {m.branch} · {m.academicYear}
+                        {m.branch} ·{' '}
+                        <span className="font-num">{m.academicYear}</span>
                       </td>
                       <td className="py-3 pr-4 text-xs text-cyan-300">
                         {mentors.find((mt) => mt.id === m.mentorId)?.name ??
@@ -489,16 +490,14 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
                 </tbody>
               </table>
             </div>
-          </div>
+          </GlimpseCard>
         </div>
       )}
 
       {tab === 'mentors-admin' && (
         <div className="space-y-6">
-          <form
-            onSubmit={handleAssignMentor}
-            className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5"
-          >
+          <GlimpseCard delayMs={0} className="p-5">
+            <form onSubmit={handleAssignMentor}>
             <h2 className="mb-3 text-base font-semibold text-white">
               Assign / Reassign Member to Mentor
             </h2>
@@ -534,20 +533,21 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
             </div>
             <button
               type="submit"
-              className="mt-3 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
+              className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
             >
               Update Assignment (Preserve History)
             </button>
-          </form>
+            </form>
+          </GlimpseCard>
 
           {rotation && (
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">
+            <GlimpseCard delayMs={300} className="p-5">
               <h2 className="mb-2 text-base font-semibold text-white">
                 Daily Mentor POTD Turn Rotation
               </h2>
               <p className="mb-3 text-xs text-zinc-400">
                 Mentors rotate daily starting from anchor date{' '}
-                <span className="font-mono text-zinc-200">
+                <span className="font-num text-zinc-200">
                   {rotation.anchorDate}
                 </span>{' '}
                 to post one shared POTD for all members.
@@ -601,10 +601,10 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
                   );
                 })}
               </div>
-            </div>
+            </GlimpseCard>
           )}
 
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">
+          <GlimpseCard delayMs={600} className="p-5">
             <h2 className="mb-3 text-base font-semibold text-white">
               Assignment History Log
             </h2>
@@ -623,22 +623,20 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
                     → <span className="text-emerald-300">{h.newMentorId}</span>{' '}
                     ({h.reason})
                   </span>
-                  <span className="font-mono text-zinc-500">
+                  <span className="font-num text-zinc-500">
                     {h.changedAt.slice(0, 10)}
                   </span>
                 </div>
               ))}
             </div>
-          </div>
+          </GlimpseCard>
         </div>
       )}
 
       {tab === 'batches' && settings && (
         <div className="space-y-6">
-          <form
-            onSubmit={handleCreateBatch}
-            className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5"
-          >
+          <GlimpseCard delayMs={0} className="p-5">
+            <form onSubmit={handleCreateBatch}>
             <h2 className="mb-3 text-base font-semibold text-white">
               Start New Academic Semester / Batch
             </h2>
@@ -667,37 +665,37 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
             </div>
             <button
               type="submit"
-              className="mt-3 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
+              className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
             >
               Create &amp; Activate Batch
             </button>
-          </form>
+            </form>
+          </GlimpseCard>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {settings.batches.map((b) => (
-              <div
+            {settings.batches.map((b, idx) => (
+              <GlimpseCard
                 key={b.id}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4"
+                delayMs={300 + idx * 180}
+                className="p-4"
               >
                 <div className="flex items-center justify-between">
                   <h3 className="font-semibold text-white">{b.name}</h3>
                   <StatusBadge status={b.active ? 'active' : 'inactive'} />
                 </div>
-                <p className="mt-1 text-xs text-zinc-400">
+                <p className="font-num mt-1 text-xs text-zinc-400">
                   {b.semester} · AY {b.academicYear} · {b.startDate} to{' '}
                   {b.endDate}
                 </p>
-              </div>
+              </GlimpseCard>
             ))}
           </div>
         </div>
       )}
 
       {tab === 'integrations' && settings && (
-        <form
-          onSubmit={handleSaveSettings}
-          className="space-y-6 rounded-xl border border-zinc-800 bg-zinc-900/70 p-6"
-        >
+        <GlimpseCard delayMs={0} className="p-6">
+          <form onSubmit={handleSaveSettings} className="space-y-6">
           <div className="flex items-center gap-2">
             <Sliders className="h-4 w-4 text-cyan-400" />
             <h2 className="text-base font-semibold text-white">
@@ -733,7 +731,7 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
                       },
                     })
                   }
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-num text-sm text-zinc-100"
                 />
               </div>
             ))}
@@ -760,15 +758,16 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
 
           <button
             type="submit"
-            className="rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
+            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
           >
             Save Configuration
           </button>
-        </form>
+          </form>
+        </GlimpseCard>
       )}
 
       {tab === 'audit-logs' && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">
+        <GlimpseCard delayMs={0} className="p-5">
           <h2 className="mb-4 text-base font-semibold text-white">
             Platform Audit Logs
           </h2>
@@ -785,11 +784,11 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
                     ({log.actorRole}) → {log.targetType}:{log.targetId}
                   </span>
                 </div>
-                <span className="font-mono text-zinc-500">{log.timestamp}</span>
+                <span className="font-num text-zinc-500">{log.timestamp}</span>
               </div>
             ))}
           </div>
-        </div>
+        </GlimpseCard>
       )}
     </div>
   );

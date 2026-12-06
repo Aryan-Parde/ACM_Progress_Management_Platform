@@ -458,7 +458,6 @@ export function ProgressAndProfilesPage({
   const platformRatings = [
     {
       platform: 'LeetCode',
-      handle: data.cpProfile?.leetcode?.username ?? data.member.platforms.leetcode ?? null,
       rating: lcRating,
       title: lcTitle,
       labelClass: 'text-amber-300',
@@ -469,7 +468,6 @@ export function ProgressAndProfilesPage({
     },
     {
       platform: 'Codeforces',
-      handle: data.cpProfile?.codeforces?.handle ?? data.member.platforms.codeforces ?? null,
       rating: cfRating,
       title: cfTitle,
       labelClass: 'text-cyan-300',
@@ -477,7 +475,6 @@ export function ProgressAndProfilesPage({
     },
     {
       platform: 'CodeChef',
-      handle: data.cpProfile?.codechef?.username ?? data.member.platforms.codechef ?? null,
       rating: ccRating,
       title: ccStars,
       labelClass: 'text-emerald-300',
@@ -541,57 +538,56 @@ export function ProgressAndProfilesPage({
 
       {tab === 'profiles' && (
         <>
-          <form
-            onSubmit={handleSaveHandles}
-            className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5"
-          >
-            <h2 className="mb-4 text-base font-semibold text-white">
-              Connect Platform Handles
-            </h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">
-                  LeetCode Username
-                </label>
-                <input
-                  value={leetcodeHandle}
-                  onChange={(e) => setLeetcodeHandle(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"
-                />
+          <GlimpseCard delayMs={0} className="p-5">
+            <form onSubmit={handleSaveHandles}>
+              <h2 className="mb-4 text-base font-semibold text-white">
+                Connect Platform Handles
+              </h2>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">
+                    LeetCode Username
+                  </label>
+                  <input
+                    value={leetcodeHandle}
+                    onChange={(e) => setLeetcodeHandle(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">
+                    Codeforces Handle
+                  </label>
+                  <input
+                    value={codeforcesHandle}
+                    onChange={(e) => setCodeforcesHandle(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">
+                    CodeChef Username
+                  </label>
+                  <input
+                    value={codechefHandle}
+                    onChange={(e) => setCodechefHandle(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">
-                  Codeforces Handle
-                </label>
-                <input
-                  value={codeforcesHandle}
-                  onChange={(e) => setCodeforcesHandle(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">
-                  CodeChef Username
-                </label>
-                <input
-                  value={codechefHandle}
-                  onChange={(e) => setCodechefHandle(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"
-                />
-              </div>
-            </div>
-            <button
-              type="submit"
-              disabled={syncing}
-              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
-            >
-              <Save className="h-3.5 w-3.5" />
-              Save &amp; Sync Handles
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={syncing}
+                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50"
+              >
+                <Save className="h-3.5 w-3.5" />
+                Save &amp; Sync Handles
+              </button>
+            </form>
+          </GlimpseCard>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4">
+            <GlimpseCard delayMs={250} className="p-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-amber-300">LeetCode</span>
                 <span className="font-mono text-xs text-zinc-400">
@@ -620,9 +616,9 @@ export function ProgressAndProfilesPage({
                 </span>
                 )
               </p>
-            </div>
+            </GlimpseCard>
 
-            <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4">
+            <GlimpseCard delayMs={500} className="p-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-cyan-300">Codeforces</span>
                 <span className="font-mono text-xs text-zinc-400">
@@ -645,9 +641,9 @@ export function ProgressAndProfilesPage({
                   {data.cpProfile?.codeforces?.maxRating ?? '—'}
                 </span>
               </p>
-            </div>
+            </GlimpseCard>
 
-            <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4">
+            <GlimpseCard delayMs={750} className="p-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-emerald-300">CodeChef</span>
                 <span className="font-mono text-xs text-zinc-400">
@@ -676,7 +672,7 @@ export function ProgressAndProfilesPage({
                   {data.cpProfile?.codechef?.globalRank ?? '—'}
                 </span>
               </p>
-            </div>
+            </GlimpseCard>
           </div>
         </>
       )}
@@ -900,9 +896,6 @@ export function ProgressAndProfilesPage({
                   </div>
                   <p className="font-num mt-2 text-xl font-bold text-white">
                     {item.rating ?? '—'}
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-[10px] text-zinc-500">
-                    {item.handle ?? 'Not connected'}
                   </p>
                 </div>
               ))}

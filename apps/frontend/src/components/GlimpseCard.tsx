@@ -7,6 +7,7 @@ import type {
 interface GlimpseCardProps {
   children: ReactNode;
   className?: string;
+  wrapperClassName?: string;
   delayMs?: number;
   role?: string;
   tabIndex?: number;
@@ -17,6 +18,7 @@ interface GlimpseCardProps {
 export function GlimpseCard({
   children,
   className = 'p-5',
+  wrapperClassName = '',
   delayMs = 0,
   role,
   tabIndex,
@@ -26,7 +28,7 @@ export function GlimpseCard({
   return (
     <div
       style={{ animationDelay: `${delayMs}ms` }}
-      className="animate-levitate relative min-w-0"
+      className={`animate-levitate relative min-w-0 ${wrapperClassName}`}
     >
       {/* Grounded levitation shadow */}
       <div

@@ -32,6 +32,7 @@ import { useAuth } from '../context/AuthContext';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
+import { GlimpseCard } from '../components/GlimpseCard';
 
 interface MentorAnalyticsResponse {
   mentorId: string;
@@ -227,7 +228,7 @@ export function MentorDashboardPage({
             />
           </div>
 
-          <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+          <GlimpseCard delayMs={0} className="p-5">
             <h2 className="mb-4 text-base font-semibold text-white">
               Group Topic Coverage
             </h2>
@@ -247,14 +248,15 @@ export function MentorDashboardPage({
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </div>
+          </GlimpseCard>
         </>
       )}
 
       {/* Assigned Mentees Roster (click any mentee to inspect full analytics) */}
-      <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+      <GlimpseCard delayMs={300} className="p-5">
         <h2 className="mb-4 text-base font-semibold text-white">
-          My Assigned Mentees ({data.memberSummaries.length})
+          My Assigned Mentees (
+          <span className="font-num">{data.memberSummaries.length}</span>)
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -284,22 +286,22 @@ export function MentorDashboardPage({
                         {m.branch} · {m.academicYear}
                       </p>
                     </td>
-                    <td className="py-3 pr-4 font-mono text-zinc-200">
+                    <td className="font-num py-3 pr-4 text-zinc-200">
                       {m.totalSolved}
                     </td>
-                    <td className="py-3 pr-4 font-mono text-amber-300">
+                    <td className="font-num py-3 pr-4 text-amber-300">
                       {m.leetcodeRating ?? '—'}
                     </td>
-                    <td className="py-3 pr-4 font-mono text-cyan-300">
+                    <td className="font-num py-3 pr-4 text-cyan-300">
                       {m.codeforcesRating ?? '—'}
                     </td>
-                    <td className="py-3 pr-4 font-mono text-emerald-300">
+                    <td className="font-num py-3 pr-4 text-emerald-300">
                       {m.codechefRating ?? '—'}
                     </td>
-                    <td className="py-3 pr-4 font-mono text-emerald-400">
+                    <td className="font-num py-3 pr-4 text-emerald-400">
                       {m.potdsVerified}
                     </td>
-                    <td className="py-3 pr-4 font-mono text-amber-400">
+                    <td className="font-num py-3 pr-4 text-amber-400">
                       {m.currentStreak}d
                     </td>
                     <td className="py-3 text-right">
@@ -307,7 +309,7 @@ export function MentorDashboardPage({
                         onClick={() => setSelectedMemberId(m.memberId)}
                         className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                           selected
-                            ? 'bg-cyan-500 text-zinc-950'
+                            ? 'bg-blue-600 text-white'
                             : 'border border-zinc-700 bg-zinc-800 text-zinc-200 hover:border-cyan-500/50'
                         }`}
                       >
@@ -321,11 +323,11 @@ export function MentorDashboardPage({
             </tbody>
           </table>
         </div>
-      </div>
+      </GlimpseCard>
 
       {/* Full Mentee Performance & Analytics Inspector */}
       {menteeAnalytics && (
-        <div className="space-y-6 rounded-xl border border-cyan-500/20 bg-zinc-900/80 p-5">
+        <GlimpseCard delayMs={600} className="space-y-6 p-5">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-cyan-400">
@@ -339,7 +341,7 @@ export function MentorDashboardPage({
                 · Class of {menteeAnalytics.member.academicYear}
               </p>
             </div>
-            <div className="flex flex-wrap gap-3 font-mono text-xs">
+            <div className="font-num flex flex-wrap gap-3 text-xs">
               <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
                 <span className="text-amber-300">LC:</span>{' '}
                 {menteeAnalytics.cpProfile?.leetcode?.contestRating ?? '—'} (
@@ -480,7 +482,7 @@ export function MentorDashboardPage({
                 />
                 <button
                   type="submit"
-                  className="w-full rounded-lg bg-cyan-500 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
+                  className="w-full rounded-lg bg-blue-600 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
                 >
                   Send Feedback
                 </button>
@@ -500,7 +502,7 @@ export function MentorDashboardPage({
               )}
             </form>
           </div>
-        </div>
+        </GlimpseCard>
       )}
     </div>
   );

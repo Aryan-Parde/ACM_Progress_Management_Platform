@@ -21,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
+import { GlimpseCard } from '../components/GlimpseCard';
 import type { NavKey } from '../layouts/DashboardLayout';
 
 interface MemberProfileResponse {
@@ -146,7 +147,7 @@ export function MemberDashboardPage({
 
       {/* Today's POTD + Unified CP Summary */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5 lg:col-span-3">
+        <GlimpseCard delayMs={0} wrapperClassName="lg:col-span-3" className="p-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Flame className="h-5 w-5 text-amber-400" />
@@ -198,7 +199,7 @@ export function MemberDashboardPage({
                 </a>
                 <button
                   onClick={() => onNavigate('potd')}
-                  className="rounded-lg bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
+                  className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
                 >
                   {todayPotd.mySubmission
                     ? 'View / Update Submission'
@@ -211,9 +212,9 @@ export function MemberDashboardPage({
               No POTD published yet for today.
             </p>
           )}
-        </div>
+        </GlimpseCard>
 
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5 lg:col-span-2">
+        <GlimpseCard delayMs={350} wrapperClassName="lg:col-span-2" className="p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-white">
               Connected Platforms
@@ -229,7 +230,7 @@ export function MemberDashboardPage({
                   <th className="px-3 py-2 text-right">Solved</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/70 font-mono text-xs">
+              <tbody className="font-num divide-y divide-zinc-800/70 text-xs">
                 <tr>
                   <td className="px-3 py-2.5 font-sans font-medium text-amber-300">
                     LeetCode
@@ -270,19 +271,19 @@ export function MemberDashboardPage({
             Raw platform ratings are kept separate; club rank uses the weighted
             ACM Performance Score.
           </p>
-        </div>
+        </GlimpseCard>
       </div>
 
       {/* Heatmap + Mentor Feedback */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+        <GlimpseCard delayMs={700} className="p-5">
           <h2 className="mb-4 text-base font-semibold text-white">
             Daily Activity Heatmap
           </h2>
           <ActivityHeatmap calendar={cp?.leetcode?.submissionCalendar ?? {}} />
-        </div>
+        </GlimpseCard>
 
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+        <GlimpseCard delayMs={1000} className="p-5">
           <div className="mb-3 flex items-center gap-2">
             <MessageSquare className="h-4 w-4 text-indigo-400" />
             <h2 className="text-base font-semibold text-white">
@@ -304,7 +305,7 @@ export function MemberDashboardPage({
                     <span className="font-semibold text-indigo-300">
                       {fb.mentorName}
                     </span>
-                    <span>{fb.createdAt.slice(0, 10)}</span>
+                    <span className="font-num">{fb.createdAt.slice(0, 10)}</span>
                   </div>
                   <p className="mt-1.5 text-sm text-zinc-200">{fb.message}</p>
                   {fb.focusTopics.length > 0 && (
@@ -323,7 +324,7 @@ export function MemberDashboardPage({
               ))}
             </div>
           )}
-        </div>
+        </GlimpseCard>
       </div>
     </div>
   );

@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import { apiRequest } from '../services/api';
+import { GlimpseCard } from '../components/GlimpseCard';
 
 type CalendarPlatform = 'LeetCode' | 'Codeforces' | 'CodeChef' | 'AtCoder';
 
@@ -290,7 +291,7 @@ export function ContestCalendarPage() {
           type="button"
           onClick={() => void loadCalendar(true)}
           disabled={refreshing}
-          className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-500/20 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           {refreshing ? 'Refreshing...' : 'Refresh Schedule'}
@@ -304,14 +305,14 @@ export function ContestCalendarPage() {
       )}
 
       {/* Filters Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-3.5">
+      <GlimpseCard delayMs={0} className="flex flex-wrap items-center justify-between gap-3 p-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setSelectedPlatform('ALL')}
             className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
               selectedPlatform === 'ALL'
-                ? 'bg-cyan-500 text-zinc-950 font-semibold'
+                ? 'bg-blue-600 text-white font-semibold'
                 : 'border border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
             }`}
           >
@@ -345,18 +346,19 @@ export function ContestCalendarPage() {
             className="w-full rounded-lg border border-zinc-800 bg-zinc-950 py-1.5 pl-8 pr-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-cyan-500 focus:outline-none"
           />
         </div>
-      </div>
+      </GlimpseCard>
 
       {/* Next Up Cards */}
       {upcomingEvents.length > 0 && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {upcomingEvents.slice(0, 3).map((ev) => {
+          {upcomingEvents.slice(0, 3).map((ev, idx) => {
             const style = PLATFORM_STYLE[ev.platform];
             const countdown = formatCountdown(ev.startTime, ev.endTime, nowMs);
             return (
-              <div
+              <GlimpseCard
                 key={ev.id}
-                className="flex flex-col justify-between rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4"
+                delayMs={idx * 250}
+                className="flex h-full flex-col justify-between p-4"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -366,7 +368,7 @@ export function ContestCalendarPage() {
                       {ev.platform}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold ${
+                      className={`font-num inline-flex items-center gap-1 text-[11px] font-semibold ${
                         countdown === 'LIVE NOW'
                           ? 'text-emerald-400'
                           : 'text-cyan-300'
@@ -379,7 +381,7 @@ export function ContestCalendarPage() {
                   <h3 className="mt-2.5 line-clamp-2 text-sm font-semibold text-white">
                     {ev.title}
                   </h3>
-                  <p className="mt-1.5 text-xs text-zinc-400">
+                  <p className="font-num mt-1.5 text-xs text-zinc-400">
                     {formatLocalTimeRange(ev.startTime, ev.endTime)} ·{' '}
                     {formatDuration(ev.durationMinutes)}
                   </p>
@@ -413,7 +415,7 @@ export function ContestCalendarPage() {
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
-              </div>
+              </GlimpseCard>
             );
           })}
         </div>
@@ -422,7 +424,11 @@ export function ContestCalendarPage() {
       {/* Main Event Tracker Workspace: Monthly Grid + Feed */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Monthly Calendar Grid */}
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4 sm:p-5 lg:col-span-7">
+        <GlimpseCard
+          delayMs={300}
+          wrapperClassName="lg:col-span-7"
+          className="p-4 sm:p-5"
+        >
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CalendarIcon className="h-4 w-4 text-cyan-400" />
@@ -502,14 +508,14 @@ export function ContestCalendarPage() {
                 >
                   <div className="flex w-full items-center justify-between">
                     <span
-                      className={`text-xs font-semibold ${
+                      className={`font-num text-xs font-semibold ${
                         isToday ? 'text-cyan-300' : 'text-zinc-200'
                       }`}
                     >
                       {cell.dayNumber}
                     </span>
                     {dayEvents.length > 0 && (
-                      <span className="font-mono text-[10px] text-zinc-400">
+                      <span className="font-num text-[10px] text-zinc-400">
                         {dayEvents.length}
                       </span>
                     )}
@@ -535,10 +541,14 @@ export function ContestCalendarPage() {
               );
             })}
           </div>
-        </div>
+        </GlimpseCard>
 
         {/* Right Side: Upcoming / Selected Day Contests */}
-        <div className="flex flex-col rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4 sm:p-5 lg:col-span-5">
+        <GlimpseCard
+          delayMs={650}
+          wrapperClassName="lg:col-span-5"
+          className="flex flex-col p-4 sm:p-5"
+        >
           <div className="mb-4 flex items-center justify-between gap-2">
             <div className="flex gap-1.5 rounded-lg bg-zinc-950 p-1">
               <button
@@ -546,27 +556,28 @@ export function ContestCalendarPage() {
                 onClick={() => setListMode('upcoming')}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                   listMode === 'upcoming'
-                    ? 'bg-cyan-500 text-zinc-950'
+                    ? 'bg-blue-600 text-white'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                Upcoming ({upcomingEvents.length})
+                Upcoming (<span className="font-num">{upcomingEvents.length}</span>)
               </button>
               <button
                 type="button"
                 onClick={() => setListMode('day')}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                   listMode === 'day'
-                    ? 'bg-cyan-500 text-zinc-950'
+                    ? 'bg-blue-600 text-white'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                {selectedDate} ({selectedDayEvents.length})
+                <span className="font-num">{selectedDate}</span> (
+                <span className="font-num">{selectedDayEvents.length}</span>)
               </button>
             </div>
           </div>
 
-          <div className="max-h-[480px] space-y-2.5 overflow-y-auto pr-1">
+          <div className="max-h-[480px] space-y-2.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {(listMode === 'upcoming' ? upcomingEvents : selectedDayEvents).length === 0 ? (
               <p className="py-10 text-center text-sm text-zinc-500">
                 {listMode === 'day'
@@ -594,7 +605,7 @@ export function ContestCalendarPage() {
                             {ev.source === 'history' ? 'Past' : ev.source}
                           </span>
                         </div>
-                        <span className="font-mono text-[11px] text-cyan-300">
+                        <span className="font-num text-[11px] text-cyan-300">
                           {countdown}
                         </span>
                       </div>
@@ -602,7 +613,7 @@ export function ContestCalendarPage() {
                       <p className="mt-1.5 text-sm font-semibold text-zinc-100">
                         {ev.title}
                       </p>
-                      <p className="mt-0.5 text-xs text-zinc-400">
+                      <p className="font-num mt-0.5 text-xs text-zinc-400">
                         {formatLocalTimeRange(ev.startTime, ev.endTime)} ·{' '}
                         {formatDuration(ev.durationMinutes)}
                       </p>
@@ -641,7 +652,7 @@ export function ContestCalendarPage() {
               )
             )}
           </div>
-        </div>
+        </GlimpseCard>
       </div>
     </div>
   );

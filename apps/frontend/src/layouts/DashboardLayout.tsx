@@ -155,21 +155,28 @@ export function DashboardLayout({
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-zinc-800/80 px-5">
-          <div className="flex items-center gap-2.5">
+        <div className="relative flex h-16 items-center justify-between overflow-hidden border-b border-zinc-800/80 px-5">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-4 top-1/2 h-14 w-36 -translate-y-1/2 rounded-full bg-cyan-500/15 blur-xl"
+          />
+          <div className="relative flex items-center gap-2.5">
             <img
               src={`${import.meta.env.BASE_URL}acm-logo.png`}
               alt="ACM Logo"
-              className="h-9 w-9 object-contain"
+              className="h-9 w-9 object-contain drop-shadow-[0_0_8px_rgba(56,189,248,0.45)]"
             />
-            <div>
-              <p className="text-sm font-bold tracking-tight text-zinc-100">
-                ACM CodeHub
-              </p>
-              <p className="text-[11px] uppercase tracking-wider text-cyan-400">
-                {user.role} portal
-              </p>
-            </div>
+            <p className="relative text-sm font-bold tracking-tight">
+              <span className="text-zinc-300/85">
+                ACM <span className="capitalize">{user.role}</span> Portal
+              </span>
+              <span
+                aria-hidden="true"
+                className="animate-light-flow pointer-events-none absolute inset-0 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(103,232,249,0.75)]"
+              >
+                ACM <span className="capitalize">{user.role}</span> Portal
+              </span>
+            </p>
           </div>
           <button
             className="rounded p-1 text-zinc-400 hover:bg-zinc-800 lg:hidden"
@@ -246,7 +253,7 @@ export function DashboardLayout({
               <Menu className="h-4 w-4" />
             </button>
             <p className="text-xs font-medium text-zinc-400">
-              ACM Competitive Programming Management Platform
+              ACM Club Management Platform
             </p>
           </div>
 

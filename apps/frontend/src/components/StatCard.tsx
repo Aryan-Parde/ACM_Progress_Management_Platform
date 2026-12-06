@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { GlimpseCard } from './GlimpseCard';
 
 interface StatCardProps {
   label: string;
@@ -24,7 +25,7 @@ export function StatCard({
   accent = 'cyan',
 }: StatCardProps) {
   return (
-    <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4 shadow-sm transition hover:border-zinc-700">
+    <GlimpseCard className="p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
@@ -43,6 +44,6 @@ export function StatCard({
           </div>
         )}
       </div>
-    </div>
+    </GlimpseCard>
   );
 }

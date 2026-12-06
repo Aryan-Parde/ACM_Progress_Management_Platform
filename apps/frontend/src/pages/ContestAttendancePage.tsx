@@ -11,6 +11,7 @@ import {
 import type { ContestRecord, PlatformHandles } from '@acm-codehub/shared';
 import { apiRequest } from '../services/api';
 import { StatCard } from '../components/StatCard';
+import { GlimpseCard } from '../components/GlimpseCard';
 
 interface DailyContestResponse {
   date: string;
@@ -149,7 +150,7 @@ export function ContestAttendancePage() {
       )}
 
       {/* Controls + Quick Date Jump */}
-      <div className="space-y-3 rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4">
+      <GlimpseCard delayMs={0} className="space-y-3 p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-cyan-400" />
@@ -157,7 +158,7 @@ export function ContestAttendancePage() {
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100"
+              className="font-num rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"
             />
           </div>
           <select
@@ -181,9 +182,9 @@ export function ContestAttendancePage() {
                 key={d.date}
                 onClick={() => setSelectedDate(d.date)}
                 title={d.contests.join(', ')}
-                className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition ${
+                className={`font-num rounded-md border px-2.5 py-1 text-[11px] transition ${
                   d.date === selectedDate
-                    ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300'
+                    ? 'border-blue-500 bg-blue-600/25 text-blue-200'
                     : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
                 }`}
               >
@@ -192,7 +193,7 @@ export function ContestAttendancePage() {
             ))}
           </div>
         )}
-      </div>
+      </GlimpseCard>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -238,7 +239,7 @@ export function ContestAttendancePage() {
             >
               <span className="font-semibold text-cyan-300">{c.platform}</span>{' '}
               · <span className="text-zinc-200">{c.contestName}</span>{' '}
-              <span className="font-mono text-zinc-400">
+              <span className="font-num text-zinc-400">
                 ({c.participantCount} participants)
               </span>
             </div>
@@ -247,9 +248,10 @@ export function ContestAttendancePage() {
       )}
 
       {/* Participated Members Table */}
-      <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+      <GlimpseCard delayMs={350} className="p-5">
         <h2 className="mb-4 text-base font-semibold text-white">
-          Participated on {data.date} ({data.participatedCount})
+          Participated on <span className="font-num">{data.date}</span> (
+          <span className="font-num">{data.participatedCount}</span>)
         </h2>
         {data.participants.length === 0 ? (
           <p className="text-sm text-zinc-500">
@@ -290,13 +292,13 @@ export function ContestAttendancePage() {
                       <td className="py-3 pr-4 text-xs text-zinc-200">
                         {c.contestName}
                       </td>
-                      <td className="py-3 pr-4 font-mono text-xs text-zinc-300">
+                      <td className="font-num py-3 pr-4 text-xs text-zinc-300">
                         #{c.rank ?? '—'}
                       </td>
-                      <td className="py-3 pr-4 font-mono text-xs text-zinc-200">
+                      <td className="font-num py-3 pr-4 text-xs text-zinc-200">
                         {c.ratingAfter ?? '—'}
                       </td>
-                      <td className="py-3 text-right font-mono text-xs">
+                      <td className="font-num py-3 text-right text-xs">
                         {c.ratingDelta !== null ? (
                           <span
                             className={
@@ -320,12 +322,13 @@ export function ContestAttendancePage() {
             </table>
           </div>
         )}
-      </div>
+      </GlimpseCard>
 
       {/* Non-participants Table */}
-      <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+      <GlimpseCard delayMs={700} className="p-5">
         <h2 className="mb-4 text-base font-semibold text-white">
-          Did Not Participate on {data.date} ({data.absentCount})
+          Did Not Participate on <span className="font-num">{data.date}</span> (
+          <span className="font-num">{data.absentCount}</span>)
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -363,7 +366,7 @@ export function ContestAttendancePage() {
             </tbody>
           </table>
         </div>
-      </div>
+      </GlimpseCard>
     </div>
   );
 }
