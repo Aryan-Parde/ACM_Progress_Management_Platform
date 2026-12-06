@@ -27,6 +27,14 @@ const GLITTER_SPARKS = [
   { left: '95%', top: '22%', size: 4, delay: '2.2s', dur: '3.2s' },
 ];
 
+const SLAB_DEPTH_OFFSETS = [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7];
+const DIAMOND_CLIP = 'polygon(50% 2.2%, 97.8% 50%, 50% 97.8%, 2.2% 50%)';
+const CHAIN_LINKS = Array.from({ length: 11 }, (_, idx) => ({
+  idx,
+  cy: 18 + idx * 11,
+  isEdgeOn: idx % 2 === 1,
+}));
+
 export function HangingAcmLogo({
   lampOn,
   onToggleLamp,
@@ -167,11 +175,7 @@ export function HangingAcmLogo({
     }
   };
 
-  // Exact cable endpoint kinematics in 520x500 SVG space
-  const cableLen = 148;
-  const rad = (render.angle * Math.PI) / 180;
-  const claspX = 260 - Math.sin(rad) * cableLen;
-  const claspY = Math.cos(rad) * cableLen;
+  // Grounded floor shadow & spotlight sheen tracking pendulum motion
   const shadowOffsetX = -render.angle * 2.1;
   const shadowScale = Math.max(0.76, 1 - Math.abs(render.angle) * 0.008);
 
@@ -245,10 +249,17 @@ export function HangingAcmLogo({
               <stop offset="100%" stopColor="#bae6fd" stopOpacity="0" />
             </linearGradient>
 
-            <linearGradient id="cableGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#52525b" />
-              <stop offset="50%" stopColor="#d4d4d8" />
-              <stop offset="100%" stopColor="#ffffff" />
+            <linearGradient id="chainMetal" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={lampOn ? '#f4f4f5' : '#52525b'} />
+              <stop offset="45%" stopColor={lampOn ? '#bae6fd' : '#3f3f46'} />
+              <stop offset="80%" stopColor={lampOn ? '#71717a' : '#27272a'} />
+              <stop offset="100%" stopColor={lampOn ? '#d4d4d8' : '#3f3f46'} />
+            </linearGradient>
+
+            <linearGradient id="chainCoreMetal" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={lampOn ? '#52525b' : '#18181b'} />
+              <stop offset="45%" stopColor={lampOn ? '#f4f4f5' : '#52525b'} />
+              <stop offset="100%" stopColor={lampOn ? '#3f3f46' : '#18181b'} />
             </linearGradient>
 
             <radialGradient id="floorPoolGrad" cx="50%" cy="50%" r="50%">
@@ -331,37 +342,163 @@ export function HangingAcmLogo({
             ))}
           </g>
 
-          {/* Dynamic Steel Suspension Cable + Swivel Eyelets */}
+          {/* Realistic Bolted Ceiling Mount, 3D Interlocking Steel Chain & Swivel Shackle */}
           <g>
-            {/* Ceiling anchor plate */}
-            <rect x="246" y="0" width="28" height="6" rx="2" fill="#27272a" />
-            <circle cx="260" cy="8" r="3.5" fill="#71717a" />
-            {/* Tensioned braided cable to moving clasp */}
-            <line
-              x1="260"
-              y1="9"
-              x2={claspX}
-              y2={claspY}
-              stroke="url(#cableGrad)"
-              strokeWidth="1.6"
-            />
-            {/* Swivel ring & carabiner clasp at top vertex of logo */}
-            <circle
-              cx={claspX}
-              cy={claspY}
-              r="4.5"
-              fill="#18181b"
-              stroke={lampOn ? '#e4e4e7' : '#71717a'}
-              strokeWidth="1.6"
-            />
+            {/* Bolted ceiling anchor bracket */}
             <rect
-              x={claspX - 2.5}
-              y={claspY + 3}
-              width="5"
+              x="240"
+              y="0"
+              width="40"
               height="6"
-              rx="1.5"
-              fill="#a1a1aa"
+              rx="2"
+              fill="#27272a"
+              stroke="#3f3f46"
+              strokeWidth="0.8"
             />
+            <circle cx="247" cy="3" r="1.4" fill="#71717a" />
+            <circle cx="273" cy="3" r="1.4" fill="#71717a" />
+            {/* Fixed upper clevis bracket + pin */}
+            <path
+              d="M 254,6 L 254,10 A 6,6 0 0,0 266,10 L 266,6"
+              fill="none"
+              stroke={lampOn ? '#a1a1aa' : '#52525b'}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+            <line
+              x1="253"
+              y1="9.5"
+              x2="267"
+              y2="9.5"
+              stroke={lampOn ? '#e4e4e7' : '#52525b'}
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+
+            {/* Swinging interlocking chain rotated around top anchor */}
+            <g transform={`rotate(${render.angle} 260 0)`}>
+              {/* Even front-facing forged oval chain links */}
+              {CHAIN_LINKS.filter((l) => !l.isEdgeOn).map(({ idx, cy }) => (
+                <g key={idx}>
+                  <ellipse
+                    cx="260"
+                    cy={cy}
+                    rx="3.9"
+                    ry="6.8"
+                    fill="none"
+                    stroke="#09090b"
+                    strokeWidth="3.8"
+                  />
+                  <ellipse
+                    cx="260"
+                    cy={cy}
+                    rx="3.9"
+                    ry="6.8"
+                    fill="none"
+                    stroke="url(#chainMetal)"
+                    strokeWidth="2.4"
+                  />
+                  <path
+                    d={`M 257,${cy - 4.5} A 3.9,6.8 0 0,0 257,${cy + 4.5}`}
+                    fill="none"
+                    stroke={
+                      lampOn
+                        ? 'rgba(255,255,255,0.65)'
+                        : 'rgba(161,161,170,0.18)'
+                    }
+                    strokeWidth="0.7"
+                    strokeLinecap="round"
+                  />
+                </g>
+              ))}
+
+              {/* Odd edge-on interlocking steel links */}
+              {CHAIN_LINKS.filter((l) => l.isEdgeOn).map(({ idx, cy }) => (
+                <g key={idx}>
+                  <line
+                    x1="260"
+                    y1={cy - 6.4}
+                    x2="260"
+                    y2={cy + 6.4}
+                    stroke="#09090b"
+                    strokeWidth="4.2"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1="260"
+                    y1={cy - 6.4}
+                    x2="260"
+                    y2={cy + 6.4}
+                    stroke="url(#chainCoreMetal)"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1="259.4"
+                    y1={cy - 5.2}
+                    x2="259.4"
+                    y2={cy + 5.2}
+                    stroke={
+                      lampOn
+                        ? 'rgba(255,255,255,0.75)'
+                        : 'rgba(161,161,170,0.22)'
+                    }
+                    strokeWidth="0.7"
+                    strokeLinecap="round"
+                  />
+                </g>
+              ))}
+
+              {/* Ball-bearing barrel swivel + U-shackle clasp meeting top vertex */}
+              <g transform={`rotate(${render.hingeAngle * 0.45} 260 135)`}>
+                {/* Upper swivel eye hooking into bottom oval link */}
+                <circle
+                  cx="260"
+                  cy="135.5"
+                  r="3.2"
+                  fill="#18181b"
+                  stroke={lampOn ? '#e4e4e7' : '#52525b'}
+                  strokeWidth="1.7"
+                />
+                {/* Machined swivel barrel */}
+                <rect
+                  x="256.5"
+                  y="138"
+                  width="7"
+                  height="6.5"
+                  rx="1.8"
+                  fill="url(#chainCoreMetal)"
+                  stroke="#09090b"
+                  strokeWidth="0.8"
+                />
+                {/* Swivel collar groove */}
+                <line
+                  x1="257"
+                  y1="141.2"
+                  x2="263"
+                  y2="141.2"
+                  stroke="#18181b"
+                  strokeWidth="0.9"
+                />
+                {/* U-shackle bail & pin gripping the diamond apex */}
+                <path
+                  d="M 255.8,144.5 L 255.8,149.5 A 4.2,4.2 0 0,0 264.2,149.5 L 264.2,144.5"
+                  fill="none"
+                  stroke={lampOn ? '#d4d4d8' : '#52525b'}
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1="254.5"
+                  y1="149.5"
+                  x2="265.5"
+                  y2="149.5"
+                  stroke={lampOn ? '#f4f4f5' : '#71717a'}
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </g>
+            </g>
           </g>
 
           {/* Left Studio Spotlight Fixture */}
@@ -417,6 +554,21 @@ export function HangingAcmLogo({
                   filter="url(#lensGlow)"
                 />
               )}
+              <circle
+                cx="-5"
+                cy="-8"
+                r="1.5"
+                fill={lampOn ? '#7dd3fc' : '#38bdf8'}
+              >
+                {!lampOn && (
+                  <animate
+                    attributeName="opacity"
+                    values="0.35;0.95;0.35"
+                    dur="2.2s"
+                    repeatCount="indefinite"
+                  />
+                )}
+              </circle>
             </g>
             <circle cx="62" cy="26" r="3" fill="#71717a" />
           </g>
@@ -474,6 +626,21 @@ export function HangingAcmLogo({
                   filter="url(#lensGlow)"
                 />
               )}
+              <circle
+                cx="-5"
+                cy="-8"
+                r="1.5"
+                fill={lampOn ? '#7dd3fc' : '#38bdf8'}
+              >
+                {!lampOn && (
+                  <animate
+                    attributeName="opacity"
+                    values="0.35;0.95;0.35"
+                    dur="2.2s"
+                    repeatCount="indefinite"
+                  />
+                )}
+              </circle>
             </g>
             <circle cx="458" cy="26" r="3" fill="#71717a" />
           </g>
@@ -513,52 +680,122 @@ export function HangingAcmLogo({
             {/* Invisible spacer matching exact SVG cableLen so hinge sits on clasp */}
             <div className="h-[146px] w-10" />
 
-            {/* Secondary Clasp Hinge + 3D Spin/Tilt */}
+            {/* Secondary Clasp Hinge + Solid 3D Extruded Spin/Tilt Plaque */}
             <div
               style={{
                 transformOrigin: 'top center',
                 transform: `rotate(${render.hingeAngle}deg) rotateY(${render.spin}deg) rotateX(${render.tiltX}deg)`,
                 transformStyle: 'preserve-3d',
               }}
-              className="relative"
+              className="relative h-44 w-44 sm:h-52 sm:w-52"
             >
-              {/* Soft cross-lit halo behind diamond */}
+              {/* Soft cross-lit halo behind 3D plaque */}
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-4 rounded-full blur-2xl transition-opacity duration-300 ${
+                style={{ transform: 'translateZ(-28px)' }}
+                className={`pointer-events-none absolute inset-4 rounded-full blur-2xl transition-opacity duration-500 ${
                   lampOn ? 'bg-sky-200/35 opacity-100' : 'opacity-0'
                 }`}
               />
 
-              {/* Subtle 3D back thickness silhouette for realism while spinning */}
-              <img
-                src={`${import.meta.env.BASE_URL}acm-logo.png`}
-                alt=""
+              {/* Solid Engraved Brushed-Metal Back Plate */}
+              <div
                 aria-hidden="true"
-                draggable={false}
-                style={{ transform: 'translateZ(-5px)' }}
-                className="pointer-events-none absolute inset-0 h-44 w-44 object-contain opacity-30 brightness-50 sm:h-52 sm:w-52"
-              />
+                style={{
+                  transform: 'translateZ(-8px) rotateY(180deg)',
+                  backfaceVisibility: 'hidden',
+                  clipPath: DIAMOND_CLIP,
+                }}
+                className={`pointer-events-none absolute inset-0 transition-colors duration-700 ${
+                  lampOn
+                    ? 'bg-gradient-to-br from-slate-700 via-slate-900 to-zinc-950'
+                    : 'bg-gradient-to-br from-zinc-800 via-zinc-900 to-zinc-950'
+                }`}
+              >
+                <img
+                  src={`${import.meta.env.BASE_URL}acm-logo.png`}
+                  alt=""
+                  draggable={false}
+                  className={`h-full w-full object-contain transition-[filter,opacity] duration-700 ${
+                    lampOn
+                      ? 'opacity-45 grayscale brightness-75 contrast-125'
+                      : 'opacity-20 grayscale brightness-50'
+                  }`}
+                />
+              </div>
 
-              {/* Main Hanging ACM Diamond */}
+              {/* 16px Solid Extruded Metallic Slab Slices (z = -7px .. +7px) */}
+              {SLAB_DEPTH_OFFSETS.map((z) => {
+                const isBevel = Math.abs(z) >= 6;
+                const background = lampOn
+                  ? isBevel
+                    ? 'linear-gradient(135deg, #bae6fd 0%, #38bdf8 38%, #1e3a8a 75%, #7dd3fc 100%)'
+                    : 'linear-gradient(135deg, #60a5fa 0%, #1e40af 45%, #0f172a 82%, #2563eb 100%)'
+                  : isBevel
+                    ? 'linear-gradient(135deg, #52525b 0%, #27272a 55%, #3f3f46 100%)'
+                    : 'linear-gradient(135deg, #27272a 0%, #18181b 60%, #27272a 100%)';
+
+                return (
+                  <div
+                    key={z}
+                    aria-hidden="true"
+                    style={{
+                      transform: `translateZ(${z}px)`,
+                      clipPath: DIAMOND_CLIP,
+                      background,
+                    }}
+                    className="pointer-events-none absolute inset-0"
+                  />
+                );
+              })}
+
+              {/* Solid Front Face of Hanging ACM Diamond */}
               <img
                 src={`${import.meta.env.BASE_URL}acm-logo.png`}
                 alt="Interactive Hanging ACM Logo"
                 draggable={false}
-                className={`relative h-44 w-44 object-contain transition-[filter] duration-300 sm:h-52 sm:w-52 ${
+                style={{
+                  transform: 'translateZ(8px)',
+                  backfaceVisibility: 'hidden',
+                }}
+                className={`relative h-full w-full object-contain transition-[filter] duration-700 ${
                   lampOn
                     ? 'drop-shadow-[0_16px_28px_rgba(0,0,0,0.92)] drop-shadow-[0_0_24px_rgba(186,230,253,0.4)] brightness-110 contrast-105'
-                    : 'drop-shadow-[0_14px_20px_rgba(0,0,0,0.95)] brightness-[0.52]'
+                    : 'drop-shadow-[0_14px_20px_rgba(0,0,0,0.95)] brightness-[0.26] contrast-110'
                 }`}
               />
 
-              {/* Dynamic Spotlight Specular Sweep on Diamond Surface */}
+              {/* Crisp Machined Chamfer Rim Highlight */}
+              <svg
+                viewBox="0 0 100 100"
+                aria-hidden="true"
+                style={{
+                  transform: 'translateZ(8.2px)',
+                  backfaceVisibility: 'hidden',
+                }}
+                className="pointer-events-none absolute inset-0 h-full w-full"
+              >
+                <polygon
+                  points="50,2.2 97.8,50 50,97.8 2.2,50"
+                  fill="none"
+                  stroke={
+                    lampOn
+                      ? 'rgba(224,242,254,0.45)'
+                      : 'rgba(161,161,170,0.14)'
+                  }
+                  strokeWidth="0.9"
+                />
+              </svg>
+
+              {/* Dynamic Spotlight Specular Sweep on Solid Front Surface */}
               {lampOn && (
                 <div
                   aria-hidden="true"
                   style={{
+                    transform: 'translateZ(8.4px)',
+                    backfaceVisibility: 'hidden',
                     background: `linear-gradient(125deg, transparent ${sheenPos - 24}%, rgba(255,255,255,0.28) ${sheenPos}%, transparent ${sheenPos + 24}%)`,
-                    clipPath: 'polygon(50% 2%, 98% 50%, 50% 98%, 2% 50%)',
+                    clipPath: DIAMOND_CLIP,
                   }}
                   className="pointer-events-none absolute inset-0"
                 />
@@ -572,8 +809,8 @@ export function HangingAcmLogo({
             style={{
               transform: `translateX(${shadowOffsetX}px) scale(${shadowScale})`,
             }}
-            className={`pointer-events-none mt-auto mb-5 h-4 w-36 rounded-full bg-black/95 blur-lg transition-opacity duration-300 ${
-              lampOn ? 'opacity-90' : 'opacity-35'
+            className={`pointer-events-none mt-auto mb-5 h-4 w-36 rounded-full bg-black/95 blur-lg transition-opacity duration-500 ${
+              lampOn ? 'opacity-90' : 'opacity-10'
             }`}
           />
         </div>

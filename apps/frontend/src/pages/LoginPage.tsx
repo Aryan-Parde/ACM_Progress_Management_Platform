@@ -18,7 +18,8 @@ export function LoginPage() {
   const [inviteToken, setInviteToken] = useState('');
   const [name, setName] = useState('');
   const [showQuickAccess, setShowQuickAccess] = useState(false);
-  const [lampOn, setLampOn] = useState(true);
+  const [lampOn, setLampOn] = useState(false);
+  const [panelRevealed, setPanelRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [tilt, setTilt] = useState({
@@ -48,6 +49,16 @@ export function LoginPage() {
     setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, hovering: false });
   };
 
+  const handleToggleLamp = () => {
+    setLampOn((prev) => {
+      const next = !prev;
+      if (next) {
+        setPanelRevealed(true);
+      }
+      return next;
+    });
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -70,18 +81,27 @@ export function LoginPage() {
       {/* Two imaginary halves: Left Logo Stage with Dual Spotlights | Right 3D Floating Login Panel */}
       <div className="relative z-10 grid w-full max-w-6xl items-center gap-10 lg:grid-cols-2 lg:gap-12">
         {/* Left Portion: Two Spotlights + Interactive Hanging ACM Logo */}
-        <div className="flex flex-col items-center justify-center lg:border-r lg:border-white/[0.06] lg:pr-8">
+        <div
+          className={`flex flex-col items-center justify-center transition-colors duration-1000 lg:border-r lg:pr-8 ${
+            panelRevealed ? 'lg:border-white/[0.06]' : 'lg:border-transparent'
+          }`}
+        >
           <HangingAcmLogo
             lampOn={lampOn}
-            onToggleLamp={() => setLampOn((v) => !v)}
+            onToggleLamp={handleToggleLamp}
           />
         </div>
 
-        {/* Right Portion: 3D Floating Login Panel */}
+        {/* Right Portion: 3D Floating Login Panel (starts invisible, reveals permanently on first light-on) */}
         <div
-          className="mx-auto w-full max-w-md [perspective:1400px]"
-          onMouseMove={handleMouseMove}
-          onMouseLeave={handleMouseLeave}
+          aria-hidden={!panelRevealed}
+          className={`mx-auto w-full max-w-md [perspective:1400px] transition-all duration-1000 ease-out ${
+            panelRevealed
+              ? 'translate-y-0 scale-100 opacity-100'
+              : 'pointer-events-none translate-y-4 scale-95 opacity-0'
+          }`}
+          onMouseMove={panelRevealed ? handleMouseMove : undefined}
+          onMouseLeave={panelRevealed ? handleMouseLeave : undefined}
         >
           <div className="animate-float-3d relative">
             {/* Grounded floating shadow beneath panel */}
@@ -258,7 +278,7 @@ export function LoginPage() {
                     {submitting
                       ? 'Authenticating...'
                       : mode === 'login'
-                        ? 'Sign in to CodeHub'
+                        ? 'Login'
                         : 'Activate Account'}
                   </button>
                 </form>
