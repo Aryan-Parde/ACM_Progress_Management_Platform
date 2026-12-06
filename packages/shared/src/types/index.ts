@@ -170,6 +170,7 @@ export interface CodeforcesStats {
   solvedCount: number;
   topics: Record<string, number>;
   ratingDistribution: Record<string, number>;
+  submissionCalendar?: Record<string, number>; // YYYY-MM-DD -> count
   recentAccepted?: Array<{
     id: number;
     contestId?: number;
@@ -193,6 +194,7 @@ export interface CodeChefStats {
   countryRank: number | null;
   solvedCount: number;
   solvedProblemCodes?: string[];
+  submissionCalendar?: Record<string, number>; // YYYY-MM-DD -> count
   recentAccepted?: Array<{
     problemCode: string;
     timestamp: number;

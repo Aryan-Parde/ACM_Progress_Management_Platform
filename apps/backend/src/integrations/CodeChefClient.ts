@@ -95,12 +95,35 @@ export function parseCodeChefRecentSubmissions(
   return results;
 }
 
+export function parseCodeChefSubmissionCalendar(
+  contentHtml: string,
+  nowMs = Date.now()
+): Record<string, number> {
+  const calendar: Record<string, number> = {};
+  const rowMatches = contentHtml.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi);
+
+  for (const rowMatch of rowMatches) {
+    const row = rowMatch[1];
+    const timeMatch =
+      row.match(/class=['"]tooltiptext['"]>([^<]+)</i) ??
+      row.match(/<td[^>]*title=['"]([^'"]+)['"]/i);
+    const ts = timeMatch ? parseCodeChefTime(timeMatch[1], nowMs) : null;
+    if (!ts) continue;
+
+    const isoDate = new Date(ts * 1000).toISOString().slice(0, 10);
+    calendar[isoDate] = (calendar[isoDate] ?? 0) + 1;
+  }
+
+  return calendar;
+}
+
 export function parseCodeChefProfileHtml(
   html: string,
   username: string,
   memberId: string,
   existing: CodeChefStats | null,
-  recentAccepted?: CodeChefStats['recentAccepted']
+  recentAccepted?: CodeChefStats['recentAccepted'],
+  recentCalendar?: Record<string, number>
 ): CodeChefSyncResult {
   // 1. Parse embedded contest history array (`var all_rating = [...]`)
   let contests: ContestRecord[] = [];
@@ -187,6 +210,33 @@ export function parseCodeChefProfileHtml(
     ? (starsMatch[1].match(/&#9733;|★/g) ?? []).length
     : 0;
 
+  const freshCalendar: Record<string, number> = { ...(recentCalendar ?? {}) };
+  if (Object.keys(freshCalendar).length === 0) {
+    for (const r of recentAccepted ?? []) {
+      const isoDate = new Date(r.timestamp * 1000).toISOString().slice(0, 10);
+      freshCalendar[isoDate] = (freshCalendar[isoDate] ?? 0) + 1;
+    }
+  }
+  const freshDates = Object.keys(freshCalendar).sort();
+  const earliestFreshDate = freshDates[0] ?? null;
+
+  const submissionCalendar: Record<string, number> = {};
+  if (existing?.submissionCalendar) {
+    for (const [d, count] of Object.entries(existing.submissionCalendar)) {
+      if (!earliestFreshDate || d < earliestFreshDate) {
+        submissionCalendar[d] = count;
+      }
+    }
+  }
+  for (const [d, count] of Object.entries(freshCalendar)) {
+    submissionCalendar[d] = count;
+  }
+  for (const c of contests) {
+    if (c.date && !submissionCalendar[c.date]) {
+      submissionCalendar[c.date] = 1;
+    }
+  }
+
   return {
     stats: {
       username,
@@ -204,6 +254,7 @@ export function parseCodeChefProfileHtml(
         solvedCodesSet.size > 0
           ? [...solvedCodesSet]
           : existing?.solvedProblemCodes,
+      submissionCalendar,
       recentAccepted: recentAccepted ?? existing?.recentAccepted,
       lastSyncedAt: new Date().toISOString(),
       syncStatus: 'ok',
@@ -277,11 +328,13 @@ export class CodeChefClient {
       const html = await profileRes.text();
 
       let recentAccepted: CodeChefStats['recentAccepted'];
+      let recentCalendar: Record<string, number> | undefined;
       if (recentRes && recentRes.ok) {
         try {
           const json = (await recentRes.json()) as { content?: string };
           if (json.content) {
             recentAccepted = parseCodeChefRecentSubmissions(json.content);
+            recentCalendar = parseCodeChefSubmissionCalendar(json.content);
           }
         } catch {
           // ignore recent activity parse error
@@ -293,7 +346,8 @@ export class CodeChefClient {
         username,
         memberId,
         existing,
-        recentAccepted
+        recentAccepted,
+        recentCalendar
       );
     } finally {
       clearTimeout(timeout);

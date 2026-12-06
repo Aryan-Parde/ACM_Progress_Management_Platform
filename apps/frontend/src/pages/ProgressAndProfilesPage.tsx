@@ -19,6 +19,7 @@ import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { RecentContestsPanel } from '../components/RecentContestsPanel';
+import { SyncButton, recordManualSyncTime } from '../components/SyncButton';
 
 interface MemberAnalyticsResponse {
   member: UserProfile;
@@ -364,6 +365,15 @@ export function ProgressAndProfilesPage({
     void load();
   }, [user?.id]);
 
+  useEffect(() => {
+    if (!message && (!error || !data)) return;
+    const timer = window.setTimeout(() => {
+      setMessage(null);
+      if (data) setError(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [message, error, data]);
+
   const handleSaveHandles = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -379,33 +389,11 @@ export function ProgressAndProfilesPage({
         }),
       });
       await refreshUser();
+      if (user?.id) recordManualSyncTime(user.id);
       await load();
       setMessage('Competitive programming handles saved and synced!');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sync failed');
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  const handleManualSync = async () => {
-    if (!user) return;
-    setSyncing(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const res = await apiRequest<{ success: boolean; errors: string[] }>(
-        `/profiles/${user.id}/sync`,
-        { method: 'POST' }
-      );
-      await load();
-      setMessage(
-        res.success
-          ? 'Profiles synchronized successfully.'
-          : `Completed with warnings: ${res.errors.join('; ')}`
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sync error');
     } finally {
       setSyncing(false);
     }
@@ -515,14 +503,26 @@ export function ProgressAndProfilesPage({
             Rating progression, topic mastery, contest history, and daily sync.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void handleManualSync()}
-          disabled={syncing}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50"
-        >
-          {syncing ? 'Syncing...' : 'Sync'}
-        </button>
+        {user && (
+          <SyncButton
+            userId={user.id}
+            lastSyncedAt={data.cpProfile?.updatedAt}
+            disabled={syncing}
+            onSyncComplete={async (res) => {
+              setError(null);
+              await load();
+              setMessage(
+                res.success
+                  ? 'Profiles synchronized successfully.'
+                  : `Completed with warnings: ${res.errors.join('; ')}`
+              );
+            }}
+            onSyncError={(msg) => {
+              setMessage(null);
+              setError(msg);
+            }}
+          />
+        )}
       </div>
 
       {message && (

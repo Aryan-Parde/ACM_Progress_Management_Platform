@@ -5,6 +5,8 @@ import type { DataRepository } from '../services/DataRepository.js';
 import type { SyncService } from '../services/SyncService.js';
 import type { AuditService } from '../services/AuditService.js';
 
+const MANUAL_SYNC_COOLDOWN_MS = 10 * 60 * 1000;
+
 const connectSchema = z.object({
   leetcode: z.string().trim().optional(),
   codeforces: z.string().trim().optional(),
@@ -83,6 +85,7 @@ export function createProfileRouter(
           potdsVerified: submissions.filter((s) => s.status === 'Verified').length,
         },
         contests,
+        submissions,
         feedback,
       });
     } catch (err) {
@@ -136,6 +139,29 @@ export function createProfileRouter(
       ) {
         res.status(403).json({ error: 'Forbidden' });
         return;
+      }
+
+      if (req.auth!.role === 'member') {
+        const existingCp = await repo.getCpProfile(targetId);
+        if (existingCp?.updatedAt) {
+          const elapsedMs = Date.now() - Date.parse(existingCp.updatedAt);
+          if (
+            Number.isFinite(elapsedMs) &&
+            elapsedMs >= 0 &&
+            elapsedMs < MANUAL_SYNC_COOLDOWN_MS
+          ) {
+            const retryAfterSeconds = Math.ceil(
+              (MANUAL_SYNC_COOLDOWN_MS - elapsedMs) / 1000
+            );
+            const mins = Math.floor(retryAfterSeconds / 60);
+            const secs = retryAfterSeconds % 60;
+            res.status(429).json({
+              error: `Sync cooldown active. Please wait ${mins}m ${String(secs).padStart(2, '0')}s before syncing again.`,
+              retryAfterSeconds,
+            });
+            return;
+          }
+        }
       }
 
       const result = await syncService.syncMember(targetId);

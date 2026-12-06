@@ -104,10 +104,21 @@ export class CodeforcesClient {
       const solvedKeys = new Set<string>();
       const topics: Record<string, number> = {};
       const ratingDistribution: Record<string, number> = {};
+      const freshCalendar: Record<string, number> = {};
+      let earliestFetchedDate: string | null = null;
       const recentAccepted: NonNullable<CodeforcesStats['recentAccepted']> = [];
       let acceptedSubmissions = 0;
 
       for (const sub of submissions) {
+        if (sub.creationTimeSeconds) {
+          const isoDate = new Date(sub.creationTimeSeconds * 1000)
+            .toISOString()
+            .slice(0, 10);
+          freshCalendar[isoDate] = (freshCalendar[isoDate] ?? 0) + 1;
+          if (!earliestFetchedDate || isoDate < earliestFetchedDate) {
+            earliestFetchedDate = isoDate;
+          }
+        }
         if (sub.verdict === 'OK') {
           acceptedSubmissions++;
           const cId = sub.contestId ?? sub.problem.contestId;
@@ -167,6 +178,18 @@ export class CodeforcesClient {
         problemsSolved: 0,
       }));
 
+      const submissionCalendar: Record<string, number> = {};
+      if (existing?.submissionCalendar) {
+        for (const [d, count] of Object.entries(existing.submissionCalendar)) {
+          if (!earliestFetchedDate || d < earliestFetchedDate) {
+            submissionCalendar[d] = count;
+          }
+        }
+      }
+      for (const [d, count] of Object.entries(freshCalendar)) {
+        submissionCalendar[d] = count;
+      }
+
       return {
         stats: {
           handle: user.handle,
@@ -179,6 +202,7 @@ export class CodeforcesClient {
           solvedCount: solvedKeys.size,
           topics,
           ratingDistribution,
+          submissionCalendar,
           recentAccepted,
           lastSyncedAt: new Date().toISOString(),
           syncStatus: 'ok',

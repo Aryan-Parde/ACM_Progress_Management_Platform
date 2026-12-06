@@ -436,9 +436,9 @@ export function MentorDashboardPage({
                 Activity Heatmap &amp; POTD History
               </h3>
               <ActivityHeatmap
-                calendar={
-                  menteeAnalytics.cpProfile?.leetcode?.submissionCalendar ?? {}
-                }
+                cpProfile={menteeAnalytics.cpProfile}
+                contests={menteeAnalytics.contests}
+                submissions={menteeAnalytics.submissions}
               />
               <div className="mt-4 space-y-2">
                 {menteeAnalytics.submissions.slice(0, 4).map((s) => (
