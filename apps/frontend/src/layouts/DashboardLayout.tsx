@@ -151,11 +151,11 @@ export function DashboardLayout({
 
       {/* Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-zinc-800/80 bg-zinc-900/95 backdrop-blur transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-zinc-800/80 bg-zinc-900/95 backdrop-blur transition-transform lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="relative flex h-16 items-center justify-between overflow-hidden border-b border-zinc-800/80 px-5">
+        <div className="relative flex h-16 shrink-0 items-center justify-between overflow-hidden border-b border-zinc-800/80 px-5">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -left-4 top-1/2 h-14 w-36 -translate-y-1/2 rounded-full bg-cyan-500/15 blur-xl"
@@ -186,7 +186,7 @@ export function DashboardLayout({
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {navItems.map((item) => {
             const active = activeNav === item.key;
             return (
@@ -209,7 +209,7 @@ export function DashboardLayout({
           })}
         </nav>
 
-        <div className="border-t border-zinc-800/80 p-3">
+        <div className="shrink-0 border-t border-zinc-800/80 p-3">
           <div className="flex items-center justify-between rounded-lg bg-zinc-950/80 px-3 py-2.5">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-zinc-100">
