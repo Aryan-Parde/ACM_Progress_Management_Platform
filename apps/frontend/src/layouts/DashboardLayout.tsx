@@ -258,11 +258,6 @@ export function DashboardLayout({
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-1.5 rounded-lg border border-zinc-800/80 bg-zinc-950/90 px-2.5 py-1.5 text-xs text-zinc-400 md:flex">
-              <CalendarDays className="h-3.5 w-3.5 text-cyan-400" />
-              <span>Fall 2026</span>
-            </div>
-
             <div className="relative">
               <button
                 onClick={() => setNotifOpen((v) => !v)}
