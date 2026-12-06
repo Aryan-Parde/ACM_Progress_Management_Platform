@@ -1,8 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { RefreshCw, Save } from 'lucide-react';
+import { RefreshCw, Save, SlidersHorizontal } from 'lucide-react';
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
   Legend,
   Line,
@@ -37,6 +35,194 @@ interface MemberAnalyticsResponse {
   };
 }
 
+interface RatingPoint {
+  date: string;
+  leetcodeRating: number | null;
+  codeforcesRating: number | null;
+  codechefRating: number | null;
+}
+
+const PLATFORM_RATING_FIELD: Record<
+  Exclude<ContestRecord['platform'], 'ACM'>,
+  keyof Omit<RatingPoint, 'date'>
+> = {
+  LeetCode: 'leetcodeRating',
+  Codeforces: 'codeforcesRating',
+  CodeChef: 'codechefRating',
+};
+
+function buildRatingProgression(
+  contests: ContestRecord[],
+  snapshots: DailySnapshot[],
+  cpProfile: MemberCpProfile | null
+): RatingPoint[] {
+  const byDate = new Map<string, RatingPoint>();
+  const ensure = (date: string): RatingPoint => {
+    let row = byDate.get(date);
+    if (!row) {
+      row = {
+        date,
+        leetcodeRating: null,
+        codeforcesRating: null,
+        codechefRating: null,
+      };
+      byDate.set(date, row);
+    }
+    return row;
+  };
+
+  for (const c of contests) {
+    if (c.ratingAfter === null || c.platform === 'ACM') continue;
+    const field = PLATFORM_RATING_FIELD[c.platform];
+    ensure(c.date)[field] = c.ratingAfter;
+  }
+
+  for (const s of snapshots) {
+    const row = ensure(s.date);
+    if (s.leetcodeRating !== null && row.leetcodeRating === null) {
+      row.leetcodeRating = s.leetcodeRating;
+    }
+    if (s.codeforcesRating !== null && row.codeforcesRating === null) {
+      row.codeforcesRating = s.codeforcesRating;
+    }
+    if (s.codechefRating !== null && row.codechefRating === null) {
+      row.codechefRating = s.codechefRating;
+    }
+  }
+
+  const points = Array.from(byDate.values())
+    .filter(
+      (p) =>
+        p.leetcodeRating !== null ||
+        p.codeforcesRating !== null ||
+        p.codechefRating !== null
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  if (points.length === 0 && cpProfile) {
+    const fallback: RatingPoint = {
+      date: (cpProfile.updatedAt || new Date().toISOString()).slice(0, 10),
+      leetcodeRating: cpProfile.leetcode?.contestRating ?? null,
+      codeforcesRating: cpProfile.codeforces?.rating ?? null,
+      codechefRating:
+        cpProfile.codechef?.rating ?? cpProfile.codechef?.highestRating ?? null,
+    };
+    if (
+      fallback.leetcodeRating !== null ||
+      fallback.codeforcesRating !== null ||
+      fallback.codechefRating !== null
+    ) {
+      points.push(fallback);
+    }
+  }
+
+  return points;
+}
+
+function buildActivityCalendar(cpProfile: MemberCpProfile | null): Record<string, number> {
+  const calendar: Record<string, number> = {
+    ...(cpProfile?.leetcode?.submissionCalendar ?? {}),
+  };
+  const recordTimestamp = (ts: number) => {
+    const day = new Date(ts * 1000).toISOString().slice(0, 10);
+    calendar[day] = (calendar[day] ?? 0) + 1;
+  };
+  for (const sub of cpProfile?.codeforces?.recentAccepted ?? []) {
+    recordTimestamp(sub.timestamp);
+  }
+  for (const sub of cpProfile?.codechef?.recentAccepted ?? []) {
+    recordTimestamp(sub.timestamp);
+  }
+  return calendar;
+}
+
+const MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+function formatMonthTick(dateStr: string): string {
+  const parts = dateStr.split('-');
+  const monthIdx = Number(parts[1]) - 1;
+  return MONTH_NAMES[monthIdx] ?? dateStr;
+}
+
+function getFirstDatePerMonth(points: RatingPoint[]): string[] {
+  const seen = new Set<string>();
+  const ticks: string[] = [];
+  for (const p of points) {
+    const ym = p.date.slice(0, 7);
+    if (!seen.has(ym)) {
+      seen.add(ym);
+      ticks.push(p.date);
+    }
+  }
+  return ticks;
+}
+
+interface GraphSettings {
+  chartHeight: number;
+  chartWidthPct: number;
+  yScaleMode: 'auto' | 'zero';
+  heatmapSize: 'sm' | 'md' | 'lg';
+}
+
+const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
+  chartHeight: 260,
+  chartWidthPct: 100,
+  yScaleMode: 'auto',
+  heatmapSize: 'md',
+};
+
+function graphSettingsKey(userId: string): string {
+  return `acm_progress_graph_settings:${userId}`;
+}
+
+function loadGraphSettings(userId: string | undefined): GraphSettings {
+  if (!userId || typeof window === 'undefined') return DEFAULT_GRAPH_SETTINGS;
+  try {
+    const raw = window.localStorage.getItem(graphSettingsKey(userId));
+    if (!raw) return DEFAULT_GRAPH_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<GraphSettings>;
+    return {
+      chartHeight:
+        typeof parsed.chartHeight === 'number' &&
+        parsed.chartHeight >= 160 &&
+        parsed.chartHeight <= 540
+          ? parsed.chartHeight
+          : DEFAULT_GRAPH_SETTINGS.chartHeight,
+      chartWidthPct:
+        typeof parsed.chartWidthPct === 'number' &&
+        parsed.chartWidthPct >= 50 &&
+        parsed.chartWidthPct <= 200
+          ? parsed.chartWidthPct
+          : DEFAULT_GRAPH_SETTINGS.chartWidthPct,
+      yScaleMode:
+        parsed.yScaleMode === 'zero' || parsed.yScaleMode === 'auto'
+          ? parsed.yScaleMode
+          : DEFAULT_GRAPH_SETTINGS.yScaleMode,
+      heatmapSize:
+        parsed.heatmapSize === 'sm' ||
+        parsed.heatmapSize === 'md' ||
+        parsed.heatmapSize === 'lg'
+          ? parsed.heatmapSize
+          : DEFAULT_GRAPH_SETTINGS.heatmapSize,
+    };
+  } catch {
+    return DEFAULT_GRAPH_SETTINGS;
+  }
+}
+
 export function ProgressAndProfilesPage({
   tab = 'progress',
 }: {
@@ -48,8 +234,36 @@ export function ProgressAndProfilesPage({
   const [codeforcesHandle, setCodeforcesHandle] = useState('');
   const [codechefHandle, setCodechefHandle] = useState('');
   const [syncing, setSyncing] = useState(false);
+  const [editingGraphs, setEditingGraphs] = useState(false);
+  const [graphSettings, setGraphSettings] = useState<GraphSettings>(() =>
+    loadGraphSettings(user?.id)
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setGraphSettings(loadGraphSettings(user?.id));
+  }, [user?.id]);
+
+  const updateGraphSettings = (
+    updater: Partial<GraphSettings> | ((prev: GraphSettings) => GraphSettings)
+  ) => {
+    setGraphSettings((prev) => {
+      const next =
+        typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
+      if (user?.id && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(
+            graphSettingsKey(user.id),
+            JSON.stringify(next)
+          );
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      return next;
+    });
+  };
 
   const load = async () => {
     if (!user) return;
@@ -136,9 +350,13 @@ export function ProgressAndProfilesPage({
     );
   }
 
-  const topicEntries = Object.entries(data.cpProfile?.leetcode?.topics ?? {}).map(
-    ([topic, solved]) => ({ topic, solved })
+  const ratingProgression = buildRatingProgression(
+    data.contests,
+    data.snapshots,
+    data.cpProfile
   );
+  const monthTicks = getFirstDatePerMonth(ratingProgression);
+  const activityCalendar = buildActivityCalendar(data.cpProfile);
 
   return (
     <div className="space-y-6">
@@ -288,82 +506,186 @@ export function ProgressAndProfilesPage({
         </>
       )}
 
-      {/* Charts */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
-          <h2 className="mb-4 text-base font-semibold text-white">
+      {/* Rating Progression Chart */}
+      <div className="min-w-0 rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-white">
             Rating Progression
           </h2>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data.snapshots}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                <XAxis dataKey="date" stroke="#a1a1aa" fontSize={11} />
-                <YAxis stroke="#a1a1aa" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#09090b',
-                    borderColor: '#27272a',
-                  }}
-                />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="leetcodeRating"
-                  name="LeetCode"
-                  stroke="#fbbf24"
-                  strokeWidth={2}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="codeforcesRating"
-                  name="Codeforces"
-                  stroke="#22d3ee"
-                  strokeWidth={2}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="codechefRating"
-                  name="CodeChef"
-                  stroke="#34d399"
-                  strokeWidth={2}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+
+          <button
+            type="button"
+            onClick={() => setEditingGraphs((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+              editingGraphs
+                ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-300'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {editingGraphs ? 'Done' : 'Graph Settings'}
+          </button>
         </div>
 
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
-          <h2 className="mb-4 text-base font-semibold text-white">
-            Topic-wise Problems Solved
-          </h2>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={topicEntries}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                <XAxis dataKey="topic" stroke="#a1a1aa" fontSize={11} />
-                <YAxis stroke="#a1a1aa" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#09090b',
-                    borderColor: '#27272a',
-                  }}
-                />
-                <Bar dataKey="solved" fill="#22d3ee" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+        {editingGraphs && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-2 text-xs text-zinc-400">
+            <label className="flex items-center gap-1.5">
+              <span>Vertical</span>
+              <input
+                type="range"
+                min={160}
+                max={540}
+                step={10}
+                value={graphSettings.chartHeight}
+                onChange={(e) =>
+                  updateGraphSettings({ chartHeight: Number(e.target.value) })
+                }
+                className="h-1.5 w-24 cursor-pointer accent-cyan-400"
+                aria-label="Graph vertical height"
+              />
+              <span className="w-11 font-mono text-zinc-300">
+                {graphSettings.chartHeight}px
+              </span>
+            </label>
+
+            <label className="flex items-center gap-1.5">
+              <span>Horizontal</span>
+              <input
+                type="range"
+                min={50}
+                max={200}
+                step={5}
+                value={graphSettings.chartWidthPct}
+                onChange={(e) =>
+                  updateGraphSettings({ chartWidthPct: Number(e.target.value) })
+                }
+                className="h-1.5 w-24 cursor-pointer accent-cyan-400"
+                aria-label="Graph horizontal width scale"
+              />
+              <span className="w-10 font-mono text-zinc-300">
+                {graphSettings.chartWidthPct}%
+              </span>
+            </label>
+
+            <button
+              type="button"
+              onClick={() =>
+                updateGraphSettings((prev) => ({
+                  ...prev,
+                  yScaleMode: prev.yScaleMode === 'auto' ? 'zero' : 'auto',
+                }))
+              }
+              className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-cyan-500/40 hover:text-cyan-300"
+            >
+              Y-Scale: {graphSettings.yScaleMode === 'auto' ? 'Auto' : '0–Max'}
+            </button>
+
+            {(graphSettings.chartHeight !== DEFAULT_GRAPH_SETTINGS.chartHeight ||
+              graphSettings.chartWidthPct !== DEFAULT_GRAPH_SETTINGS.chartWidthPct ||
+              graphSettings.yScaleMode !== DEFAULT_GRAPH_SETTINGS.yScaleMode ||
+              graphSettings.heatmapSize !== DEFAULT_GRAPH_SETTINGS.heatmapSize) && (
+              <button
+                type="button"
+                onClick={() => updateGraphSettings(DEFAULT_GRAPH_SETTINGS)}
+                className="rounded-md border border-zinc-800 px-2 py-1 text-[11px] text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
+              >
+                Reset
+              </button>
+            )}
           </div>
-        </div>
+        )}
+
+        {ratingProgression.length === 0 ? (
+          <div className="flex h-64 items-center justify-center text-sm text-zinc-500">
+            Connect a CP handle and sync to plot rating progression.
+          </div>
+        ) : (
+          <div className="w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div
+              style={{
+                width: `${graphSettings.chartWidthPct}%`,
+                height: `${graphSettings.chartHeight}px`,
+              }}
+              className="mx-auto min-w-[280px]"
+            >
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <LineChart data={ratingProgression}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+                  <XAxis
+                    dataKey="date"
+                    ticks={monthTicks}
+                    tickFormatter={formatMonthTick}
+                    stroke="#a1a1aa"
+                    fontSize={11}
+                  />
+                  <YAxis
+                    stroke="#a1a1aa"
+                    fontSize={11}
+                    domain={
+                      graphSettings.yScaleMode === 'auto'
+                        ? ['auto', 'auto']
+                        : [0, 'auto']
+                    }
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#09090b',
+                      borderColor: '#27272a',
+                    }}
+                  />
+                  <Legend />
+                  {[
+                    { key: 'leetcodeRating', name: 'LeetCode', color: '#fbbf24' },
+                    { key: 'codeforcesRating', name: 'Codeforces', color: '#22d3ee' },
+                    { key: 'codechefRating', name: 'CodeChef', color: '#34d399' },
+                  ].map((series) => (
+                    <Line
+                      key={series.key}
+                      type="monotone"
+                      dataKey={series.key}
+                      name={series.name}
+                      stroke={series.color}
+                      strokeWidth={2}
+                      dot={{ r: 3 }}
+                      connectNulls
+                    />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Heatmap & Contests */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
-          <h2 className="mb-4 text-base font-semibold text-white">
-            Submission Heatmap
-          </h2>
+        <div className="min-w-0 rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-white">
+              Submission Heatmap
+            </h2>
+            {editingGraphs && (
+              <div className="flex items-center gap-1 text-[11px]">
+                {(['sm', 'md', 'lg'] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => updateGraphSettings({ heatmapSize: sz })}
+                    className={`rounded px-2 py-0.5 uppercase transition ${
+                      graphSettings.heatmapSize === sz
+                        ? 'bg-cyan-500/20 font-semibold text-cyan-300'
+                        : 'text-zinc-500 hover:text-zinc-300'
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <ActivityHeatmap
-            calendar={data.cpProfile?.leetcode?.submissionCalendar ?? {}}
+            calendar={activityCalendar}
+            cellSize={graphSettings.heatmapSize}
           />
         </div>
 

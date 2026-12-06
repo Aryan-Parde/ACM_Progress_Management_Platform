@@ -1,10 +1,21 @@
 interface ActivityHeatmapProps {
   calendar: Record<string, number>;
+  cellSize?: 'sm' | 'md' | 'lg';
 }
 
-export function ActivityHeatmap({ calendar }: ActivityHeatmapProps) {
-  // Show last 42 days (6 weeks) ending 2026-12-05
-  const anchor = new Date('2026-12-05T00:00:00Z');
+const CELL_SIZE_CLASS: Record<NonNullable<ActivityHeatmapProps['cellSize']>, string> = {
+  sm: 'h-3 w-3',
+  md: 'h-4 w-4',
+  lg: 'h-5 w-5',
+};
+
+export function ActivityHeatmap({
+  calendar,
+  cellSize = 'md',
+}: ActivityHeatmapProps) {
+  // Show last 42 days (6 weeks) ending today (UTC date)
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  const anchor = new Date(`${todayUtc}T00:00:00Z`);
   const days: Array<{ date: string; count: number }> = [];
   for (let i = 41; i >= 0; i--) {
     const d = new Date(anchor.getTime() - i * 86400_000);
@@ -26,7 +37,7 @@ export function ActivityHeatmap({ calendar }: ActivityHeatmapProps) {
           <div
             key={d.date}
             title={`${d.date}: ${d.count} submissions`}
-            className={`h-4 w-4 rounded-sm border transition ${colorFor(d.count)}`}
+            className={`${CELL_SIZE_CLASS[cellSize]} rounded-sm border transition ${colorFor(d.count)}`}
           />
         ))}
       </div>

@@ -2,12 +2,15 @@ import { Router } from 'express';
 import { requireRoles, type AuthenticatedRequest } from '../middleware/auth.js';
 import type { DataRepository } from '../services/DataRepository.js';
 import type { LeaderboardService } from '../services/LeaderboardService.js';
+import { ContestCalendarService } from '../services/ContestCalendarService.js';
 
 export function createAnalyticsRouter(
   repo: DataRepository,
-  leaderboardService: LeaderboardService
+  leaderboardService: LeaderboardService,
+  allowLiveCpFetch = false
 ) {
   const router = Router();
+  const contestCalendar = new ContestCalendarService(repo, allowLiveCpFetch);
 
   router.get('/member/:id', async (req: AuthenticatedRequest, res, next) => {
     try {
@@ -497,6 +500,16 @@ export function createAnalyticsRouter(
       }
     }
   );
+
+  router.get('/contests/calendar', async (req, res, next) => {
+    try {
+      const forceRefresh = req.query.refresh === '1';
+      const result = await contestCalendar.getCalendarEvents(forceRefresh);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   return router;
 }

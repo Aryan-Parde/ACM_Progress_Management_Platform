@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   Award,
   Bell,
+  Calendar,
   CalendarDays,
   CheckCheck,
   Code2,
@@ -39,6 +40,7 @@ export type NavKey =
   | 'mentors-admin'
   | 'club-analytics'
   | 'contest-attendance'
+  | 'contest-calendar'
   | 'batches'
   | 'integrations'
   | 'audit-logs';
@@ -55,7 +57,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { key: 'potd', label: 'Daily POTD', icon: <Flame className="h-4 w-4" /> },
     { key: 'progress', label: 'My Progress', icon: <Code2 className="h-4 w-4" /> },
     { key: 'profiles', label: 'My Profiles', icon: <UserCheck className="h-4 w-4" /> },
-    { key: 'leaderboard', label: 'Leaderboard', icon: <Trophy className="h-4 w-4" /> },
+    { key: 'contest-calendar', label: 'Contest Calendar', icon: <Calendar className="h-4 w-4" /> },
     { key: 'achievements', label: 'Achievements', icon: <Award className="h-4 w-4" /> },
     { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
   ],
@@ -64,7 +66,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { key: 'my-members', label: 'Mentee Analytics', icon: <Users className="h-4 w-4" /> },
     { key: 'potd-manage', label: 'POTD & Rotation', icon: <Flame className="h-4 w-4" /> },
     { key: 'verify', label: 'Verify Submissions', icon: <CheckCheck className="h-4 w-4" /> },
-    { key: 'leaderboard', label: 'Leaderboards', icon: <Trophy className="h-4 w-4" /> },
+    { key: 'contest-calendar', label: 'Contest Calendar', icon: <Calendar className="h-4 w-4" /> },
   ],
   core: [
     { key: 'dashboard', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
@@ -73,6 +75,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { key: 'potd-manage', label: 'POTD Management', icon: <Flame className="h-4 w-4" /> },
     { key: 'verify', label: 'Verify Submissions', icon: <CheckCheck className="h-4 w-4" /> },
     { key: 'club-analytics', label: 'Platform Analytics', icon: <Code2 className="h-4 w-4" /> },
+    { key: 'contest-calendar', label: 'Contest Calendar', icon: <Calendar className="h-4 w-4" /> },
     { key: 'contest-attendance', label: 'Contest Attendance', icon: <CalendarDays className="h-4 w-4" /> },
     { key: 'leaderboard', label: 'Leaderboards', icon: <Trophy className="h-4 w-4" /> },
     { key: 'batches', label: 'Academic Batches', icon: <GraduationCap className="h-4 w-4" /> },

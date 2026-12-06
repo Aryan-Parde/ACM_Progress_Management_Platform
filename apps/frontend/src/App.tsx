@@ -13,6 +13,7 @@ import {
 import { MentorDashboardPage } from './pages/MentorDashboardPage';
 import { CoreDashboardPage } from './pages/CoreDashboardPage';
 import { ContestAttendancePage } from './pages/ContestAttendancePage';
+import { ContestCalendarPage } from './pages/ContestCalendarPage';
 
 function AppShell() {
   const { user, loading } = useAuth();
@@ -31,7 +32,10 @@ function AppShell() {
   }
 
   const renderPage = () => {
-    if (activeNav === 'leaderboard') {
+    if (activeNav === 'contest-calendar') {
+      return <ContestCalendarPage />;
+    }
+    if (activeNav === 'leaderboard' && user.role === 'core') {
       return <LeaderboardPage />;
     }
     if (activeNav === 'achievements') {

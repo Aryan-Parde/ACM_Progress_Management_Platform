@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { LeaderboardType } from '@acm-codehub/shared';
 import type { LeaderboardService } from '../services/LeaderboardService.js';
+import { requireRoles } from '../middleware/auth.js';
 
 const VALID_TYPES = new Set<LeaderboardType>([
   'acm-overall',
@@ -16,7 +17,7 @@ const VALID_TYPES = new Set<LeaderboardType>([
 export function createLeaderboardRouter(leaderboardService: LeaderboardService) {
   const router = Router();
 
-  router.get('/', async (req, res, next) => {
+  router.get('/', requireRoles('core'), async (req, res, next) => {
     try {
       const rawType = String(req.query.type || 'acm-overall') as LeaderboardType;
       const type = VALID_TYPES.has(rawType) ? rawType : 'acm-overall';

@@ -198,7 +198,8 @@ describe('ACM CodeHub API integration & RBAC', () => {
     expect(historyRes.body.history[0].newMentorId).toBe('mentor-001');
   });
 
-  it('supports POTD submission -> Mentor verification -> Leaderboard', async () => {
+  it('supports POTD submission -> Mentor verification -> Leaderboard (Core-only)', async () => {
+    const coreToken = await loginAs('core@acm.college.edu');
     const mentorAToken = await loginAs('mentor.a@acm.college.edu');
     const memberToken = await loginAs('aarav@college.edu');
 
@@ -233,11 +234,36 @@ describe('ACM CodeHub API integration & RBAC', () => {
     expect(verifyRes.status).toBe(200);
     expect(verifyRes.body.submission.status).toBe('Verified');
 
-    const lbRes = await request(app)
+    const memberLbRes = await request(app)
       .get('/api/leaderboard?type=acm-potd')
       .set('Authorization', `Bearer ${memberToken}`);
+    expect(memberLbRes.status).toBe(403);
+
+    const mentorLbRes = await request(app)
+      .get('/api/leaderboard?type=acm-potd')
+      .set('Authorization', `Bearer ${mentorAToken}`);
+    expect(mentorLbRes.status).toBe(403);
+
+    const lbRes = await request(app)
+      .get('/api/leaderboard?type=acm-potd')
+      .set('Authorization', `Bearer ${coreToken}`);
     expect(lbRes.status).toBe(200);
     expect(lbRes.body.entries[0].memberId).toBe('member-001');
     expect(lbRes.body.entries[0].potdsVerified).toBe(1);
+  });
+
+  it('serves multi-platform contest calendar events to authenticated users', async () => {
+    const memberToken = await loginAs('aarav@college.edu');
+    const res = await request(app)
+      .get('/api/analytics/contests/calendar')
+      .set('Authorization', `Bearer ${memberToken}`);
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.events)).toBe(true);
+    expect(res.body.events.length).toBeGreaterThan(0);
+    const platforms = new Set(res.body.events.map((e: { platform: string }) => e.platform));
+    expect(platforms.has('LeetCode')).toBe(true);
+    expect(platforms.has('Codeforces')).toBe(true);
+    expect(platforms.has('CodeChef')).toBe(true);
+    expect(platforms.has('AtCoder')).toBe(true);
   });
 });

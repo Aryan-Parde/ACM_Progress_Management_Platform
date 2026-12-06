@@ -149,8 +149,14 @@ export function LoginPage() {
                   alt="ACM"
                   className="h-8 w-8 object-contain"
                 />
-                <h1 className="text-xl font-bold tracking-tight text-white">
-                  MANAGEMENT SYSTEM
+                <h1 className="relative text-xl font-bold tracking-wider uppercase">
+                  <span className="text-zinc-400/80">MANAGEMENT SYSTEM</span>
+                  <span
+                    aria-hidden="true"
+                    className="animate-light-flow pointer-events-none absolute inset-0 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(103,232,249,0.75)]"
+                  >
+                    MANAGEMENT SYSTEM
+                  </span>
                 </h1>
               </div>
 

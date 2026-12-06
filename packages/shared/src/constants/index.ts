@@ -21,6 +21,7 @@ export const ROLE_PERMISSIONS: RolePermissionMatrix = {
     'analytics:club',
     'analytics:mentor',
     'analytics:member',
+    'leaderboard:view',
     'settings:manage',
     'audit:view',
     'reports:export',
@@ -42,7 +43,6 @@ export const ROLE_PERMISSIONS: RolePermissionMatrix = {
     'profile:connect_cp',
     'potd:view',
     'potd:submit',
-    'leaderboard:view',
     'achievements:view',
   ],
 };

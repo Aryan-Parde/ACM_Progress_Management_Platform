@@ -58,6 +58,15 @@
   }
 }
 
+@keyframes lightFlow {
+  0% {
+    background-position: 138% 50%;
+  }
+  100% {
+    background-position: -38% 50%;
+  }
+}
+
 .animate-float-3d {
   animation: float3d 6s ease-in-out infinite;
 }
@@ -69,6 +78,19 @@
 .animate-glitter-text {
   background-size: 220% 100%;
   animation: glitterSweep 4.2s linear infinite;
+}
+
+.animate-light-flow {
+  background-image: linear-gradient(
+    105deg,
+    transparent 26%,
+    rgba(56, 189, 248, 0.85) 41%,
+    #ffffff 50%,
+    rgba(34, 211, 238, 0.9) 59%,
+    transparent 74%
+  );
+  background-size: 240% 100%;
+  animation: lightFlow 3.2s linear infinite;
 }
 
 .animate-glitter-spark {

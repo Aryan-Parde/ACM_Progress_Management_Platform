@@ -91,7 +91,7 @@ export async function createApp(deps: AppDependencies) {
   app.use(
     '/api/analytics',
     requireAuth,
-    createAnalyticsRouter(repo, leaderboardService)
+    createAnalyticsRouter(repo, leaderboardService, deps.config.allowLiveCpFetch)
   );
   app.use(
     '/api/leaderboard',
