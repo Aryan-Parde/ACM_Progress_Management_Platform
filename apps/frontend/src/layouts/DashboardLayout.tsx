@@ -140,7 +140,7 @@ export function DashboardLayout({
       : NAV_BY_ROLE[user.role];
 
   return (
-    <div className="flex min-h-screen bg-zinc-950 text-zinc-100">
+    <div className="flex min-h-screen bg-black text-zinc-100">
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
@@ -222,8 +222,22 @@ export function DashboardLayout({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-zinc-800/80 bg-zinc-950/90 px-4 backdrop-blur lg:px-6">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-x-clip">
+        {/* Dark blue radial glimpse lights from top center & bottom center over black background */}
+        <div
+          aria-hidden="true"
+          style={{
+            background: ['-10%', '110%']
+              .map(
+                (y) =>
+                  `radial-gradient(ellipse 85% 65% at 50% ${y}, rgba(30, 64, 175, 0.34) 0%, rgba(30, 64, 175, 0.21) 25%, rgba(30, 64, 175, 0.09) 52%, rgba(30, 64, 175, 0.025) 78%, rgba(30, 64, 175, 0) 100%)`
+              )
+              .join(', '),
+          }}
+          className="pointer-events-none absolute inset-0 z-0"
+        />
+
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-zinc-800/80 bg-black/55 px-4 backdrop-blur-md lg:px-6">
           <div className="flex items-center gap-3">
             <button
               className="rounded-lg border border-zinc-800 p-2 text-zinc-300 hover:bg-zinc-900 lg:hidden"
@@ -295,7 +309,7 @@ export function DashboardLayout({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">
+        <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">
           {children}
         </main>
       </div>

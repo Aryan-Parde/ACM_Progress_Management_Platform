@@ -30,7 +30,7 @@ export function StatCard({
           <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
             {label}
           </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight text-zinc-100">
+          <p className="font-num mt-1.5 text-2xl font-bold tracking-tight text-zinc-100">
             {value}
           </p>
           {sublabel && (

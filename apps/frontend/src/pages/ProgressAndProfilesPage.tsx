@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { RefreshCw, Save, SlidersHorizontal } from 'lucide-react';
+import { Save, SlidersHorizontal } from 'lucide-react';
 import {
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -18,7 +17,8 @@ import type {
 } from '@acm-codehub/shared';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { ActivityHeatmap } from '../components/ActivityHeatmap';
+import { GlimpseCard } from '../components/GlimpseCard';
+import { RecentContestsPanel } from '../components/RecentContestsPanel';
 
 interface MemberAnalyticsResponse {
   member: UserProfile;
@@ -119,21 +119,73 @@ function buildRatingProgression(
   return points;
 }
 
-function buildActivityCalendar(cpProfile: MemberCpProfile | null): Record<string, number> {
-  const calendar: Record<string, number> = {
-    ...(cpProfile?.leetcode?.submissionCalendar ?? {}),
-  };
-  const recordTimestamp = (ts: number) => {
-    const day = new Date(ts * 1000).toISOString().slice(0, 10);
-    calendar[day] = (calendar[day] ?? 0) + 1;
-  };
-  for (const sub of cpProfile?.codeforces?.recentAccepted ?? []) {
-    recordTimestamp(sub.timestamp);
+function latestRatedValue(
+  contests: ContestRecord[],
+  platform: Exclude<ContestRecord['platform'], 'ACM'>
+): number | null {
+  const matches = contests
+    .filter((c) => c.platform === platform && c.ratingAfter !== null)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return matches[0]?.ratingAfter ?? null;
+}
+
+function getCodeforcesTitle(
+  rating: number | null,
+  existingRank?: string | null
+): string | null {
+  if (existingRank && existingRank.trim()) {
+    return existingRank.replace(/\b\w/g, (ch) => ch.toUpperCase());
   }
-  for (const sub of cpProfile?.codechef?.recentAccepted ?? []) {
-    recordTimestamp(sub.timestamp);
-  }
-  return calendar;
+  if (rating === null) return null;
+  if (rating < 1200) return 'Newbie';
+  if (rating < 1400) return 'Pupil';
+  if (rating < 1600) return 'Specialist';
+  if (rating < 1900) return 'Expert';
+  if (rating < 2100) return 'Candidate Master';
+  if (rating < 2300) return 'Master';
+  if (rating < 2400) return 'International Master';
+  if (rating < 2600) return 'Grandmaster';
+  if (rating < 3000) return 'International Grandmaster';
+  return 'Legendary Grandmaster';
+}
+
+const CF_TITLE_STYLE: Record<string, string> = {
+  Newbie: 'border-zinc-500/30 bg-zinc-500/15 text-zinc-300',
+  Pupil: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+  Specialist: 'border-cyan-500/30 bg-cyan-500/15 text-cyan-300',
+  Expert: 'border-blue-500/30 bg-blue-500/15 text-blue-300',
+  'Candidate Master': 'border-purple-500/30 bg-purple-500/15 text-purple-300',
+  Master: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
+  'International Master': 'border-amber-500/30 bg-amber-500/15 text-amber-300',
+};
+
+function codeforcesTitleBadge(title: string): string {
+  return (
+    CF_TITLE_STYLE[title] ??
+    'border-rose-500/30 bg-rose-500/15 text-rose-300'
+  );
+}
+
+function getCodeChefStars(
+  rating: number | null,
+  existingStars?: string | null
+): string | null {
+  if (existingStars && existingStars.trim()) return existingStars;
+  if (rating === null) return null;
+  if (rating < 1400) return '1★';
+  if (rating < 1600) return '2★';
+  if (rating < 1800) return '3★';
+  if (rating < 2000) return '4★';
+  if (rating < 2200) return '5★';
+  if (rating < 2500) return '6★';
+  return '7★';
+}
+
+function getLeetCodeTitle(rating: number | null): string | null {
+  if (rating === null) return null;
+  if (rating >= 2200) return 'Guardian';
+  if (rating >= 1850) return 'Knight';
+  return null;
 }
 
 const MONTH_NAMES = [
@@ -174,14 +226,12 @@ interface GraphSettings {
   chartHeight: number;
   chartWidthPct: number;
   yScaleMode: 'auto' | 'zero';
-  heatmapSize: 'sm' | 'md' | 'lg';
 }
 
 const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
   chartHeight: 260,
   chartWidthPct: 100,
   yScaleMode: 'auto',
-  heatmapSize: 'md',
 };
 
 function graphSettingsKey(userId: string): string {
@@ -211,17 +261,41 @@ function loadGraphSettings(userId: string | undefined): GraphSettings {
         parsed.yScaleMode === 'zero' || parsed.yScaleMode === 'auto'
           ? parsed.yScaleMode
           : DEFAULT_GRAPH_SETTINGS.yScaleMode,
-      heatmapSize:
-        parsed.heatmapSize === 'sm' ||
-        parsed.heatmapSize === 'md' ||
-        parsed.heatmapSize === 'lg'
-          ? parsed.heatmapSize
-          : DEFAULT_GRAPH_SETTINGS.heatmapSize,
     };
   } catch {
     return DEFAULT_GRAPH_SETTINGS;
   }
 }
+
+const RATING_SERIES = [
+  {
+    id: 'LeetCode' as const,
+    key: 'leetcodeRating' as const,
+    name: 'LeetCode',
+    color: '#fbbf24',
+    pillActive:
+      'border-amber-400/50 bg-amber-500/15 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.16)]',
+    dot: 'bg-amber-400',
+  },
+  {
+    id: 'Codeforces' as const,
+    key: 'codeforcesRating' as const,
+    name: 'Codeforces',
+    color: '#22d3ee',
+    pillActive:
+      'border-cyan-400/50 bg-cyan-500/15 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.16)]',
+    dot: 'bg-cyan-400',
+  },
+  {
+    id: 'CodeChef' as const,
+    key: 'codechefRating' as const,
+    name: 'CodeChef',
+    color: '#34d399',
+    pillActive:
+      'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 shadow-[0_0_12px_rgba(52,211,153,0.16)]',
+    dot: 'bg-emerald-400',
+  },
+];
 
 export function ProgressAndProfilesPage({
   tab = 'progress',
@@ -235,6 +309,9 @@ export function ProgressAndProfilesPage({
   const [codechefHandle, setCodechefHandle] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [editingGraphs, setEditingGraphs] = useState(false);
+  const [focusedSeries, setFocusedSeries] = useState<
+    'LeetCode' | 'Codeforces' | 'CodeChef' | null
+  >(null);
   const [graphSettings, setGraphSettings] = useState<GraphSettings>(() =>
     loadGraphSettings(user?.id)
   );
@@ -355,8 +432,78 @@ export function ProgressAndProfilesPage({
     data.snapshots,
     data.cpProfile
   );
-  const monthTicks = getFirstDatePerMonth(ratingProgression);
-  const activityCalendar = buildActivityCalendar(data.cpProfile);
+  const activeMeta = focusedSeries
+    ? RATING_SERIES.find((s) => s.id === focusedSeries)
+    : undefined;
+  const visibleSeries = activeMeta ? [activeMeta] : RATING_SERIES;
+  const displayedProgression = activeMeta
+    ? ratingProgression.filter((p) => p[activeMeta.key] !== null)
+    : ratingProgression;
+  const monthTicks = getFirstDatePerMonth(displayedProgression);
+  const lcRating =
+    data.cpProfile?.leetcode?.contestRating ??
+    latestRatedValue(data.contests, 'LeetCode');
+  const cfRating =
+    data.cpProfile?.codeforces?.rating ??
+    latestRatedValue(data.contests, 'Codeforces');
+  const ccRating =
+    data.cpProfile?.codechef?.rating ??
+    data.cpProfile?.codechef?.highestRating ??
+    latestRatedValue(data.contests, 'CodeChef');
+
+  const lcTitle = getLeetCodeTitle(lcRating);
+  const cfTitle = getCodeforcesTitle(cfRating, data.cpProfile?.codeforces?.rank);
+  const ccStars = getCodeChefStars(ccRating, data.cpProfile?.codechef?.stars);
+
+  const platformRatings = [
+    {
+      platform: 'LeetCode',
+      handle: data.cpProfile?.leetcode?.username ?? data.member.platforms.leetcode ?? null,
+      rating: lcRating,
+      title: lcTitle,
+      labelClass: 'text-amber-300',
+      titleClass:
+        lcTitle === 'Guardian'
+          ? 'border-rose-500/30 bg-rose-500/15 text-rose-300'
+          : 'border-amber-500/30 bg-amber-500/15 text-amber-300',
+    },
+    {
+      platform: 'Codeforces',
+      handle: data.cpProfile?.codeforces?.handle ?? data.member.platforms.codeforces ?? null,
+      rating: cfRating,
+      title: cfTitle,
+      labelClass: 'text-cyan-300',
+      titleClass: cfTitle ? codeforcesTitleBadge(cfTitle) : '',
+    },
+    {
+      platform: 'CodeChef',
+      handle: data.cpProfile?.codechef?.username ?? data.member.platforms.codechef ?? null,
+      rating: ccRating,
+      title: ccStars,
+      labelClass: 'text-emerald-300',
+      titleClass: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+    },
+  ];
+
+  const contestCountsByPlatform = (
+    [
+      {
+        platform: 'LeetCode',
+        accent: 'border-amber-500/25 bg-amber-500/10 text-amber-300',
+      },
+      {
+        platform: 'Codeforces',
+        accent: 'border-cyan-500/25 bg-cyan-500/10 text-cyan-300',
+      },
+      {
+        platform: 'CodeChef',
+        accent: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300',
+      },
+    ] as const
+  ).map((item) => ({
+    ...item,
+    count: data.contests.filter((c) => c.platform === item.platform).length,
+  }));
 
   return (
     <div className="space-y-6">
@@ -372,12 +519,12 @@ export function ProgressAndProfilesPage({
           </p>
         </div>
         <button
+          type="button"
           onClick={() => void handleManualSync()}
           disabled={syncing}
-          className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50"
+          className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-          {syncing ? 'Syncing...' : 'Sync Now'}
+          {syncing ? 'Syncing...' : 'Sync'}
         </button>
       </div>
 
@@ -451,14 +598,27 @@ export function ProgressAndProfilesPage({
                   {data.cpProfile?.leetcode?.username ?? 'Not connected'}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold text-white">
+              <p className="font-num mt-2 text-2xl font-bold text-white">
                 {data.cpProfile?.leetcode?.contestRating ?? '—'}
               </p>
               <p className="mt-1 text-xs text-zinc-400">
-                Solved: {data.cpProfile?.leetcode?.totalSolved ?? 0} (E{' '}
-                {data.cpProfile?.leetcode?.easySolved ?? 0} · M{' '}
-                {data.cpProfile?.leetcode?.mediumSolved ?? 0} · H{' '}
-                {data.cpProfile?.leetcode?.hardSolved ?? 0})
+                Solved:{' '}
+                <span className="font-num">
+                  {data.cpProfile?.leetcode?.totalSolved ?? 0}
+                </span>{' '}
+                (E{' '}
+                <span className="font-num">
+                  {data.cpProfile?.leetcode?.easySolved ?? 0}
+                </span>{' '}
+                · M{' '}
+                <span className="font-num">
+                  {data.cpProfile?.leetcode?.mediumSolved ?? 0}
+                </span>{' '}
+                · H{' '}
+                <span className="font-num">
+                  {data.cpProfile?.leetcode?.hardSolved ?? 0}
+                </span>
+                )
               </p>
             </div>
 
@@ -469,15 +629,21 @@ export function ProgressAndProfilesPage({
                   {data.cpProfile?.codeforces?.handle ?? 'Not connected'}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold text-white">
+              <p className="font-num mt-2 text-2xl font-bold text-white">
                 {data.cpProfile?.codeforces?.rating ?? '—'}{' '}
-                <span className="text-xs font-normal capitalize text-cyan-400">
+                <span className="font-sans text-xs font-normal capitalize text-cyan-400">
                   {data.cpProfile?.codeforces?.rank ?? ''}
                 </span>
               </p>
               <p className="mt-1 text-xs text-zinc-400">
-                Solved: {data.cpProfile?.codeforces?.solvedCount ?? 0} · Max:{' '}
-                {data.cpProfile?.codeforces?.maxRating ?? '—'}
+                Solved:{' '}
+                <span className="font-num">
+                  {data.cpProfile?.codeforces?.solvedCount ?? 0}
+                </span>{' '}
+                · Max:{' '}
+                <span className="font-num">
+                  {data.cpProfile?.codeforces?.maxRating ?? '—'}
+                </span>
               </p>
             </div>
 
@@ -488,18 +654,27 @@ export function ProgressAndProfilesPage({
                   {data.cpProfile?.codechef?.username ?? 'Not connected'}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold text-white">
+              <p className="font-num mt-2 text-2xl font-bold text-white">
                 {data.cpProfile?.codechef?.rating ??
                   data.cpProfile?.codechef?.highestRating ??
                   '—'}{' '}
-                <span className="text-xs font-normal text-emerald-400">
+                <span className="font-sans text-xs font-normal text-emerald-400">
                   {data.cpProfile?.codechef?.stars ?? ''}
                 </span>
               </p>
               <p className="mt-1 text-xs text-zinc-400">
-                Solved: {data.cpProfile?.codechef?.solvedCount ?? 0} · Peak:{' '}
-                {data.cpProfile?.codechef?.highestRating ?? '—'} · Global:{' '}
-                {data.cpProfile?.codechef?.globalRank ?? '—'}
+                Solved:{' '}
+                <span className="font-num">
+                  {data.cpProfile?.codechef?.solvedCount ?? 0}
+                </span>{' '}
+                · Peak:{' '}
+                <span className="font-num">
+                  {data.cpProfile?.codechef?.highestRating ?? '—'}
+                </span>{' '}
+                · Global:{' '}
+                <span className="font-num">
+                  {data.cpProfile?.codechef?.globalRank ?? '—'}
+                </span>
               </p>
             </div>
           </div>
@@ -507,7 +682,7 @@ export function ProgressAndProfilesPage({
       )}
 
       {/* Rating Progression Chart */}
-      <div className="min-w-0 rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
+      <GlimpseCard delayMs={0} className="p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-white">
             Rating Progression
@@ -543,7 +718,7 @@ export function ProgressAndProfilesPage({
                 className="h-1.5 w-24 cursor-pointer accent-cyan-400"
                 aria-label="Graph vertical height"
               />
-              <span className="w-11 font-mono text-zinc-300">
+              <span className="font-num w-11 text-zinc-300">
                 {graphSettings.chartHeight}px
               </span>
             </label>
@@ -562,7 +737,7 @@ export function ProgressAndProfilesPage({
                 className="h-1.5 w-24 cursor-pointer accent-cyan-400"
                 aria-label="Graph horizontal width scale"
               />
-              <span className="w-10 font-mono text-zinc-300">
+              <span className="font-num w-10 text-zinc-300">
                 {graphSettings.chartWidthPct}%
               </span>
             </label>
@@ -582,8 +757,7 @@ export function ProgressAndProfilesPage({
 
             {(graphSettings.chartHeight !== DEFAULT_GRAPH_SETTINGS.chartHeight ||
               graphSettings.chartWidthPct !== DEFAULT_GRAPH_SETTINGS.chartWidthPct ||
-              graphSettings.yScaleMode !== DEFAULT_GRAPH_SETTINGS.yScaleMode ||
-              graphSettings.heatmapSize !== DEFAULT_GRAPH_SETTINGS.heatmapSize) && (
+              graphSettings.yScaleMode !== DEFAULT_GRAPH_SETTINGS.yScaleMode) && (
               <button
                 type="button"
                 onClick={() => updateGraphSettings(DEFAULT_GRAPH_SETTINGS)}
@@ -595,9 +769,11 @@ export function ProgressAndProfilesPage({
           </div>
         )}
 
-        {ratingProgression.length === 0 ? (
+        {displayedProgression.length === 0 ? (
           <div className="flex h-64 items-center justify-center text-sm text-zinc-500">
-            Connect a CP handle and sync to plot rating progression.
+            {focusedSeries
+              ? `No rated contests recorded for ${focusedSeries}.`
+              : 'Connect a CP handle and sync to plot rating progression.'}
           </div>
         ) : (
           <div className="w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -609,7 +785,7 @@ export function ProgressAndProfilesPage({
               className="mx-auto min-w-[280px]"
             >
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <LineChart data={ratingProgression}>
+                <LineChart data={displayedProgression}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
                   <XAxis
                     dataKey="date"
@@ -621,6 +797,7 @@ export function ProgressAndProfilesPage({
                   <YAxis
                     stroke="#a1a1aa"
                     fontSize={11}
+                    tick={{ fontFamily: 'Rubik, Inter, sans-serif' }}
                     domain={
                       graphSettings.yScaleMode === 'auto'
                         ? ['auto', 'auto']
@@ -633,12 +810,7 @@ export function ProgressAndProfilesPage({
                       borderColor: '#27272a',
                     }}
                   />
-                  <Legend />
-                  {[
-                    { key: 'leetcodeRating', name: 'LeetCode', color: '#fbbf24' },
-                    { key: 'codeforcesRating', name: 'Codeforces', color: '#22d3ee' },
-                    { key: 'codechefRating', name: 'CodeChef', color: '#34d399' },
-                  ].map((series) => (
+                  {visibleSeries.map((series) => (
                     <Line
                       key={series.key}
                       type="monotone"
@@ -655,84 +827,118 @@ export function ProgressAndProfilesPage({
             </div>
           </div>
         )}
-      </div>
 
-      {/* Heatmap & Contests */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="min-w-0 rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-white">
-              Submission Heatmap
-            </h2>
-            {editingGraphs && (
-              <div className="flex items-center gap-1 text-[11px]">
-                {(['sm', 'md', 'lg'] as const).map((sz) => (
-                  <button
-                    key={sz}
-                    type="button"
-                    onClick={() => updateGraphSettings({ heatmapSize: sz })}
-                    className={`rounded px-2 py-0.5 uppercase transition ${
-                      graphSettings.heatmapSize === sz
-                        ? 'bg-cyan-500/20 font-semibold text-cyan-300'
-                        : 'text-zinc-500 hover:text-zinc-300'
-                    }`}
-                  >
-                    {sz}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <ActivityHeatmap
-            calendar={activityCalendar}
-            cellSize={graphSettings.heatmapSize}
-          />
-        </div>
+        {/* Classic Interactive Platform Selector Legend */}
+        {ratingProgression.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 border-t border-white/[0.07] pt-3.5">
+            <button
+              type="button"
+              onClick={() => setFocusedSeries(null)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium tracking-wide transition ${
+                focusedSeries === null
+                  ? 'border-white/25 bg-white/10 text-white'
+                  : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+              }`}
+            >
+              All Platforms
+            </button>
 
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-5">
-          <h2 className="mb-4 text-base font-semibold text-white">
-            Recent Contests
-          </h2>
-          {data.contests.length === 0 ? (
-            <p className="text-sm text-zinc-500">No contest history recorded.</p>
-          ) : (
-            <div className="space-y-2.5">
-              {data.contests.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3.5 py-2.5 text-xs"
+            {RATING_SERIES.map((series) => {
+              const isSelected = focusedSeries === series.id;
+              const isDimmed = focusedSeries !== null && !isSelected;
+              return (
+                <button
+                  key={series.id}
+                  type="button"
+                  onClick={() =>
+                    setFocusedSeries((prev) =>
+                      prev === series.id ? null : series.id
+                    )
+                  }
+                  aria-pressed={isSelected}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium tracking-wide transition ${
+                    isSelected
+                      ? series.pillActive
+                      : isDimmed
+                        ? 'border-zinc-800/80 bg-zinc-950/40 text-zinc-500 opacity-55 hover:opacity-90 hover:text-zinc-200'
+                        : 'border-zinc-800 bg-zinc-950/70 text-zinc-200 hover:border-zinc-700'
+                  }`}
                 >
-                  <div>
-                    <p className="font-semibold text-zinc-200">
-                      {c.contestName}
-                    </p>
-                    <p className="text-zinc-500">
-                      {c.platform} · {c.date} · Rank #{c.rank ?? '—'}
-                    </p>
-                  </div>
-                  <div className="text-right font-mono">
-                    <p className="font-semibold text-zinc-100">
-                      {c.ratingAfter ?? '—'}
-                    </p>
-                    {c.ratingDelta !== null && (
-                      <p
-                        className={
-                          c.ratingDelta >= 0
-                            ? 'text-emerald-400'
-                            : 'text-rose-400'
-                        }
+                  <span className={`h-0.5 w-3.5 rounded-full ${series.dot}`} />
+                  {series.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </GlimpseCard>
+
+      {/* Ratings, Contests Given & Recent Contests */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="min-w-0 space-y-6">
+          <GlimpseCard delayMs={400} className="p-4">
+            <h3 className="mb-3 text-sm font-semibold text-white">
+              Current Ratings &amp; Titles
+            </h3>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              {platformRatings.map((item) => (
+                <div
+                  key={item.platform}
+                  className="flex flex-col justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className={`text-xs font-semibold ${item.labelClass}`}>
+                      {item.platform}
+                    </span>
+                    {item.title && (
+                      <span
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${item.titleClass}`}
                       >
-                        {c.ratingDelta >= 0
-                          ? `+${c.ratingDelta}`
-                          : c.ratingDelta}
-                      </p>
+                        {item.title}
+                      </span>
                     )}
                   </div>
+                  <p className="font-num mt-2 text-xl font-bold text-white">
+                    {item.rating ?? '—'}
+                  </p>
+                  <p className="mt-0.5 truncate font-mono text-[10px] text-zinc-500">
+                    {item.handle ?? 'Not connected'}
+                  </p>
                 </div>
               ))}
             </div>
-          )}
+          </GlimpseCard>
+
+          <GlimpseCard delayMs={800} className="p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-white">
+                Contests Given
+              </h3>
+              <span className="font-num text-xs text-zinc-400">
+                Total: {data.contests.length}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {contestCountsByPlatform.map(({ platform, accent, count }) => (
+                <div
+                  key={platform}
+                  className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-center"
+                >
+                  <span
+                    className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${accent}`}
+                  >
+                    {platform}
+                  </span>
+                  <p className="font-num mt-1.5 text-lg font-bold text-white">
+                    {count}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </GlimpseCard>
         </div>
+
+        <RecentContestsPanel contests={data.contests} />
       </div>
     </div>
   );
