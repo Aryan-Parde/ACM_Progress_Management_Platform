@@ -23,12 +23,14 @@ import type {
   MentorRecord,
   PlatformSettings,
   PotdRotationConfig,
+  ProfileChangeRequest,
   UserProfile,
 } from '@acm-codehub/shared';
 import { apiRequest } from '../services/api';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { GlimpseCard } from '../components/GlimpseCard';
+import { ProfileChangeRequestsPanel } from '../components/ProfileChangeRequestsPanel';
 
 export type CoreTab =
   | 'overview'
@@ -69,6 +71,9 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [rotation, setRotation] = useState<PotdRotationConfig | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [pendingProfileRequests, setPendingProfileRequests] = useState<
+    ProfileChangeRequest[]
+  >([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -93,20 +98,31 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
 
   const loadAll = async () => {
     try {
-      const [clubRes, usersRes, mentorsRes, histRes, settingsRes, rotRes, logsRes] =
-        await Promise.all([
-          apiRequest<ClubAnalyticsResponse>('/analytics/club'),
-          apiRequest<{ items: UserProfile[] }>('/users?role=member&limit=100'),
-          apiRequest<{ mentors: Array<MentorRecord & { assignedCount: number }> }>(
-            '/mentors'
-          ),
-          apiRequest<{ history: AssignmentHistoryEntry[] }>(
-            '/mentors/assignments/history'
-          ),
-          apiRequest<{ settings: PlatformSettings }>('/admin/settings'),
-          apiRequest<{ rotation: PotdRotationConfig }>('/potd/rotation?days=7'),
-          apiRequest<{ logs: AuditLogEntry[] }>('/admin/audit-logs?limit=50'),
-        ]);
+      const [
+        clubRes,
+        usersRes,
+        mentorsRes,
+        histRes,
+        settingsRes,
+        rotRes,
+        logsRes,
+        reqRes,
+      ] = await Promise.all([
+        apiRequest<ClubAnalyticsResponse>('/analytics/club'),
+        apiRequest<{ items: UserProfile[] }>('/users?role=member&limit=100'),
+        apiRequest<{ mentors: Array<MentorRecord & { assignedCount: number }> }>(
+          '/mentors'
+        ),
+        apiRequest<{ history: AssignmentHistoryEntry[] }>(
+          '/mentors/assignments/history'
+        ),
+        apiRequest<{ settings: PlatformSettings }>('/admin/settings'),
+        apiRequest<{ rotation: PotdRotationConfig }>('/potd/rotation?days=7'),
+        apiRequest<{ logs: AuditLogEntry[] }>('/admin/audit-logs?limit=50'),
+        apiRequest<{ pendingApprovals: ProfileChangeRequest[] }>(
+          '/profiles/change-requests'
+        ).catch(() => ({ pendingApprovals: [] })),
+      ]);
 
       setClub(clubRes);
       setMembers(usersRes.items);
@@ -115,6 +131,7 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
       setSettings(settingsRes.settings);
       setRotation(rotRes.rotation);
       setAuditLogs(logsRes.logs);
+      setPendingProfileRequests(reqRes.pendingApprovals ?? []);
 
       if (!assignMemberId && usersRes.items[0]) {
         setAssignMemberId(usersRes.items[0].id);
@@ -286,6 +303,22 @@ export function CoreDashboardPage({ tab }: { tab: CoreTab }) {
         <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
           {error}
         </div>
+      )}
+
+      {(tab === 'overview' ||
+        tab === 'mentors-admin' ||
+        tab === 'members-admin') && (
+        <ProfileChangeRequestsPanel
+          title="Mentor Profile Change Requests"
+          subtitle="Mentors require ACM Core permission before their CP profile handles can be updated."
+          requests={pendingProfileRequests}
+          onReviewed={async (msg) => {
+            setError(null);
+            setMessage(msg);
+            await loadAll();
+          }}
+          onError={(errMsg) => setError(errMsg)}
+        />
       )}
 
       {(tab === 'overview' || tab === 'club-analytics') && (

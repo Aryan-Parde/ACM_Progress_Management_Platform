@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import {
-  Award,
-  CheckCircle2,
+  Activity,
+  BadgeCheck,
+  CalendarClock,
+  Code2,
   ExternalLink,
   Flame,
-  MessageSquare,
-  Sparkles,
-  TrendingUp,
+  Link2,
+  Megaphone,
 } from 'lucide-react';
 import type {
+  AppNotification,
   ContestRecord,
   MemberCpProfile,
-  MentorFeedback,
   MentorRecord,
   PotdRecord,
   PotdSubmission,
@@ -21,8 +22,12 @@ import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
-import { ActivityHeatmap } from '../components/ActivityHeatmap';
+import {
+  ActivityHeatmap,
+  computeCombinedActivityStats,
+} from '../components/ActivityHeatmap';
 import { GlimpseCard } from '../components/GlimpseCard';
+import { PotdRevealControls } from '../components/PotdRevealControls';
 import { SyncButton } from '../components/SyncButton';
 import type { NavKey } from '../layouts/DashboardLayout';
 
@@ -36,7 +41,36 @@ interface MemberProfileResponse {
   };
   contests?: ContestRecord[];
   submissions?: PotdSubmission[];
-  feedback: MentorFeedback[];
+}
+
+interface NoticeItem extends AppNotification {
+  read?: boolean;
+}
+
+interface UpcomingContestEvent {
+  id: string;
+  platform: 'LeetCode' | 'Codeforces' | 'CodeChef' | 'AtCoder';
+  title: string;
+  startTime: string;
+  endTime: string;
+  url: string;
+}
+
+function formatNextContestCountdown(
+  startIso: string,
+  endIso: string,
+  nowMs: number
+): string {
+  const startMs = Date.parse(startIso);
+  const endMs = Date.parse(endIso);
+  if (nowMs >= startMs && nowMs <= endMs) return 'LIVE NOW';
+  const diffMin = Math.max(0, Math.floor((startMs - nowMs) / 60_000));
+  const days = Math.floor(diffMin / (60 * 24));
+  const hours = Math.floor((diffMin % (60 * 24)) / 60);
+  const mins = diffMin % 60;
+  if (days > 0) return `In ${days}d ${hours}h`;
+  if (hours > 0) return `In ${hours}h ${mins}m`;
+  return `In ${mins}m`;
 }
 
 export function MemberDashboardPage({
@@ -52,26 +86,61 @@ export function MemberDashboardPage({
     potd: PotdRecord | null;
     mySubmission: PotdSubmission | null;
   } | null>(null);
+  const [calendarEvents, setCalendarEvents] = useState<UpcomingContestEvent[]>(
+    []
+  );
+  const [notices, setNotices] = useState<NoticeItem[]>([]);
+  const [unreadNotices, setUnreadNotices] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const loadDashboard = async () => {
     if (!user) return;
-    const [p, potd] = await Promise.all([
+    const [p, potd, cal, notifRes] = await Promise.all([
       apiRequest<MemberProfileResponse>(`/profiles/${user.id}`),
       apiRequest<{ potd: PotdRecord | null; mySubmission: PotdSubmission | null }>(
         '/potd/today'
       ),
+      apiRequest<{ events: UpcomingContestEvent[] }>(
+        '/analytics/contests/calendar'
+      ).catch(() => ({ events: [] })),
+      apiRequest<{ notifications: NoticeItem[]; unreadCount: number }>(
+        '/notifications'
+      ).catch(() => ({ notifications: [], unreadCount: 0 })),
     ]);
     setProfileData(p);
     setTodayPotd(potd);
+    setCalendarEvents(cal.events ?? []);
+    setNotices(notifRes.notifications ?? []);
+    setUnreadNotices(notifRes.unreadCount ?? 0);
+  };
+
+  const handleMarkAllNoticesRead = async () => {
+    await apiRequest('/notifications/read-all', { method: 'POST' });
+    setNotices((prev) => prev.map((n) => ({ ...n, read: true })));
+    setUnreadNotices(0);
+  };
+
+  const handleMarkNoticeRead = async (id: string) => {
+    await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
+    setNotices((prev) => {
+      const next = prev.map((n) => (n.id === id ? { ...n, read: true } : n));
+      setUnreadNotices(next.filter((n) => !n.read).length);
+      return next;
+    });
   };
 
   useEffect(() => {
     if (!user) return;
     loadDashboard().finally(() => setLoading(false));
   }, [user]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!syncMessage && !syncError) return;
@@ -95,6 +164,14 @@ export function MemberDashboardPage({
     (cp?.leetcode?.totalSolved ?? 0) +
     (cp?.codeforces?.solvedCount ?? 0) +
     (cp?.codechef?.solvedCount ?? 0);
+  const { currentStreak, totalActiveDays } = computeCombinedActivityStats({
+    cpProfile: cp,
+    contests: profileData.contests,
+    submissions: profileData.submissions,
+  });
+  const nextContest = [...calendarEvents]
+    .filter((e) => Date.parse(e.endTime) >= nowMs)
+    .sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))[0] ?? null;
 
   return (
     <div className="space-y-6">
@@ -118,7 +195,6 @@ export function MemberDashboardPage({
         </div>
         <SyncButton
           userId={profileData.member.id}
-          lastSyncedAt={cp?.updatedAt}
           onSyncComplete={async (res) => {
             setSyncError(null);
             await loadDashboard();
@@ -149,38 +225,44 @@ export function MemberDashboardPage({
       {/* Top KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label="Total CP Solved"
+          label="Total Questions Solved"
           value={totalCpSolved}
-          sublabel="LeetCode + Codeforces + CodeChef"
-          icon={<TrendingUp className="h-5 w-5" />}
+          icon={<Code2 className="h-5 w-5" />}
           accent="cyan"
         />
         <StatCard
           label="Verified POTDs"
           value={profileData.acmStats.potdsVerified}
           sublabel={`${profileData.acmStats.potdsSubmitted} submitted total`}
-          icon={<CheckCircle2 className="h-5 w-5" />}
+          icon={<BadgeCheck className="h-5 w-5" />}
           accent="emerald"
         />
         <StatCard
           label="Current Streak"
-          value={`${cp?.leetcode?.currentStreak ?? 0}d`}
-          sublabel={`${cp?.leetcode?.activeDays ?? 0} active days`}
+          value={`${currentStreak}d`}
+          sublabel={`Total active days: ${totalActiveDays}`}
           icon={<Flame className="h-5 w-5" />}
           accent="amber"
         />
         <StatCard
-          label="Best Contest Rating"
+          label="Next Upcoming Contest"
           value={
-            Math.max(
-              cp?.leetcode?.contestRating ?? 0,
-              cp?.codeforces?.rating ?? 0,
-              cp?.codechef?.rating ?? cp?.codechef?.highestRating ?? 0
-            ) || '—'
+            nextContest
+              ? formatNextContestCountdown(
+                  nextContest.startTime,
+                  nextContest.endTime,
+                  nowMs
+                )
+              : '—'
           }
-          sublabel="Peak across LC / CF / CC"
-          icon={<Award className="h-5 w-5" />}
+          sublabel={
+            nextContest
+              ? `${nextContest.platform} · ${nextContest.title}`
+              : 'No upcoming contests'
+          }
+          icon={<CalendarClock className="h-5 w-5" />}
           accent="indigo"
+          onClick={() => onNavigate('contest-calendar')}
         />
       </div>
 
@@ -204,9 +286,6 @@ export function MemberDashboardPage({
           {todayPotd?.potd ? (
             <div className="mt-4 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs text-cyan-400">
-                  {todayPotd.potd.id}
-                </span>
                 <span className="text-lg font-bold text-white">
                   {todayPotd.potd.title}
                 </span>
@@ -216,16 +295,10 @@ export function MemberDashboardPage({
                 {todayPotd.potd.description ||
                   'Solve today’s challenge and submit your accepted submission URL for mentor verification.'}
               </p>
-              <div className="flex flex-wrap gap-1.5">
-                {todayPotd.potd.topics.map((t) => (
-                  <span
-                    key={t}
-                    className="rounded-md bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300"
-                  >
-                    {t}
-                  </span>
-                ))}
-              </div>
+              <PotdRevealControls
+                hints={todayPotd.potd.hints}
+                topics={todayPotd.potd.topics}
+              />
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <a
                   href={todayPotd.potd.url}
@@ -258,7 +331,7 @@ export function MemberDashboardPage({
             <h2 className="text-base font-semibold text-white">
               Connected Platforms
             </h2>
-            <Sparkles className="h-4 w-4 text-cyan-400" />
+            <Link2 className="h-4 w-4 text-cyan-400" />
           </div>
           <div className="mt-4 overflow-hidden rounded-lg border border-zinc-800">
             <table className="w-full text-left text-sm">
@@ -306,19 +379,18 @@ export function MemberDashboardPage({
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-[11px] text-zinc-500">
-            Raw platform ratings are kept separate; club rank uses the weighted
-            ACM Performance Score.
-          </p>
         </GlimpseCard>
       </div>
 
-      {/* Heatmap + Mentor Feedback */}
+      {/* Heatmap + Notices */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <GlimpseCard delayMs={700} className="p-5">
-          <h2 className="mb-4 text-base font-semibold text-white">
-            Daily Activity Heatmap
-          </h2>
+          <div className="mb-4 flex items-center gap-2">
+            <Activity className="h-4 w-4 text-emerald-400" />
+            <h2 className="text-base font-semibold text-white">
+              Daily Activity Heatmap
+            </h2>
+          </div>
           <ActivityHeatmap
             cpProfile={cp}
             contests={profileData.contests}
@@ -327,42 +399,56 @@ export function MemberDashboardPage({
         </GlimpseCard>
 
         <GlimpseCard delayMs={1000} className="p-5">
-          <div className="mb-3 flex items-center gap-2">
-            <MessageSquare className="h-4 w-4 text-indigo-400" />
-            <h2 className="text-base font-semibold text-white">
-              Mentor Feedback
-            </h2>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Megaphone className="h-4 w-4 text-amber-400" />
+              <h2 className="text-base font-semibold text-white">Notices</h2>
+              {unreadNotices > 0 && (
+                <span className="font-num rounded-full border border-cyan-500/30 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">
+                  {unreadNotices} new
+                </span>
+              )}
+            </div>
+            {unreadNotices > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleMarkAllNoticesRead()}
+                className="text-xs font-medium text-cyan-400 transition hover:text-cyan-300"
+              >
+                Mark all read
+              </button>
+            )}
           </div>
-          {profileData.feedback.length === 0 ? (
+
+          {notices.length === 0 ? (
             <p className="text-sm text-zinc-500">
-              No mentor feedback recorded yet.
+              No notices or announcements yet.
             </p>
           ) : (
-            <div className="space-y-3">
-              {profileData.feedback.slice(0, 3).map((fb) => (
+            <div className="max-h-[260px] space-y-2.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {notices.slice(0, 8).map((n) => (
                 <div
-                  key={fb.id}
-                  className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
+                  key={n.id}
+                  onClick={() => {
+                    if (!n.read) void handleMarkNoticeRead(n.id);
+                  }}
+                  className={`rounded-lg border p-3 transition ${
+                    n.read
+                      ? 'border-zinc-800 bg-zinc-950/60'
+                      : 'cursor-pointer border-cyan-500/30 bg-cyan-500/10 hover:border-cyan-400/50'
+                  }`}
                 >
-                  <div className="flex items-center justify-between text-xs text-zinc-400">
-                    <span className="font-semibold text-indigo-300">
-                      {fb.mentorName}
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-zinc-100">
+                      {n.title}
                     </span>
-                    <span className="font-num">{fb.createdAt.slice(0, 10)}</span>
+                    <span className="font-num shrink-0 text-[11px] text-zinc-400">
+                      {n.createdAt.slice(0, 10)}
+                    </span>
                   </div>
-                  <p className="mt-1.5 text-sm text-zinc-200">{fb.message}</p>
-                  {fb.focusTopics.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {fb.focusTopics.map((topic) => (
-                        <span
-                          key={topic}
-                          className="rounded bg-indigo-500/15 px-2 py-0.5 text-[11px] text-indigo-300"
-                        >
-                          Focus: {topic}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+                    {n.message}
+                  </p>
                 </div>
               ))}
             </div>

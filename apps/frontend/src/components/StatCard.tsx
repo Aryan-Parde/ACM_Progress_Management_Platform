@@ -7,14 +7,18 @@ interface StatCardProps {
   sublabel?: string;
   icon?: ReactNode;
   accent?: 'cyan' | 'emerald' | 'amber' | 'indigo' | 'rose';
+  onClick?: () => void;
 }
 
 const ACCENT_MAP = {
-  cyan: 'border-cyan-500/20 bg-cyan-500/5 text-cyan-400',
-  emerald: 'border-emerald-500/20 bg-emerald-500/5 text-emerald-400',
-  amber: 'border-amber-500/20 bg-amber-500/5 text-amber-400',
-  indigo: 'border-indigo-500/20 bg-indigo-500/5 text-indigo-400',
-  rose: 'border-rose-500/20 bg-rose-500/5 text-rose-400',
+  cyan: 'border-cyan-400/25 bg-gradient-to-br from-cyan-500/20 via-cyan-500/5 to-transparent text-cyan-300 shadow-[0_0_18px_-4px_rgba(34,211,238,0.28),inset_0_1px_0_rgba(255,255,255,0.12)]',
+  emerald:
+    'border-emerald-400/25 bg-gradient-to-br from-emerald-500/20 via-emerald-500/5 to-transparent text-emerald-300 shadow-[0_0_18px_-4px_rgba(52,211,153,0.28),inset_0_1px_0_rgba(255,255,255,0.12)]',
+  amber:
+    'border-amber-400/25 bg-gradient-to-br from-amber-500/20 via-amber-500/5 to-transparent text-amber-300 shadow-[0_0_18px_-4px_rgba(251,191,36,0.28),inset_0_1px_0_rgba(255,255,255,0.12)]',
+  indigo:
+    'border-indigo-400/25 bg-gradient-to-br from-indigo-500/20 via-indigo-500/5 to-transparent text-indigo-300 shadow-[0_0_18px_-4px_rgba(129,140,248,0.28),inset_0_1px_0_rgba(255,255,255,0.12)]',
+  rose: 'border-rose-400/25 bg-gradient-to-br from-rose-500/20 via-rose-500/5 to-transparent text-rose-300 shadow-[0_0_18px_-4px_rgba(251,113,133,0.28),inset_0_1px_0_rgba(255,255,255,0.12)]',
 };
 
 export function StatCard({
@@ -23,11 +27,28 @@ export function StatCard({
   sublabel,
   icon,
   accent = 'cyan',
+  onClick,
 }: StatCardProps) {
   return (
-    <GlimpseCard className="p-4">
+    <GlimpseCard
+      wrapperClassName="h-full"
+      className={`h-full p-4 ${onClick ? 'cursor-pointer' : ''}`}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+    >
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1">
           <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
             {label}
           </p>
@@ -35,11 +56,13 @@ export function StatCard({
             {value}
           </p>
           {sublabel && (
-            <p className="mt-1 text-xs text-zinc-400">{sublabel}</p>
+            <p title={sublabel} className="mt-1 truncate text-xs text-zinc-400">
+              {sublabel}
+            </p>
           )}
         </div>
         {icon && (
-          <div className={`rounded-lg border p-2 ${ACCENT_MAP[accent]}`}>
+          <div className={`shrink-0 rounded-xl border p-2.5 ${ACCENT_MAP[accent]}`}>
             {icon}
           </div>
         )}

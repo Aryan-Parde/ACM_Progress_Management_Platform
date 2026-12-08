@@ -4,7 +4,7 @@ import {
   BarChart3,
   CheckCircle2,
   Download,
-  MessageSquarePlus,
+  Megaphone,
   Users,
 } from 'lucide-react';
 import {
@@ -25,6 +25,7 @@ import type {
   MemberCpProfile,
   MentorFeedback,
   PotdSubmission,
+  ProfileChangeRequest,
   UserProfile,
 } from '@acm-codehub/shared';
 import { apiRequest } from '../services/api';
@@ -33,6 +34,7 @@ import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { GlimpseCard } from '../components/GlimpseCard';
+import { ProfileChangeRequestsPanel } from '../components/ProfileChangeRequestsPanel';
 
 interface MentorAnalyticsResponse {
   mentorId: string;
@@ -86,16 +88,25 @@ export function MentorDashboardPage({
   const [selectedMemberId, setSelectedMemberId] = useState('');
   const [menteeAnalytics, setMenteeAnalytics] =
     useState<MenteeFullAnalytics | null>(null);
-  const [feedbackMsg, setFeedbackMsg] = useState('');
-  const [focusTopics, setFocusTopics] = useState('Graphs, Dynamic Programming');
+  const [noticeComposerOpen, setNoticeComposerOpen] = useState(false);
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeMessage, setNoticeMessage] = useState('');
+  const [noticeTarget, setNoticeTarget] = useState<'all' | 'selected'>('all');
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingProfileRequests, setPendingProfileRequests] = useState<
+    ProfileChangeRequest[]
+  >([]);
 
   const loadGroup = async () => {
     if (!user) return;
-    const res = await apiRequest<MentorAnalyticsResponse>(
-      `/analytics/mentor/${user.id}`
-    );
+    const [res, reqRes] = await Promise.all([
+      apiRequest<MentorAnalyticsResponse>(`/analytics/mentor/${user.id}`),
+      apiRequest<{ pendingApprovals: ProfileChangeRequest[] }>(
+        '/profiles/change-requests'
+      ).catch(() => ({ pendingApprovals: [] })),
+    ]);
     setData(res);
+    setPendingProfileRequests(reqRes.pendingApprovals ?? []);
     if (!selectedMemberId && res.memberSummaries[0]) {
       setSelectedMemberId(res.memberSummaries[0].memberId);
     }
@@ -119,23 +130,22 @@ export function MentorDashboardPage({
     }
   }, [selectedMemberId]);
 
-  const handleSendFeedback = async (e: FormEvent) => {
+  const handlePostNotice = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedMemberId) return;
-    await apiRequest('/mentors/feedback', {
+    const recipientId =
+      noticeTarget === 'selected' && selectedMemberId ? selectedMemberId : 'all';
+    await apiRequest('/notifications/announce', {
       method: 'POST',
       body: JSON.stringify({
-        memberId: selectedMemberId,
-        message: feedbackMsg,
-        focusTopics: focusTopics
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean),
+        title: noticeTitle,
+        message: noticeMessage,
+        recipientId,
       }),
     });
-    setFeedbackMsg('');
-    setNotice('Mentor feedback delivered to mentee!');
-    await loadMentee(selectedMemberId);
+    setNoticeTitle('');
+    setNoticeMessage('');
+    setNoticeComposerOpen(false);
+    setNotice('Notice posted successfully!');
   };
 
   const handleExportCsv = async () => {
@@ -181,20 +191,101 @@ export function MentorDashboardPage({
             heatmaps, contests, and POTD progress.
           </p>
         </div>
-        <button
-          onClick={() => void handleExportCsv()}
-          className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900"
-        >
-          <Download className="h-3.5 w-3.5 text-cyan-400" />
-          Export Group CSV
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setNoticeComposerOpen((v) => !v)}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
+          >
+            <Megaphone className="h-3.5 w-3.5" />
+            Post Notice
+          </button>
+          <button
+            onClick={() => void handleExportCsv()}
+            className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900"
+          >
+            <Download className="h-3.5 w-3.5 text-cyan-400" />
+            Export Group CSV
+          </button>
+        </div>
       </div>
+
+      {noticeComposerOpen && (
+        <GlimpseCard delayMs={0} className="p-4">
+          <form onSubmit={handlePostNotice} className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Megaphone className="h-4 w-4 text-amber-400" />
+                <h2 className="text-sm font-semibold text-white">
+                  Publish Notice
+                </h2>
+              </div>
+              <select
+                value={noticeTarget}
+                onChange={(e) =>
+                  setNoticeTarget(e.target.value as 'all' | 'selected')
+                }
+                className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-200"
+              >
+                <option value="all">All Members</option>
+                {menteeAnalytics && (
+                  <option value="selected">
+                    Only {menteeAnalytics.member.name}
+                  </option>
+                )}
+              </select>
+            </div>
+            <input
+              required
+              value={noticeTitle}
+              onChange={(e) => setNoticeTitle(e.target.value)}
+              placeholder="Notice title..."
+              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+            />
+            <textarea
+              required
+              rows={2}
+              value={noticeMessage}
+              onChange={(e) => setNoticeMessage(e.target.value)}
+              placeholder="Write announcement or notice details..."
+              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setNoticeComposerOpen(false)}
+                className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-500"
+              >
+                Send Notice
+              </button>
+            </div>
+          </form>
+        </GlimpseCard>
+      )}
 
       {notice && (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
           {notice}
         </div>
       )}
+
+      <ProfileChangeRequestsPanel
+        title="Member Profile Change Requests"
+        subtitle="Members require your permission before their CP handles are updated."
+        requests={pendingProfileRequests}
+        onReviewed={async (msg) => {
+          setNotice(msg);
+          await loadGroup();
+          if (selectedMemberId) await loadMentee(selectedMemberId);
+        }}
+        onError={(errMsg) => setNotice(errMsg)}
+      />
 
       {view === 'overview' && (
         <>
@@ -430,77 +521,28 @@ export function MentorDashboardPage({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-              <h3 className="mb-3 text-sm font-semibold text-white">
-                Activity Heatmap &amp; POTD History
-              </h3>
-              <ActivityHeatmap
-                cpProfile={menteeAnalytics.cpProfile}
-                contests={menteeAnalytics.contests}
-                submissions={menteeAnalytics.submissions}
-              />
-              <div className="mt-4 space-y-2">
-                {menteeAnalytics.submissions.slice(0, 4).map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-center justify-between rounded border border-zinc-800 px-3 py-1.5 text-xs"
-                  >
-                    <span className="text-zinc-200">
-                      {s.date} · {s.potdTitle ?? s.potdId}
-                    </span>
-                    <StatusBadge status={s.status} />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <form
-              onSubmit={handleSendFeedback}
-              className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4"
-            >
-              <div className="mb-3 flex items-center gap-2">
-                <MessageSquarePlus className="h-4 w-4 text-cyan-400" />
-                <h3 className="text-sm font-semibold text-white">
-                  Feedback for {menteeAnalytics.member.name}
-                </h3>
-              </div>
-              <div className="space-y-3">
-                <input
-                  value={focusTopics}
-                  onChange={(e) => setFocusTopics(e.target.value)}
-                  placeholder="Focus topics (comma separated)"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
-                />
-                <textarea
-                  required
-                  rows={2}
-                  value={feedbackMsg}
-                  onChange={(e) => setFeedbackMsg(e.target.value)}
-                  placeholder="Write actionable feedback for this mentee..."
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-                />
-                <button
-                  type="submit"
-                  className="w-full rounded-lg bg-blue-600 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
+            <h3 className="mb-3 text-sm font-semibold text-white">
+              Activity Heatmap &amp; POTD History
+            </h3>
+            <ActivityHeatmap
+              cpProfile={menteeAnalytics.cpProfile}
+              contests={menteeAnalytics.contests}
+              submissions={menteeAnalytics.submissions}
+            />
+            <div className="mt-4 space-y-2">
+              {menteeAnalytics.submissions.slice(0, 4).map((s) => (
+                <div
+                  key={s.id}
+                  className="flex items-center justify-between rounded border border-zinc-800 px-3 py-1.5 text-xs"
                 >
-                  Send Feedback
-                </button>
-              </div>
-
-              {menteeAnalytics.feedback.length > 0 && (
-                <div className="mt-4 space-y-2 border-t border-zinc-800 pt-3">
-                  {menteeAnalytics.feedback.slice(0, 3).map((fb) => (
-                    <div key={fb.id} className="text-xs text-zinc-400">
-                      <span className="font-semibold text-zinc-200">
-                        {fb.createdAt.slice(0, 10)}:
-                      </span>{' '}
-                      {fb.message}
-                    </div>
-                  ))}
+                  <span className="text-zinc-200">
+                    {s.date} · {s.potdTitle ?? s.potdId}
+                  </span>
+                  <StatusBadge status={s.status} />
                 </div>
-              )}
-            </form>
+              ))}
+            </div>
           </div>
         </GlimpseCard>
       )}

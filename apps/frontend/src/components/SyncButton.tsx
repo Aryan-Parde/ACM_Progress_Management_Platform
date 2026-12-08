@@ -7,10 +7,10 @@ export const SYNC_COOLDOWN_MS = 10 * 60 * 1000;
 const POPUP_AUTO_HIDE_MS = 5000;
 
 function lastSyncStorageKey(userId: string): string {
-  return `acm_last_sync_at:${userId}`;
+  return `acm_last_sync_click_at:${userId}`;
 }
 
-export function recordManualSyncTime(userId: string, ms = Date.now()): void {
+function recordManualSyncClick(userId: string, ms = Date.now()): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(lastSyncStorageKey(userId), String(ms));
@@ -19,32 +19,16 @@ export function recordManualSyncTime(userId: string, ms = Date.now()): void {
   }
 }
 
-function getLatestSyncMs(
-  userId: string,
-  lastSyncedAt?: string | null
-): number | null {
-  let latest: number | null = null;
-  if (lastSyncedAt) {
-    const parsed = Date.parse(lastSyncedAt);
-    if (Number.isFinite(parsed)) latest = parsed;
+function getLastSyncClickMs(userId: string): number | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = window.localStorage.getItem(lastSyncStorageKey(userId));
+    if (!stored) return null;
+    const parsed = Number(stored);
+    return Number.isFinite(parsed) ? parsed : null;
+  } catch {
+    return null;
   }
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = window.localStorage.getItem(lastSyncStorageKey(userId));
-      if (stored) {
-        const parsedStored = Number(stored);
-        if (
-          Number.isFinite(parsedStored) &&
-          (latest === null || parsedStored > latest)
-        ) {
-          latest = parsedStored;
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }
-  return latest;
 }
 
 function formatCountdown(remainingSec: number): string {
@@ -60,7 +44,6 @@ interface SyncResponse {
 
 interface SyncButtonProps {
   userId: string;
-  lastSyncedAt?: string | null;
   disabled?: boolean;
   onSyncComplete?: (res: SyncResponse) => Promise<void> | void;
   onSyncError?: (message: string) => void;
@@ -68,7 +51,6 @@ interface SyncButtonProps {
 
 export function SyncButton({
   userId,
-  lastSyncedAt,
   disabled = false,
   onSyncComplete,
   onSyncError,
@@ -78,12 +60,12 @@ export function SyncButton({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const hideTimerRef = useRef<number | null>(null);
   const [localLastSyncMs, setLocalLastSyncMs] = useState<number | null>(() =>
-    getLatestSyncMs(userId, lastSyncedAt)
+    getLastSyncClickMs(userId)
   );
 
   useEffect(() => {
-    setLocalLastSyncMs(getLatestSyncMs(userId, lastSyncedAt));
-  }, [userId, lastSyncedAt]);
+    setLocalLastSyncMs(getLastSyncClickMs(userId));
+  }, [userId]);
 
   const clearHideTimer = () => {
     if (hideTimerRef.current !== null) {
@@ -134,7 +116,7 @@ export function SyncButton({
   const handleClick = async () => {
     if (syncing || disabled) return;
 
-    const latestMs = getLatestSyncMs(userId, lastSyncedAt);
+    const latestMs = getLastSyncClickMs(userId);
     const currentNow = Date.now();
     if (
       latestMs !== null &&
@@ -151,7 +133,7 @@ export function SyncButton({
         method: 'POST',
       });
       const now = Date.now();
-      recordManualSyncTime(userId, now);
+      recordManualSyncClick(userId, now);
       setLocalLastSyncMs(now);
       setNowMs(now);
       setPopupOpen(false);
@@ -164,7 +146,7 @@ export function SyncButton({
           Number(cooldownMatch[1]) * 60 + Number(cooldownMatch[2]);
         const now = Date.now();
         const inferredStart = now - (SYNC_COOLDOWN_MS - waitSec * 1000);
-        recordManualSyncTime(userId, inferredStart);
+        recordManualSyncClick(userId, inferredStart);
         setLocalLastSyncMs(inferredStart);
         showCooldownPopup();
         return;

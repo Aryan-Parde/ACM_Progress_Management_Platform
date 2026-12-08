@@ -179,29 +179,52 @@ function formatDayTooltip(date: string, activity: DayActivity): string {
   return parts.length > 0 ? `${base} (${parts.join(' · ')})` : base;
 }
 
-function computeStats(
-  days: Array<{ date: string; activity: DayActivity }>,
-  merged: Record<string, DayActivity>
-): { totalActiveDays: number; maxStreak: number } {
-  const totalActiveDays = days.filter((d) => d.activity.total > 0).length;
+export function computeCombinedActivityStats(
+  input: Pick<
+    ActivityHeatmapProps,
+    'calendar' | 'cpProfile' | 'contests' | 'submissions'
+  >,
+  precomputedMerged?: Record<string, DayActivity>
+): { currentStreak: number; maxStreak: number; totalActiveDays: number } {
+  const merged = precomputedMerged ?? buildCombinedActivity(input);
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  const todayIdx = Math.floor(Date.parse(`${todayUtc}T00:00:00Z`) / 86400_000);
+  const windowStartIdx = todayIdx - 364;
 
-  const activeDayIndices = Object.entries(merged)
-    .filter(([, activity]) => activity.total > 0)
-    .map(([date]) => Math.floor(Date.parse(`${date}T00:00:00Z`) / 86400_000))
-    .filter((n) => Number.isFinite(n))
-    .sort((a, b) => a - b);
-
-  let maxStreak = 0;
-  let currentStreak = 0;
-  let prevIdx: number | null = null;
-  for (const idx of activeDayIndices) {
-    if (prevIdx !== null && idx === prevIdx) continue;
-    currentStreak = prevIdx !== null && idx === prevIdx + 1 ? currentStreak + 1 : 1;
-    if (currentStreak > maxStreak) maxStreak = currentStreak;
-    prevIdx = idx;
+  const activeSet = new Set<number>();
+  let totalActiveDays = 0;
+  for (const [date, activity] of Object.entries(merged)) {
+    if (activity.total <= 0) continue;
+    const idx = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86400_000);
+    if (!Number.isFinite(idx)) continue;
+    activeSet.add(idx);
+    if (idx >= windowStartIdx && idx <= todayIdx) {
+      totalActiveDays++;
+    }
   }
 
-  return { totalActiveDays, maxStreak };
+  let currentStreak = 0;
+  let cursor = activeSet.has(todayIdx)
+    ? todayIdx
+    : activeSet.has(todayIdx - 1)
+      ? todayIdx - 1
+      : -1;
+  while (cursor >= 0 && activeSet.has(cursor)) {
+    currentStreak++;
+    cursor--;
+  }
+
+  const sortedIndices = Array.from(activeSet).sort((a, b) => a - b);
+  let maxStreak = 0;
+  let run = 0;
+  let prev: number | null = null;
+  for (const idx of sortedIndices) {
+    run = prev !== null && idx === prev + 1 ? run + 1 : 1;
+    if (run > maxStreak) maxStreak = run;
+    prev = idx;
+  }
+
+  return { currentStreak, maxStreak, totalActiveDays };
 }
 
 export function ActivityHeatmap({
@@ -262,7 +285,10 @@ export function ActivityHeatmap({
     }
   }
 
-  const { totalActiveDays, maxStreak } = computeStats(days, merged);
+  const { totalActiveDays, maxStreak } = computeCombinedActivityStats(
+    { calendar, cpProfile, contests, submissions },
+    merged
+  );
 
   const colorFor = (count: number) => {
     if (count === 0) return 'bg-[#2c2c30]';

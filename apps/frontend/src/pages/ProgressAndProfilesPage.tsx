@@ -13,13 +13,14 @@ import type {
   ContestRecord,
   DailySnapshot,
   MemberCpProfile,
+  ProfileChangeRequest,
   UserProfile,
 } from '@acm-codehub/shared';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { RecentContestsPanel } from '../components/RecentContestsPanel';
-import { SyncButton, recordManualSyncTime } from '../components/SyncButton';
+import { SyncButton } from '../components/SyncButton';
 
 interface MemberAnalyticsResponse {
   member: UserProfile;
@@ -308,6 +309,10 @@ export function ProgressAndProfilesPage({
   const [leetcodeHandle, setLeetcodeHandle] = useState('');
   const [codeforcesHandle, setCodeforcesHandle] = useState('');
   const [codechefHandle, setCodechefHandle] = useState('');
+  const [changeReason, setChangeReason] = useState('');
+  const [myChangeRequests, setMyChangeRequests] = useState<
+    ProfileChangeRequest[]
+  >([]);
   const [syncing, setSyncing] = useState(false);
   const [editingGraphs, setEditingGraphs] = useState(false);
   const [focusedSeries, setFocusedSeries] = useState<
@@ -347,10 +352,14 @@ export function ProgressAndProfilesPage({
     if (!user) return;
     setError(null);
     try {
-      const res = await apiRequest<MemberAnalyticsResponse>(
-        `/analytics/member/${user.id}`
-      );
+      const [res, reqRes] = await Promise.all([
+        apiRequest<MemberAnalyticsResponse>(`/analytics/member/${user.id}`),
+        apiRequest<{ myRequests: ProfileChangeRequest[] }>(
+          '/profiles/change-requests'
+        ).catch(() => ({ myRequests: [] })),
+      ]);
       setData(res);
+      setMyChangeRequests(reqRes.myRequests ?? []);
       setLeetcodeHandle(res.member.platforms.leetcode ?? '');
       setCodeforcesHandle(res.member.platforms.codeforces ?? '');
       setCodechefHandle(res.member.platforms.codechef ?? '');
@@ -380,22 +389,50 @@ export function ProgressAndProfilesPage({
     setMessage(null);
     setSyncing(true);
     try {
-      await apiRequest('/profiles/connect', {
+      const res = await apiRequest<{
+        changed?: boolean;
+        pendingApproval?: boolean;
+        request?: ProfileChangeRequest;
+      }>('/profiles/connect', {
         method: 'POST',
         body: JSON.stringify({
-          leetcode: leetcodeHandle || undefined,
-          codeforces: codeforcesHandle || undefined,
-          codechef: codechefHandle || undefined,
+          leetcode: leetcodeHandle.trim(),
+          codeforces: codeforcesHandle.trim(),
+          codechef: codechefHandle.trim(),
+          reason: changeReason.trim() || undefined,
         }),
       });
       await refreshUser();
-      if (user?.id) recordManualSyncTime(user.id);
       await load();
-      setMessage('Competitive programming handles saved and synced!');
+      if (res.changed === false) {
+        setMessage('No changes detected in your platform handles.');
+      } else if (res.pendingApproval && res.request) {
+        setChangeReason('');
+        setMessage(
+          res.request.approverRole === 'mentor'
+            ? 'Profile change request sent to your mentor for approval.'
+            : 'Profile change request sent to ACM Core for approval.'
+        );
+      } else {
+        setMessage('Programming platform handles saved and synced!');
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sync failed');
+      setError(err instanceof Error ? err.message : 'Request failed');
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleCancelRequest = async (requestId: string) => {
+    setError(null);
+    try {
+      await apiRequest(`/profiles/change-requests/${requestId}`, {
+        method: 'DELETE',
+      });
+      setMessage('Pending profile change request cancelled.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to cancel request');
     }
   };
 
@@ -496,17 +533,18 @@ export function ProgressAndProfilesPage({
         <div>
           <h1 className="text-2xl font-bold text-white">
             {tab === 'profiles'
-              ? 'Competitive Programming Profiles'
+              ? 'Programming Platform Profiles'
               : 'My Progress & Analytics'}
           </h1>
           <p className="text-sm text-zinc-400">
-            Rating progression, topic mastery, contest history, and daily sync.
+            {tab === 'profiles'
+              ? 'Manage your connected LeetCode, Codeforces, and CodeChef accounts.'
+              : 'Rating progression, topic mastery, contest history, and daily sync.'}
           </p>
         </div>
         {user && (
           <SyncButton
             userId={user.id}
-            lastSyncedAt={data.cpProfile?.updatedAt}
             disabled={syncing}
             onSyncComplete={async (res) => {
               setError(null);
@@ -540,9 +578,18 @@ export function ProgressAndProfilesPage({
         <>
           <GlimpseCard delayMs={0} className="p-5">
             <form onSubmit={handleSaveHandles}>
-              <h2 className="mb-4 text-base font-semibold text-white">
-                Connect Platform Handles
-              </h2>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-white">
+                  Connect Platform Handles
+                </h2>
+                {user?.role !== 'core' && (
+                  <span className="text-xs text-amber-300/90">
+                    {user?.role === 'mentor'
+                      ? 'Changes require ACM Core permission'
+                      : 'Changes require your Mentor’s permission'}
+                  </span>
+                )}
+              </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-xs text-zinc-400">
@@ -575,15 +622,74 @@ export function ProgressAndProfilesPage({
                   />
                 </div>
               </div>
+              {user?.role !== 'core' && (
+                <div className="mt-3">
+                  <input
+                    value={changeReason}
+                    onChange={(e) => setChangeReason(e.target.value)}
+                    placeholder="Reason for profile change (optional)"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500"
+                  />
+                </div>
+              )}
               <button
                 type="submit"
                 disabled={syncing}
                 className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
-                Save &amp; Sync Handles
+                {user?.role === 'mentor'
+                  ? 'Request Core Permission'
+                  : user?.role === 'member'
+                    ? 'Request Mentor Permission'
+                    : 'Save & Sync Handles'}
               </button>
             </form>
+
+            {myChangeRequests[0] && (
+              <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-zinc-200">
+                    Latest Profile Change Request (
+                    {myChangeRequests[0].status === 'pending'
+                      ? myChangeRequests[0].approverRole === 'mentor'
+                        ? 'Awaiting Mentor Approval'
+                        : 'Awaiting ACM Core Approval'
+                      : myChangeRequests[0].status === 'approved'
+                        ? `Approved by ${myChangeRequests[0].reviewedByName ?? 'Reviewer'}`
+                        : `Rejected by ${myChangeRequests[0].reviewedByName ?? 'Reviewer'}`}
+                    )
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-num text-zinc-500">
+                      {myChangeRequests[0].requestedAt.slice(0, 10)}
+                    </span>
+                    {myChangeRequests[0].status === 'pending' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCancelRequest(myChangeRequests[0].id)
+                        }
+                        className="rounded border border-zinc-700 px-2 py-0.5 text-[11px] text-zinc-300 hover:border-rose-500/40 hover:text-rose-300"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <p className="mt-1.5 font-mono text-[11px] text-zinc-400">
+                  Requested — LC:{' '}
+                  {myChangeRequests[0].requestedPlatforms.leetcode || 'none'} · CF:{' '}
+                  {myChangeRequests[0].requestedPlatforms.codeforces || 'none'} · CC:{' '}
+                  {myChangeRequests[0].requestedPlatforms.codechef || 'none'}
+                </p>
+                {myChangeRequests[0].reviewerComment && (
+                  <p className="mt-1 text-zinc-400">
+                    Note: {myChangeRequests[0].reviewerComment}
+                  </p>
+                )}
+              </div>
+            )}
           </GlimpseCard>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -677,8 +783,9 @@ export function ProgressAndProfilesPage({
         </>
       )}
 
-      {/* Rating Progression Chart */}
-      <GlimpseCard delayMs={0} className="p-5">
+      {/* Rating Progression Chart (Progress tab only) */}
+      {tab === 'progress' && (
+        <GlimpseCard delayMs={0} className="p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-white">
             Rating Progression
@@ -867,72 +974,75 @@ export function ProgressAndProfilesPage({
             })}
           </div>
         )}
-      </GlimpseCard>
+        </GlimpseCard>
+      )}
 
-      {/* Ratings, Contests Given & Recent Contests */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="min-w-0 space-y-6">
-          <GlimpseCard delayMs={400} className="p-4">
-            <h3 className="mb-3 text-sm font-semibold text-white">
-              Current Ratings &amp; Titles
-            </h3>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              {platformRatings.map((item) => (
-                <div
-                  key={item.platform}
-                  className="flex flex-col justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className={`text-xs font-semibold ${item.labelClass}`}>
-                      {item.platform}
-                    </span>
-                    {item.title && (
-                      <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${item.titleClass}`}
-                      >
-                        {item.title}
-                      </span>
-                    )}
-                  </div>
-                  <p className="font-num mt-2 text-xl font-bold text-white">
-                    {item.rating ?? '—'}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </GlimpseCard>
-
-          <GlimpseCard delayMs={800} className="p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-white">
-                Contests Given
+      {/* Ratings, Contests Given & Recent Contests (Progress tab only) */}
+      {tab === 'progress' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="min-w-0 space-y-6">
+            <GlimpseCard delayMs={400} className="p-4">
+              <h3 className="mb-3 text-sm font-semibold text-white">
+                Current Ratings &amp; Titles
               </h3>
-              <span className="font-num text-xs text-zinc-400">
-                Total: {data.contests.length}
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2.5">
-              {contestCountsByPlatform.map(({ platform, accent, count }) => (
-                <div
-                  key={platform}
-                  className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-center"
-                >
-                  <span
-                    className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${accent}`}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {platformRatings.map((item) => (
+                  <div
+                    key={item.platform}
+                    className="flex flex-col justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
                   >
-                    {platform}
-                  </span>
-                  <p className="font-num mt-1.5 text-lg font-bold text-white">
-                    {count}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </GlimpseCard>
-        </div>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className={`text-xs font-semibold ${item.labelClass}`}>
+                        {item.platform}
+                      </span>
+                      {item.title && (
+                        <span
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${item.titleClass}`}
+                        >
+                          {item.title}
+                        </span>
+                      )}
+                    </div>
+                    <p className="font-num mt-2 text-xl font-bold text-white">
+                      {item.rating ?? '—'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </GlimpseCard>
 
-        <RecentContestsPanel contests={data.contests} />
-      </div>
+            <GlimpseCard delayMs={800} className="p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-white">
+                  Contests Given
+                </h3>
+                <span className="font-num text-xs text-zinc-400">
+                  Total: {data.contests.length}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                {contestCountsByPlatform.map(({ platform, accent, count }) => (
+                  <div
+                    key={platform}
+                    className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-center"
+                  >
+                    <span
+                      className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${accent}`}
+                    >
+                      {platform}
+                    </span>
+                    <p className="font-num mt-1.5 text-lg font-bold text-white">
+                      {count}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </GlimpseCard>
+          </div>
+
+          <RecentContestsPanel contests={data.contests} />
+        </div>
+      )}
     </div>
   );
 }

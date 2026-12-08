@@ -49,7 +49,7 @@ export function GlimpseCard({
         tabIndex={tabIndex}
         onClick={onClick}
         onKeyDown={onKeyDown}
-        className="relative overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-950/90 backdrop-blur-xl shadow-[0_24px_56px_-14px_rgba(0,0,0,0.94),inset_14px_0_26px_-14px_rgba(255,255,255,0.05),inset_-14px_0_26px_-14px_rgba(255,255,255,0.05),inset_0_-8px_20px_-10px_rgba(0,0,0,0.75)] transition-transform duration-300 ease-out hover:scale-[1.01]"
+        className="relative h-full overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-950/90 backdrop-blur-xl shadow-[0_24px_56px_-14px_rgba(0,0,0,0.94),inset_14px_0_26px_-14px_rgba(255,255,255,0.05),inset_-14px_0_26px_-14px_rgba(255,255,255,0.05),inset_0_-8px_20px_-10px_rgba(0,0,0,0.75)] transition-transform duration-300 ease-out hover:scale-[1.01]"
       >
         {/* Smooth eased side-cushion shading (faded vertically at corners) */}
         <div

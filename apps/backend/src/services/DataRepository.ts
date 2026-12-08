@@ -15,6 +15,7 @@ import type {
   PotdRecord,
   PotdRotationConfig,
   PotdSubmission,
+  ProfileChangeRequest,
   UserAchievement,
   UserProfile,
 } from '@acm-codehub/shared';
@@ -549,5 +550,69 @@ export class DataRepository {
       () => payload,
       'chore(stats): update computed leaderboards'
     );
+  }
+
+  async getProfileChangeRequests(): Promise<ProfileChangeRequest[]> {
+    const res = await this.storage.readJson<ProfileChangeRequest[]>(
+      'profiles/change-requests.json'
+    );
+    return (res?.data ?? []).sort((a, b) =>
+      b.requestedAt.localeCompare(a.requestedAt)
+    );
+  }
+
+  async saveProfileChangeRequest(req: ProfileChangeRequest): Promise<void> {
+    await this.storage.updateJson<ProfileChangeRequest[]>(
+      'profiles/change-requests.json',
+      (curr) => {
+        const list = (curr ?? []).filter(
+          (item) => !(item.userId === req.userId && item.status === 'pending')
+        );
+        return [req, ...list];
+      },
+      `feat(profiles): request handle change for ${req.userId}`
+    );
+  }
+
+  async updateProfileChangeRequest(
+    id: string,
+    patch: Partial<ProfileChangeRequest>
+  ): Promise<ProfileChangeRequest | null> {
+    let updated: ProfileChangeRequest | null = null;
+    await this.storage.updateJson<ProfileChangeRequest[]>(
+      'profiles/change-requests.json',
+      (curr) =>
+        (curr ?? []).map((item) => {
+          if (item.id !== id) return item;
+          updated = { ...item, ...patch };
+          return updated;
+        }),
+      `feat(profiles): update change request ${id}`
+    );
+    return updated;
+  }
+
+  async deletePendingProfileChangeRequest(
+    id: string,
+    userId: string
+  ): Promise<boolean> {
+    let deleted = false;
+    await this.storage.updateJson<ProfileChangeRequest[]>(
+      'profiles/change-requests.json',
+      (curr) =>
+        (curr ?? []).filter((item) => {
+          if (
+            item.id === id &&
+            item.userId === userId &&
+            item.status === 'pending'
+          ) {
+            deleted = true;
+            return false;
+          }
+          return true;
+        }),
+      `chore(profiles): cancel change request ${id}`
+    );
+    return deleted;
   }
 }

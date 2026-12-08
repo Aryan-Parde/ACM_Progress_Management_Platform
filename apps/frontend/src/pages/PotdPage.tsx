@@ -5,7 +5,6 @@ import {
   Clock,
   ExternalLink,
   Flame,
-  Lightbulb,
   Plus,
   RefreshCw,
   Sparkles,
@@ -22,6 +21,7 @@ import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
 import { GlimpseCard } from '../components/GlimpseCard';
+import { PotdRevealControls } from '../components/PotdRevealControls';
 
 interface PendingSubmissionRow extends PotdSubmission {
   memberName: string;
@@ -46,7 +46,6 @@ export function PotdPage({
   const [pendingQueue, setPendingQueue] = useState<PendingSubmissionRow[]>([]);
   const [proofUrl, setProofUrl] = useState('');
   const [notes, setNotes] = useState('');
-  const [showHints, setShowHints] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [autoCheckedOnce, setAutoCheckedOnce] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -563,7 +562,7 @@ export function PotdPage({
             <div className="flex items-center justify-between">
               <span className="font-num inline-flex items-center gap-1.5 text-xs text-amber-400">
                 <Flame className="h-4 w-4" />
-                {today.potd.date} · {today.potd.id}
+                {today.potd.date}
               </span>
               <StatusBadge status={today.potd.difficulty} />
             </div>
@@ -578,42 +577,16 @@ export function PotdPage({
             <p className="mt-2 text-sm text-zinc-400">
               {today.potd.description}
             </p>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {today.potd.topics.map((t) => (
-                <span
-                  key={t}
-                  className="rounded-md bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300"
-                >
-                  {t}
-                </span>
-              ))}
-            </div>
             <div className="mt-4 flex items-center gap-2 text-xs text-zinc-400">
               <Clock className="h-3.5 w-3.5 text-cyan-400" />
               <span>Deadline: {today.potd.deadline.replace('T', ' ')}</span>
             </div>
 
-            {today.potd.hints && today.potd.hints.length > 0 && (
-              <div className="mt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowHints((s) => !s)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300 hover:text-amber-200"
-                >
-                  <Lightbulb className="h-3.5 w-3.5" />
-                  {showHints
-                    ? 'Hide Hints'
-                    : `Show Hints (${today.potd.hints.length})`}
-                </button>
-                {showHints && (
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-zinc-300">
-                    {today.potd.hints.map((h, i) => (
-                      <li key={i}>{h}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
+            <PotdRevealControls
+              className="mt-4"
+              hints={today.potd.hints}
+              topics={today.potd.topics}
+            />
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <a

@@ -266,4 +266,97 @@ describe('ACM CodeHub API integration & RBAC', () => {
     expect(platforms.has('CodeChef')).toBe(true);
     expect(platforms.has('AtCoder')).toBe(true);
   });
+
+  it('requires Mentor approval for member handle changes and Core approval for mentor handle changes', async () => {
+    const coreToken = await loginAs('core@acm.college.edu');
+    const mentorAToken = await loginAs('mentor.a@acm.college.edu');
+    const mentorBToken = await loginAs('mentor.b@acm.college.edu');
+    const memberToken = await loginAs('aarav@college.edu');
+
+    // 1. Member requests a handle change -> pending Mentor A approval
+    const memberReq = await request(app)
+      .post('/api/profiles/connect')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .send({ leetcode: 'aarav_new_lc', reason: 'Updated handle' });
+    expect(memberReq.status).toBe(202);
+    expect(memberReq.body.pendingApproval).toBe(true);
+    expect(memberReq.body.request.approverRole).toBe('mentor');
+    expect(memberReq.body.request.approverMentorId).toBe('mentor-001');
+    const memberReqId = memberReq.body.request.id as string;
+
+    // Member cannot self-approve; Mentor B (wrong mentor) and Core cannot approve assigned member request
+    expect(
+      (
+        await request(app)
+          .post(`/api/profiles/change-requests/${memberReqId}/review`)
+          .set('Authorization', `Bearer ${memberToken}`)
+          .send({ decision: 'approved' })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .post(`/api/profiles/change-requests/${memberReqId}/review`)
+          .set('Authorization', `Bearer ${mentorBToken}`)
+          .send({ decision: 'approved' })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .post(`/api/profiles/change-requests/${memberReqId}/review`)
+          .set('Authorization', `Bearer ${coreToken}`)
+          .send({ decision: 'approved' })
+      ).status
+    ).toBe(403);
+
+    // Assigned Mentor A approves -> member profile updates
+    const mentorApprove = await request(app)
+      .post(`/api/profiles/change-requests/${memberReqId}/review`)
+      .set('Authorization', `Bearer ${mentorAToken}`)
+      .send({ decision: 'approved' });
+    expect(mentorApprove.status).toBe(200);
+    expect(mentorApprove.body.request.status).toBe('approved');
+    expect(mentorApprove.body.syncResult.profile.handles.leetcode).toBe(
+      'aarav_new_lc'
+    );
+
+    // 2. Mentor requests a handle change -> pending ACM Core approval
+    const mentorReq = await request(app)
+      .post('/api/profiles/connect')
+      .set('Authorization', `Bearer ${mentorAToken}`)
+      .send({ codeforces: 'vikram_cf' });
+    expect(mentorReq.status).toBe(202);
+    expect(mentorReq.body.request.approverRole).toBe('core');
+    const mentorReqId = mentorReq.body.request.id as string;
+
+    // Mentor cannot approve own or another mentor's Core-gated request
+    expect(
+      (
+        await request(app)
+          .post(`/api/profiles/change-requests/${mentorReqId}/review`)
+          .set('Authorization', `Bearer ${mentorAToken}`)
+          .send({ decision: 'approved' })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .post(`/api/profiles/change-requests/${mentorReqId}/review`)
+          .set('Authorization', `Bearer ${mentorBToken}`)
+          .send({ decision: 'approved' })
+      ).status
+    ).toBe(403);
+
+    // ACM Core approves -> mentor profile updates
+    const coreApprove = await request(app)
+      .post(`/api/profiles/change-requests/${mentorReqId}/review`)
+      .set('Authorization', `Bearer ${coreToken}`)
+      .send({ decision: 'approved' });
+    expect(coreApprove.status).toBe(200);
+    expect(coreApprove.body.request.status).toBe('approved');
+    expect(coreApprove.body.syncResult.profile.handles.codeforces).toBe(
+      'vikram_cf'
+    );
+  });
 });

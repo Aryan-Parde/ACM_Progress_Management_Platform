@@ -329,6 +329,26 @@ export interface MentorFeedback {
   createdAt: string;
 }
 
+export type ProfileChangeStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ProfileChangeRequest {
+  id: string;
+  userId: string;
+  userName: string;
+  userRole: UserRole;
+  currentPlatforms: PlatformHandles;
+  requestedPlatforms: PlatformHandles;
+  approverRole: 'mentor' | 'core';
+  approverMentorId?: string | null;
+  reason?: string;
+  status: ProfileChangeStatus;
+  requestedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewerComment?: string;
+}
+
 export interface AuditLogEntry {
   id: string;
   timestamp: string;
