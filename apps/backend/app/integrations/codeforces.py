@@ -61,6 +61,9 @@ class CodeforcesClient:
             )
 
         if info_res.status_code >= 400:
+            if info_res.status_code == 400:
+                # Codeforces answers 400 (FAILED: handle not found) for unknown handles.
+                raise RuntimeError(f'Codeforces handle "{handle}" not found')
             raise RuntimeError(f"Codeforces user.info HTTP {info_res.status_code}")
 
         info_json = info_res.json()
