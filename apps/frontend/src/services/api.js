@@ -29,6 +29,8 @@ export async function apiRequest(path, options = {}) {
             const errBody = (await res.json());
             if (errBody.error)
                 message = errBody.error;
+            else if (typeof errBody.detail === 'string')
+                message = errBody.detail;
         }
         catch {
             // ignore

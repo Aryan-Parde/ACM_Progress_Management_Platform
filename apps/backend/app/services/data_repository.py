@@ -63,31 +63,19 @@ class DataRepository:
 
         core_profiles = [
             {
-                "id": c["id"],
-                "name": c["name"],
-                "email": c["email"],
+                **c,
                 "role": "core",
-                "branch": c["branch"],
-                "academicYear": c["academicYear"],
-                "joinedAt": c["joinedAt"],
-                "platforms": {},
-                "status": c["status"],
-                "emailVerified": True,
+                "platforms": c.get("platforms", {}),
+                "emailVerified": c.get("emailVerified", True),
             }
             for c in cores
         ]
         mentor_profiles = [
             {
-                "id": m["id"],
-                "name": m["name"],
-                "email": m["email"],
+                **m,
                 "role": "mentor",
-                "branch": m["branch"],
-                "academicYear": m["academicYear"],
-                "joinedAt": m["joinedAt"],
-                "platforms": {},
-                "status": m["status"],
-                "emailVerified": True,
+                "platforms": m.get("platforms", {}),
+                "emailVerified": m.get("emailVerified", True),
             }
             for m in mentors
         ]

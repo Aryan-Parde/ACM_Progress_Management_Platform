@@ -65,6 +65,14 @@ async def get_current_auth(
             status_code=403, detail="Account is inactive or unavailable"
         )
 
+    token_valid_after = user.get("tokenValidAfter")
+    if token_valid_after is not None and float(payload.get("iat", 0)) < float(
+        token_valid_after
+    ):
+        raise HTTPException(
+            status_code=401, detail="Session invalidated; please log in again"
+        )
+
     return AuthContext(
         user_id=user["id"],
         role=user["role"],

@@ -1,0 +1,277 @@
+from __future__ import annotations
+
+import asyncio
+import os
+import shutil
+import tempfile
+import unittest
+
+from fastapi.testclient import TestClient
+
+from app.config import AppConfig, GitHubConfig
+from app.main import create_app
+from app.storage import LocalFileStorageService
+
+
+class TestAuthAndUserManagement(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp_root = tempfile.mkdtemp(prefix="acm-auth-users-")
+        self.data_dir = os.path.join(self.tmp_root, "data")
+        self.auth_dir = os.path.join(self.tmp_root, "auth")
+        self.storage = LocalFileStorageService(self.data_dir, cache_ttl_ms=1000)
+
+        async def seed() -> None:
+            await self.storage.write(
+                "users/core.json",
+                [
+                    {
+                        "id": "core-001",
+                        "name": "Ananya Verma",
+                        "email": "core@acm.college.edu",
+                        "role": "core",
+                        "title": "ACM Chair",
+                        "branch": "CSE",
+                        "academicYear": "2026",
+                        "joinedAt": "2025-08-01",
+                        "status": "active",
+                    }
+                ],
+            )
+            await self.storage.write(
+                "users/mentors.json",
+                [
+                    {
+                        "id": "mentor-001",
+                        "name": "Vikram Nair",
+                        "email": "mentor.a@acm.college.edu",
+                        "role": "mentor",
+                        "branch": "CSE",
+                        "academicYear": "2026",
+                        "specialization": ["Graphs"],
+                        "maxCapacity": 15,
+                        "joinedAt": "2025-08-01",
+                        "status": "active",
+                    }
+                ],
+            )
+
+        asyncio.run(seed())
+        cfg = AppConfig(
+            port=0,
+            node_env="test",
+            frontend_url="http://localhost:5173",
+            jwt_secret="test-secret",
+            storage_driver="local",
+            data_dir=self.data_dir,
+            auth_store_dir=self.auth_dir,
+            database_url="",
+            github=GitHubConfig(token="", owner="", repo="", branch="main"),
+            enable_cron=False,
+            allow_live_cp_fetch=False,
+        )
+        self.app = create_app(config=cfg, storage=self.storage)
+        self._cm = TestClient(self.app)
+        self.client = self._cm.__enter__()
+
+    def tearDown(self) -> None:
+        self._cm.__exit__(None, None, None)
+        shutil.rmtree(self.tmp_root, ignore_errors=True)
+
+    def login_as(self, email: str, password: str = "CodeHub@123") -> dict:
+        res = self.client.post(
+            "/api/auth/login", json={"email": email, "password": password}
+        )
+        self.assertEqual(res.status_code, 200, res.text)
+        return res.json()
+
+    def test_email_validation_and_normalization(self) -> None:
+        core_token = self.login_as("core@acm.college.edu")["token"]
+        bad = self.client.post(
+            "/api/users",
+            headers={"Authorization": f"Bearer {core_token}"},
+            json={
+                "name": "Bad Email",
+                "email": "not-an-email",
+                "role": "member",
+                "branch": "CSE",
+                "academicYear": "2027",
+            },
+        )
+        self.assertEqual(bad.status_code, 400)
+
+        login_upper = self.client.post(
+            "/api/auth/login",
+            json={"email": "  CORE@ACM.COLLEGE.EDU ", "password": "CodeHub@123"},
+        )
+        self.assertEqual(login_upper.status_code, 200)
+
+    def test_official_and_unofficial_member_tiers(self) -> None:
+        core_token = self.login_as("core@acm.college.edu")["token"]
+        headers = {"Authorization": f"Bearer {core_token}"}
+
+        off_res = self.client.post(
+            "/api/users",
+            headers=headers,
+            json={
+                "name": "Official Mentee",
+                "email": "mentee@college.edu",
+                "role": "member",
+                "branch": "CSE",
+                "academicYear": "2027",
+                "mentorId": "mentor-001",
+                "password": "TempPass@1",
+            },
+        )
+        self.assertEqual(off_res.status_code, 201, off_res.text)
+        self.assertEqual(off_res.json()["user"]["membershipType"], "official")
+        self.assertTrue(off_res.json()["user"]["mustChangePassword"])
+
+        unoff_res = self.client.post(
+            "/api/users",
+            headers=headers,
+            json={
+                "name": "Basic Member",
+                "email": "basic@college.edu",
+                "role": "member",
+                "branch": "IT",
+                "academicYear": "2028",
+            },
+        )
+        self.assertEqual(unoff_res.status_code, 201, unoff_res.text)
+        self.assertEqual(unoff_res.json()["user"]["membershipType"], "unofficial")
+
+        only_official = self.client.get(
+            "/api/users?membershipType=official", headers=headers
+        )
+        self.assertEqual(only_official.status_code, 200)
+        emails = [u["email"] for u in only_official.json()["items"]]
+        self.assertEqual(emails, ["mentee@college.edu"])
+
+    def test_temp_password_and_core_assisted_reset_flow(self) -> None:
+        core_token = self.login_as("core@acm.college.edu")["token"]
+        core_headers = {"Authorization": f"Bearer {core_token}"}
+
+        created = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "Riya Singh",
+                "email": "riya@college.edu",
+                "role": "member",
+                "branch": "CSE",
+                "academicYear": "2027",
+                "membershipType": "official",
+                "password": "TempInit@1",
+            },
+        )
+        self.assertEqual(created.status_code, 201)
+        user_id = created.json()["user"]["id"]
+
+        first_login = self.login_as("riya@college.edu", "TempInit@1")
+        self.assertTrue(first_login["mustChangePassword"])
+        old_token = first_login["token"]
+
+        # Student changes temp password -> mustChangePassword clears
+        changed = self.client.patch(
+            "/api/auth/profile",
+            headers={"Authorization": f"Bearer {old_token}"},
+            json={"currentPassword": "TempInit@1", "newPassword": "MyOwnPass@99"},
+        )
+        self.assertEqual(changed.status_code, 200)
+        self.assertFalse(changed.json()["user"]["mustChangePassword"])
+
+        # Student forgets password -> Core notified at $0 cost
+        forgot = self.client.post(
+            "/api/auth/forgot-password", json={"email": "riya@college.edu"}
+        )
+        self.assertEqual(forgot.status_code, 200)
+        notifs = self.client.get("/api/notifications", headers=core_headers).json()[
+            "notifications"
+        ]
+        self.assertTrue(any(n["type"] == "password_reset_request" for n in notifs))
+
+        # Core issues one-time temp password -> old session invalidated
+        reset_res = self.client.post(
+            f"/api/users/{user_id}/reset-password", headers=core_headers, json={}
+        )
+        self.assertEqual(reset_res.status_code, 200, reset_res.text)
+        temp_pw = reset_res.json()["temporaryPassword"]
+        self.assertTrue(len(temp_pw) >= 12)
+        self.assertTrue(reset_res.json()["user"]["mustChangePassword"])
+
+        stale_me = self.client.get(
+            "/api/auth/me", headers={"Authorization": f"Bearer {old_token}"}
+        )
+        self.assertEqual(stale_me.status_code, 401)
+
+        new_login = self.login_as("riya@college.edu", temp_pw)
+        self.assertTrue(new_login["mustChangePassword"])
+
+    def test_invite_core_resend_and_lifecycle(self) -> None:
+        core_token = self.login_as("core@acm.college.edu")["token"]
+        core_headers = {"Authorization": f"Bearer {core_token}"}
+
+        # Creating core without password uses invite flow (no hardcoded password)
+        core_invite = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "New Core",
+                "email": "newcore@acm.college.edu",
+                "role": "core",
+                "branch": "CSE",
+                "academicYear": "2026",
+            },
+        )
+        self.assertEqual(core_invite.status_code, 201, core_invite.text)
+        new_core_id = core_invite.json()["user"]["id"]
+        self.assertEqual(core_invite.json()["user"]["status"], "invited")
+        self.assertIsNotNone(core_invite.json()["inviteToken"])
+
+        # Resend invite generates fresh token
+        resent = self.client.post(
+            f"/api/users/{new_core_id}/resend-invite", headers=core_headers
+        )
+        self.assertEqual(resent.status_code, 200)
+        fresh_token = resent.json()["inviteToken"]
+
+        accepted = self.client.post(
+            "/api/auth/register-invite",
+            json={"inviteToken": fresh_token, "password": "CoreStrong@1"},
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        new_core_token = accepted.json()["token"]
+        self.assertEqual(accepted.json()["user"]["status"], "active")
+
+        # Core can update own profile fields
+        prof = self.client.patch(
+            "/api/auth/profile",
+            headers={"Authorization": f"Bearer {new_core_token}"},
+            json={"name": "Updated Core Name", "branch": "ECE"},
+        )
+        self.assertEqual(prof.status_code, 200)
+        self.assertEqual(prof.json()["user"]["name"], "Updated Core Name")
+        self.assertEqual(prof.json()["user"]["branch"], "ECE")
+
+        # Cannot deactivate self
+        self_deact = self.client.post(
+            "/api/users/core-001/deactivate", headers=core_headers
+        )
+        self.assertEqual(self_deact.status_code, 400)
+
+        # Deactivating mentor revokes their active session immediately
+        mentor_token = self.login_as("mentor.a@acm.college.edu")["token"]
+        deact = self.client.post(
+            "/api/users/mentor-001/deactivate", headers=core_headers
+        )
+        self.assertEqual(deact.status_code, 200)
+        self.assertEqual(
+            self.client.get(
+                "/api/auth/me", headers={"Authorization": f"Bearer {mentor_token}"}
+            ).status_code,
+            403,
+        )
+
+        act = self.client.post("/api/users/mentor-001/activate", headers=core_headers)
+        self.assertEqual(act.status_code, 200)
+        self.assertEqual(act.json()["user"]["status"], "active")

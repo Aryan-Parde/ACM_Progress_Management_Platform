@@ -6,6 +6,8 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
+import string
 import time
 import uuid
 from abc import ABC, abstractmethod
@@ -32,6 +34,24 @@ def _b64url_encode(raw: bytes) -> str:
 def _b64url_decode(val: str) -> bytes:
     pad = "=" * (-len(val) % 4)
     return base64.urlsafe_b64decode(val + pad)
+
+
+def generate_temp_password(length: int = 12) -> str:
+    """Generate a random temporary password with upper, lower, digit, and symbol."""
+    upper = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    lower = "abcdefghijkmnopqrstuvwxyz"
+    digits = "23456789"
+    symbols = "@#$!%&*"
+    pool = upper + lower + digits + symbols
+    chars = [
+        secrets.choice(upper),
+        secrets.choice(lower),
+        secrets.choice(digits),
+        secrets.choice(symbols),
+        *[secrets.choice(pool) for _ in range(max(0, length - 4))],
+    ]
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
 
 
 def hash_password(password: str) -> str:
@@ -95,10 +115,12 @@ class BaseAuthStore(ABC):
     def sign_token(
         self, payload: Dict[str, Any], ttl_seconds: int = 86400 * 7
     ) -> str:
+        now = time.time()
         full = {
             **payload,
             "jti": str(uuid.uuid4()),
-            "exp": int(time.time()) + ttl_seconds,
+            "iat": now,
+            "exp": int(now) + ttl_seconds,
         }
         header_b64 = _b64url_encode(
             json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode(
