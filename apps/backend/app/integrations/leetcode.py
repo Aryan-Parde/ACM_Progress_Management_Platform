@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import httpx
+
+from .solved_history import merge_solved_history
 
 
 def _utc_now_iso() -> str:
@@ -25,6 +28,35 @@ def _current_streak(calendar: Dict[str, int]) -> int:
 
 class LeetCodeClient:
     endpoint = "https://leetcode.com/graphql"
+
+    async def _fetch_question_details(self, slugs: List[str]) -> Dict[str, Dict[str, Any]]:
+        """Difficulty and topic tags for several problems in one request.
+        Best effort: returns {} if LeetCode refuses or times out."""
+        unique = list(dict.fromkeys(s for s in slugs if re.fullmatch(r"[a-z0-9-]+", s or "")))
+        if not unique:
+            return {}
+        fields = " ".join(
+            f'q{i}: question(titleSlug: "{slug}") {{ titleSlug difficulty topicTags {{ name }} }}'
+            for i, slug in enumerate(unique)
+        )
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                res = await client.post(
+                    self.endpoint,
+                    headers={"Content-Type": "application/json", "User-Agent": "acm-codehub-sync/1.0"},
+                    json={"query": f"query {{ {fields} }}"},
+                )
+            data = res.json().get("data") or {}
+        except Exception:
+            return {}
+        out: Dict[str, Dict[str, Any]] = {}
+        for q in data.values():
+            if q and q.get("titleSlug"):
+                out[q["titleSlug"]] = {
+                    "difficulty": q.get("difficulty"),
+                    "tags": [t["name"] for t in (q.get("topicTags") or []) if t.get("name")],
+                }
+        return out
 
     async def fetch_profile(
         self,
@@ -182,6 +214,24 @@ class LeetCodeClient:
 
         contest_info = data.get("userContestRanking") or {}
         ex = existing or {}
+
+        recent_ac = data.get("recentAcSubmissionList") or []
+        details = await self._fetch_question_details(
+            [r.get("titleSlug") for r in recent_ac if r.get("titleSlug")]
+        )
+        solved_entries = [
+            {
+                "id": r["titleSlug"],
+                "title": r.get("title") or r["titleSlug"],
+                "url": f"https://leetcode.com/problems/{r['titleSlug']}/",
+                "difficulty": (details.get(r["titleSlug"]) or {}).get("difficulty"),
+                "tags": (details.get(r["titleSlug"]) or {}).get("tags") or [],
+                "lang": r.get("lang"),
+                "timestamp": r.get("timestamp"),
+            }
+            for r in recent_ac
+            if r.get("titleSlug")
+        ]
         profile_info = user.get("profile") or {}
         if not cal_info and submission_calendar:
             cal_info = {
@@ -213,7 +263,8 @@ class LeetCodeClient:
             "languages": languages,
             "topics": topics,
             "submissionCalendar": submission_calendar,
-            "recentSubmissions": data.get("recentAcSubmissionList") or [],
+            "recentSubmissions": recent_ac,
+            "solvedByDate": merge_solved_history(ex.get("solvedByDate"), solved_entries),
             "lastSyncedAt": _utc_now_iso(),
             "syncStatus": "ok",
         }

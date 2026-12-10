@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { CodingActivityOverview, DayDetails } from './CodingActivityOverview';
+
+const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+describe('CodingActivityOverview', () => {
+    it('merges submissions from every platform into one heatmap', () => {
+        const cpProfile = {
+            leetcode: { totalSolved: 100, submissionCalendar: { [daysAgo(0)]: 2, [daysAgo(1)]: 3 } },
+            codeforces: { solvedCount: 40, submissionCalendar: { [daysAgo(1)]: 4 } },
+            codechef: { solvedCount: 10, submissionCalendar: { [daysAgo(5)]: 1 } },
+        };
+        const html = renderToStaticMarkup(<CodingActivityOverview cpProfile={cpProfile} contests={[]} submissions={[]}/>);
+        const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        expect(text).toContain('Questions Solved 150');      // 100 + 40 + 10
+        expect(text).toContain('Active Days 3');              // 3 distinct days
+        expect(text).toContain('Submissions 10');             // 2 + 3 + 4 + 1
+        expect(text).toContain('Max.Streak 2');               // today + yesterday
+        expect(text).toContain('Current.Streak 2');
+        expect(html).toContain(': 7 submissions');            // yesterday = LC 3 + CF 4
+    });
+
+    it('lists the questions solved on a clicked day, per platform', () => {
+        const day = '2026-12-03';
+        const ts = Date.parse(`${day}T10:00:00Z`) / 1000;
+        const cpProfile = {
+            codeforces: { solvedByDate: { [day]: [{ id: '1775-B', title: 'Gardener and the Array', rating: 1300, tags: ['bitmasks'], timestamp: ts }] } },
+            leetcode: { solvedByDate: { [day]: [{ id: 'two-sum', title: 'Two Sum', difficulty: 'Easy', timestamp: ts }] } },
+        };
+        const html = renderToStaticMarkup(<DayDetails date={day} activity={{ total: 5, lc: 2, cf: 3, cc: 0, acm: 0 }} cpProfile={cpProfile} submissions={[]} onClose={() => { }}/>);
+        const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        expect(text).toContain('5 submissions');
+        expect(text).toContain('2 questions solved');
+        expect(text).toContain('Gardener and the Array');
+        expect(text).toContain('1300');
+        expect(text).toContain('Two Sum');
+        expect(text).toContain('Easy');
+        expect(text).not.toContain('CodeChef');               // no CodeChef activity that day
+    });
+});

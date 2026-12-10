@@ -1,0 +1,319 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronsRight, ExternalLink, Info, X } from 'lucide-react';
+import { GlimpseCard } from './GlimpseCard';
+import { buildCombinedActivity } from './ActivityHeatmap';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY_MS = 86_400_000;
+const EMPTY_DAY = { total: 0, lc: 0, cf: 0, cc: 0, acm: 0 };
+const SOURCES = [
+    { key: 'lc', label: 'LeetCode', dot: 'bg-amber-400', text: 'text-amber-300', profileKey: 'leetcode' },
+    { key: 'cf', label: 'Codeforces', dot: 'bg-cyan-400', text: 'text-cyan-300', profileKey: 'codeforces' },
+    { key: 'cc', label: 'CodeChef', dot: 'bg-emerald-400', text: 'text-emerald-300', profileKey: 'codechef' },
+    { key: 'acm', label: 'ACM POTD', dot: 'bg-violet-400', text: 'text-violet-300', profileKey: null },
+];
+const DIFFICULTY_STYLE = {
+    Easy: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+    Medium: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+    Hard: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
+};
+function cfRatingStyle(rating) {
+    if (rating < 1200)
+        return 'border-zinc-500/30 bg-zinc-500/10 text-zinc-300';
+    if (rating < 1400)
+        return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300';
+    if (rating < 1600)
+        return 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300';
+    if (rating < 1900)
+        return 'border-blue-500/30 bg-blue-500/10 text-blue-300';
+    if (rating < 2100)
+        return 'border-violet-500/30 bg-violet-500/10 text-violet-300';
+    return 'border-rose-500/30 bg-rose-500/10 text-rose-300';
+}
+function toDateKey(iso) {
+    return typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : null;
+}
+/** Problems solved on `date`, per platform, from the synced history + POTD submissions. */
+function solvedOnDay(date, cpProfile, submissions) {
+    const out = {};
+    for (const src of SOURCES) {
+        if (src.profileKey)
+            out[src.key] = cpProfile?.[src.profileKey]?.solvedByDate?.[date] ?? [];
+    }
+    out.acm = (submissions ?? [])
+        .filter((s) => !s.autoDetected &&
+        !['Rejected', 'Not Started'].includes(s.status) &&
+        toDateKey(s.submittedAt || s.date) === date)
+        .map((s) => ({
+        id: s.id,
+        title: s.potdTitle || 'Problem of the Day',
+        url: s.proofUrl || null,
+        status: s.status,
+    }));
+    return out;
+}
+function ProblemRow({ item }) {
+    const badge = item.difficulty
+        ? { text: item.difficulty, cls: DIFFICULTY_STYLE[item.difficulty] ?? DIFFICULTY_STYLE.Medium }
+        : item.rating
+            ? { text: String(item.rating), cls: cfRatingStyle(item.rating) }
+            : item.status
+                ? { text: item.status, cls: 'border-violet-500/30 bg-violet-500/10 text-violet-300' }
+                : null;
+    return (<li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
+      {item.url ? (<a href={item.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-zinc-100 hover:text-blue-300">
+          {item.title}
+          <ExternalLink className="h-3 w-3 text-zinc-500"/>
+        </a>) : (<span className="font-medium text-zinc-100">{item.title}</span>)}
+      {badge && (<span className={`font-num rounded border px-1.5 py-px text-[10px] font-semibold ${badge.cls}`}>
+          {badge.text}
+        </span>)}
+      {(item.tags ?? []).slice(0, 3).map((t) => (<span key={t} className="rounded bg-zinc-800 px-1.5 py-px text-[10px] text-zinc-400">
+          {t}
+        </span>))}
+      {item.lang && <span className="ml-auto text-[10px] text-zinc-500">{item.lang}</span>}
+    </li>);
+}
+export function DayDetails({ date, activity, cpProfile, submissions, onClose, panelRef }) {
+    const solved = solvedOnDay(date, cpProfile, submissions);
+    const rows = SOURCES.filter((s) => activity[s.key] > 0 || solved[s.key].length > 0);
+    const solvedTotal = rows.reduce((n, s) => n + solved[s.key].length, 0);
+    return (<div ref={panelRef} className="mt-2 rounded-lg border border-blue-500/30 bg-blue-500/[0.07] p-3 text-xs">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="text-sm font-semibold text-blue-100">{formatLongDate(date)}</span>
+        <span className="text-zinc-300">
+          <span className="font-num font-semibold text-white">{activity.total}</span> submission
+          {activity.total === 1 ? '' : 's'}
+        </span>
+        <span className="text-zinc-300">
+          <span className="font-num font-semibold text-white">{solvedTotal}</span> question
+          {solvedTotal === 1 ? '' : 's'} solved
+        </span>
+        <button type="button" onClick={onClose} aria-label="Close day details" className="ml-auto rounded p-0.5 text-zinc-400 hover:text-white">
+          <X className="h-3.5 w-3.5"/>
+        </button>
+      </div>
+
+      {rows.length === 0 ? (<p className="mt-2 text-zinc-500">No activity on this day.</p>) : (<div className="mt-2 max-h-64 space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin]">
+          {rows.map((s) => (<div key={s.key} className="rounded-md border border-zinc-800 bg-zinc-950/60 px-3 py-2">
+              <div className="flex items-center gap-2">
+                <span className={`h-2 w-2 rounded-full ${s.dot}`}/>
+                <span className={`font-semibold ${s.text}`}>{s.label}</span>
+                <span className="text-zinc-500">
+                  · <span className="font-num text-zinc-300">{activity[s.key]}</span> submission
+                  {activity[s.key] === 1 ? '' : 's'} ·{' '}
+                  <span className="font-num text-zinc-300">{solved[s.key].length}</span> solved
+                </span>
+              </div>
+              {solved[s.key].length > 0 ? (<ul className="mt-1 divide-y divide-zinc-800/70">
+                  {solved[s.key].map((item) => (<ProblemRow key={item.id} item={item}/>))}
+                </ul>) : (<p className="mt-1 text-[11px] text-zinc-500">
+                  {s.key === 'lc' || s.key === 'cc'
+                    ? `${s.label} only shares your most recent solves, so the problems for this day weren't captured. Days synced from now on will be recorded.`
+                    : 'Submitted, but no accepted problem recorded for this day.'}
+                </p>)}
+            </div>))}
+        </div>)}
+    </div>);
+}
+// Blue scale, darkest = fewest submissions.
+const SWATCHES = ['bg-zinc-800/80', 'bg-blue-900', 'bg-blue-700', 'bg-blue-500', 'bg-blue-300'];
+function swatchFor(count) {
+    if (count <= 0)
+        return SWATCHES[0];
+    if (count === 1)
+        return SWATCHES[1];
+    if (count <= 3)
+        return SWATCHES[2];
+    if (count <= 6)
+        return SWATCHES[3];
+    return SWATCHES[4];
+}
+const dayIndex = (date) => Math.floor(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
+const dateFromIndex = (idx) => new Date(idx * DAY_MS).toISOString().slice(0, 10);
+function formatLongDate(date) {
+    const d = new Date(`${date}T00:00:00Z`);
+    return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+/** Longest run of consecutive active days among the given indices. */
+function longestRun(indices) {
+    let best = 0;
+    let run = 0;
+    let prev = null;
+    for (const idx of indices) {
+        run = prev !== null && idx === prev + 1 ? run + 1 : 1;
+        best = Math.max(best, run);
+        prev = idx;
+    }
+    return best;
+}
+function InfoTip({ text }) {
+    return (<span title={text} className="text-zinc-500 transition hover:text-zinc-300">
+      <Info className="h-4 w-4"/>
+    </span>);
+}
+
+/**
+ * Dashboard top row: Questions Solved, Active Days, and a blue submission
+ * heatmap that merges every synced coding profile (LeetCode, Codeforces,
+ * CodeChef) plus ACM POTD submissions. Click a day for its breakdown.
+ */
+export function CodingActivityOverview({ cpProfile, contests, submissions }) {
+    const merged = useMemo(() => buildCombinedActivity({ cpProfile, contests, submissions }), [cpProfile, contests, submissions]);
+    const todayIdx = dayIndex(new Date().toISOString().slice(0, 10));
+    const activeIdx = useMemo(() => Object.entries(merged)
+        .filter(([, a]) => a.total > 0)
+        .map(([d]) => dayIndex(d))
+        .filter(Number.isFinite)
+        .sort((a, b) => a - b), [merged]);
+    const activeSet = useMemo(() => new Set(activeIdx), [activeIdx]);
+    const years = useMemo(() => {
+        const ys = new Set(activeIdx.map((i) => Number(dateFromIndex(i).slice(0, 4))));
+        return [...ys].sort((a, b) => b - a);
+    }, [activeIdx]);
+    const [range, setRange] = useState('current');
+    const [selected, setSelected] = useState(null);
+    const [hover, setHover] = useState(null); // { date, total, x, y }
+    const scrollRef = useRef(null);
+    const detailsRef = useRef(null);
+    // Clicking anywhere except a day square or the details box clears the selection.
+    useEffect(() => {
+        if (!selected)
+            return;
+        const onPointerDown = (e) => {
+            const target = e.target;
+            if (target.closest?.('[data-heat-cell]') || detailsRef.current?.contains(target))
+                return;
+            setSelected(null);
+        };
+        document.addEventListener('pointerdown', onPointerDown);
+        return () => document.removeEventListener('pointerdown', onPointerDown);
+    }, [selected]);
+    // Range bounds: "current" = rolling 365 days ending today, else a calendar year.
+    const [startIdx, endIdx] = range === 'current'
+        ? [todayIdx - 364, todayIdx]
+        : [dayIndex(`${range}-01-01`), Math.min(dayIndex(`${range}-12-31`), todayIdx)];
+    const inRange = activeIdx.filter((i) => i >= startIdx && i <= endIdx);
+    const rangeSubmissions = inRange.reduce((sum, i) => sum + merged[dateFromIndex(i)].total, 0);
+    const rangeMaxStreak = longestRun(inRange);
+    let currentStreak = 0;
+    for (let c = activeSet.has(todayIdx) ? todayIdx : todayIdx - 1; activeSet.has(c); c--)
+        currentStreak++;
+    // Month blocks for the grid.
+    const months = [];
+    for (let i = startIdx; i <= endIdx; i++) {
+        const date = dateFromIndex(i);
+        const d = new Date(`${date}T00:00:00Z`);
+        const ym = date.slice(0, 7);
+        let block = months[months.length - 1];
+        if (!block || block.ym !== ym) {
+            block = { ym, label: MONTHS[d.getUTCMonth()], lead: d.getUTCDay(), days: [] };
+            months.push(block);
+        }
+        block.days.push({ date, activity: merged[date] ?? EMPTY_DAY });
+    }
+    // Start scrolled to the newest month.
+    useEffect(() => {
+        const el = scrollRef.current;
+        if (el)
+            el.scrollLeft = range === 'current' ? el.scrollWidth : 0;
+    }, [range, months.length]);
+    const totalSolved = (cpProfile?.leetcode?.totalSolved ?? 0) +
+        (cpProfile?.codeforces?.solvedCount ?? 0) +
+        (cpProfile?.codechef?.solvedCount ?? 0);
+    const selectedActivity = selected ? merged[selected] ?? EMPTY_DAY : null;
+    return (<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,3fr)]">
+      {/* Questions Solved */}
+      <GlimpseCard wrapperClassName="h-full" className="flex h-full flex-col p-4">
+        <div className="flex justify-end">
+          <InfoTip text="Problems solved on LeetCode + Codeforces + CodeChef (from your last sync)."/>
+        </div>
+        <div className="flex flex-1 flex-col items-center justify-center pb-2 text-center">
+          <p className="text-sm font-medium text-zinc-400">Questions Solved</p>
+          <p className="font-num mt-1 text-4xl font-extrabold text-white">{totalSolved}</p>
+          <p className="font-num mt-2 text-[11px] text-zinc-500">
+            LC {cpProfile?.leetcode?.totalSolved ?? 0} · CF {cpProfile?.codeforces?.solvedCount ?? 0} · CC{' '}
+            {cpProfile?.codechef?.solvedCount ?? 0}
+          </p>
+        </div>
+      </GlimpseCard>
+
+      {/* Active Days */}
+      <GlimpseCard wrapperClassName="h-full" className="flex h-full flex-col p-4">
+        <div className="flex justify-end">
+          <InfoTip text="All-time days with at least one submission on any connected platform."/>
+        </div>
+        <div className="flex flex-1 flex-col items-center justify-center pb-2 text-center">
+          <p className="text-sm font-medium text-zinc-400">Active Days</p>
+          <p className="font-num mt-1 text-4xl font-extrabold text-white">{activeIdx.length}</p>
+          <p className="mt-2 text-[11px] text-zinc-500">across all platforms</p>
+        </div>
+      </GlimpseCard>
+
+      {/* Combined heatmap */}
+      <GlimpseCard wrapperClassName="h-full md:col-span-2 xl:col-span-1" className="h-full p-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-zinc-400">
+          <span>
+            Submissions <strong className="font-num text-sm text-white">{rangeSubmissions}</strong>
+          </span>
+          <span>
+            Max.Streak <strong className="font-num text-sm text-white">{rangeMaxStreak}</strong>
+          </span>
+          <span>
+            Current.Streak <strong className="font-num text-sm text-white">{currentStreak}</strong>
+          </span>
+          <div className="ml-auto flex items-center gap-2">
+            <select value={range} onChange={(e) => {
+            setRange(e.target.value);
+            setSelected(null);
+        }} aria-label="Heatmap period" className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 focus:border-blue-500 focus:outline-none">
+              <option value="current">Current</option>
+              {years.map((y) => (<option key={y} value={String(y)}>
+                  {y}
+                </option>))}
+            </select>
+            <button type="button" onClick={() => {
+            const el = scrollRef.current;
+            if (el)
+                el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' });
+        }} aria-label="Scroll to latest" className="rounded p-1 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200">
+              <ChevronsRight className="h-4 w-4"/>
+            </button>
+            <InfoTip text="Combined daily submissions from LeetCode, Codeforces, CodeChef and ACM POTDs. Click a day to see its breakdown. Press Sync to refresh."/>
+          </div>
+        </div>
+
+        {hover &&
+            typeof document !== 'undefined' &&
+            createPortal(<div role="tooltip" style={{ left: hover.x, top: hover.y - 8 }} className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-blue-500/40 bg-zinc-950 px-2.5 py-1.5 text-center text-xs shadow-lg">
+              <span className="font-num font-semibold text-white">{hover.total}</span>
+              <span className="text-zinc-300"> submission{hover.total === 1 ? '' : 's'}</span>
+              <span className="block text-[10px] text-zinc-500">{formatLongDate(hover.date)}</span>
+            </div>, document.body)}
+
+        <div ref={scrollRef} onScroll={() => setHover(null)} className="mt-3 overflow-x-auto pb-2 [scrollbar-color:#3f3f46_transparent] [scrollbar-width:thin]">
+          <div className="inline-flex min-w-max items-start gap-2">
+            {months.map((m) => (<div key={m.ym} className="flex flex-col items-center">
+                <div className="grid grid-flow-col grid-rows-7 gap-[3px]">
+                  {Array.from({ length: m.lead }).map((_, i) => (<span key={`pad-${i}`} aria-hidden="true" className="h-3 w-3"/>))}
+                  {m.days.map((d) => (<button key={d.date} type="button" data-heat-cell="" onClick={() => setSelected((prev) => (prev === d.date ? null : d.date))} onMouseEnter={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setHover({ date: d.date, total: d.activity.total, x: r.left + r.width / 2, y: r.top });
+            }} onMouseLeave={() => setHover(null)} aria-label={`${formatLongDate(d.date)}: ${d.activity.total} submissions`} className={`h-3 w-3 rounded-[3px] transition focus:outline-none ${swatchFor(d.activity.total)} ${selected === d.date
+                ? 'ring-2 ring-white'
+                : 'hover:ring-1 hover:ring-white/50'}`}/>))}
+                </div>
+                <span className="mt-1.5 text-[11px] text-zinc-400">{m.label}</span>
+              </div>))}
+          </div>
+        </div>
+
+        {selectedActivity ? (<DayDetails date={selected} activity={selectedActivity} cpProfile={cpProfile} submissions={submissions} onClose={() => setSelected(null)} panelRef={detailsRef}/>) : (<div className="mt-2 flex items-center justify-end gap-1.5 text-[11px] text-zinc-500">
+            <span>Less</span>
+            {SWATCHES.map((s) => (<span key={s} className={`h-[10px] w-[10px] rounded-[2.5px] ${s}`}/>))}
+            <span>More</span>
+          </div>)}
+      </GlimpseCard>
+    </div>);
+}
