@@ -42,13 +42,16 @@ def load_config(overrides: Optional[dict] = None) -> AppConfig:
         else str(default_data_dir)
     )
 
+    is_vercel = os.getenv("VERCEL") == "1"
     raw_auth_dir = os.getenv("AUTH_STORE_DIR")
-    auth_store_dir = (
-        str((BACKEND_ROOT / raw_auth_dir).resolve())
-        if raw_auth_dir
-        else str((BACKEND_ROOT / ".auth-store").resolve())
-    )
+    if raw_auth_dir:
+        auth_store_dir = str((BACKEND_ROOT / raw_auth_dir).resolve())
+    elif is_vercel:
+        auth_store_dir = "/tmp/acm-codehub-auth"
+    else:
+        auth_store_dir = str((BACKEND_ROOT / ".auth-store").resolve())
 
+    default_cron = "false" if is_vercel else "true"
     cfg = AppConfig(
         port=int(os.getenv("PORT", "4000")),
         node_env=os.getenv("NODE_ENV", "development"),
@@ -65,7 +68,7 @@ def load_config(overrides: Optional[dict] = None) -> AppConfig:
             repo=os.getenv("GITHUB_REPO", "acm-codehub-data"),
             branch=os.getenv("GITHUB_BRANCH", "main"),
         ),
-        enable_cron=os.getenv("ENABLE_CRON", "true").lower() != "false",
+        enable_cron=os.getenv("ENABLE_CRON", default_cron).lower() != "false",
         allow_live_cp_fetch=os.getenv("ALLOW_LIVE_CP_FETCH", "false").lower() == "true",
     )
     if overrides:
