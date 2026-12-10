@@ -1,0 +1,331 @@
+import { useState } from 'react';
+import { ChevronDown, Maximize2, Minimize2, Trophy } from 'lucide-react';
+import { GlimpseCard } from './GlimpseCard';
+import { PlatformLogo } from './PlatformLogo';
+import { PLATFORM_GROUPS } from './PlatformHandlesPanel';
+
+const PLATFORM_BY_KEY = Object.fromEntries(PLATFORM_GROUPS.flatMap((g) => g.platforms).map((p) => [p.key, p]));
+// Rated platforms, as named in contest history, with their My Profiles key.
+export const RATED_PLATFORMS = [
+    { name: 'LeetCode', key: 'leetcode' },
+    { name: 'CodeChef', key: 'codechef' },
+    { name: 'Codeforces', key: 'codeforces' },
+];
+
+function CardTitle({ children, right }) {
+    return (<div className="mb-4 flex items-start justify-between gap-2">
+      <h3 className="text-sm font-semibold text-white">{children}</h3>
+      {right}
+    </div>);
+}
+
+/* ------------------------------------------------------------------ */
+/* Contests attended                                                   */
+/* ------------------------------------------------------------------ */
+
+export function contestCounts(contests, linkedKeys) {
+    const rows = RATED_PLATFORMS.map((p) => ({
+        ...p,
+        count: (contests ?? []).filter((c) => c.platform === p.name).length,
+    })).filter((r) => linkedKeys.has(r.key) || r.count > 0);
+    return { rows, total: rows.reduce((n, r) => n + r.count, 0) };
+}
+
+export function ContestsAttendedCard({ contests, linkedKeys, delayMs = 0 }) {
+    const { rows, total } = contestCounts(contests, linkedKeys);
+    return (<GlimpseCard delayMs={delayMs} className="p-5">
+      <div className="flex items-center gap-5">
+        <div className="min-w-[7rem] text-center">
+          <p className="text-xs font-medium text-zinc-400">Contests Attended</p>
+          <p className="font-num mt-1 text-5xl font-black text-white">{total}</p>
+        </div>
+        <ul className="flex-1 space-y-1.5">
+          {rows.length === 0 && (<li className="text-xs text-zinc-500">Link a contest platform in My Profiles.</li>)}
+          {rows.map((r) => (<li key={r.key} className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-1.5">
+              <PlatformLogo platform={PLATFORM_BY_KEY[r.key]} size="sm"/>
+              <span className="flex-1 text-sm font-semibold text-zinc-100">{r.name}</span>
+              <span className="font-num text-sm font-bold text-white">{r.count}</span>
+            </li>))}
+        </ul>
+      </div>
+    </GlimpseCard>);
+}
+
+/* ------------------------------------------------------------------ */
+/* Problems solved                                                     */
+/* ------------------------------------------------------------------ */
+
+const DIFFICULTY = [
+    { key: 'easySolved', label: 'Easy', color: '#34d399', text: 'text-emerald-300' },
+    { key: 'mediumSolved', label: 'Medium', color: '#fbbf24', text: 'text-amber-300' },
+    { key: 'hardSolved', label: 'Hard', color: '#fb7185', text: 'text-rose-300' },
+];
+
+/** Donut ring drawn with stroke dashes; `parts` = [{value, color}]. */
+function Ring({ parts, label }) {
+    const r = 42;
+    const circ = 2 * Math.PI * r;
+    const total = parts.reduce((n, p) => n + p.value, 0);
+    let offset = 0;
+    return (<div className="relative h-28 w-28 shrink-0">
+      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+        <circle cx="50" cy="50" r={r} fill="none" stroke="#27272a" strokeWidth="9"/>
+        {total > 0 &&
+            parts.map((p, i) => {
+                const len = (p.value / total) * circ;
+                const el = (<circle key={i} cx="50" cy="50" r={r} fill="none" stroke={p.color} strokeWidth="9" strokeDasharray={`${len} ${circ - len}`} strokeDashoffset={-offset}/>);
+                offset += len;
+                return el;
+            })}
+      </svg>
+      <span className="font-num absolute inset-0 flex items-center justify-center text-2xl font-black text-white">
+        {label}
+      </span>
+    </div>);
+}
+
+function StatRow({ label, value, className }) {
+    return (<li className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-1.5 text-sm">
+      <span className={`font-semibold ${className}`}>{label}</span>
+      <span className="font-num font-bold text-zinc-100">{value}</span>
+    </li>);
+}
+
+export function ProblemsSolvedCard({ cpProfile, linkedKeys, delayMs = 0 }) {
+    const lc = linkedKeys.has('leetcode') ? cpProfile?.leetcode : null;
+    const cp = [
+        { key: 'codechef', label: 'CodeChef', className: 'text-emerald-300', value: cpProfile?.codechef?.solvedCount },
+        { key: 'codeforces', label: 'Codeforces', className: 'text-cyan-300', value: cpProfile?.codeforces?.solvedCount },
+    ].filter((p) => linkedKeys.has(p.key) && p.value != null);
+    const dsaTotal = lc ? DIFFICULTY.reduce((n, d) => n + (lc[d.key] ?? 0), 0) : 0;
+    const cpTotal = cp.reduce((n, p) => n + p.value, 0);
+    return (<GlimpseCard delayMs={delayMs} className="p-5">
+      <CardTitle right={<span className="font-num text-xs text-zinc-400">Total {dsaTotal + cpTotal}</span>}>
+        Problems Solved
+      </CardTitle>
+
+      <section>
+        <p className="text-center text-sm font-semibold text-zinc-200">DSA</p>
+        <p className="mb-3 text-center text-[11px] text-zinc-500">Based on difficulty · LeetCode</p>
+        {lc ? (<div className="flex items-center gap-4">
+            <Ring label={dsaTotal} parts={DIFFICULTY.map((d) => ({ value: lc[d.key] ?? 0, color: d.color }))}/>
+            <ul className="flex-1 space-y-1.5">
+              {DIFFICULTY.map((d) => (<StatRow key={d.key} label={d.label} value={lc[d.key] ?? 0} className={d.text}/>))}
+            </ul>
+          </div>) : (<p className="text-center text-xs text-zinc-500">Link LeetCode in My Profiles.</p>)}
+      </section>
+
+      <section className="mt-5 border-t border-zinc-800 pt-4">
+        <p className="mb-3 text-center text-sm font-semibold text-zinc-200">Competitive Programming</p>
+        {cp.length > 0 ? (<div className="flex items-center gap-4">
+            <Ring label={cpTotal} parts={cp.map((p) => ({ value: p.value, color: p.key === 'codechef' ? '#34d399' : '#22d3ee' }))}/>
+            <ul className="flex-1 space-y-1.5">
+              {cp.map((p) => (<StatRow key={p.key} label={p.label} value={p.value} className={p.className}/>))}
+            </ul>
+          </div>) : (<p className="text-center text-xs text-zinc-500">Link CodeChef or Codeforces in My Profiles.</p>)}
+      </section>
+    </GlimpseCard>);
+}
+
+/* ------------------------------------------------------------------ */
+/* Contest rankings                                                    */
+/* ------------------------------------------------------------------ */
+
+const maxOf = (...vals) => {
+    const nums = vals.filter((v) => typeof v === 'number' && Number.isFinite(v));
+    return nums.length ? Math.max(...nums) : null;
+};
+
+export function contestRankings(cpProfile, contests, linkedKeys) {
+    const peak = (name) => maxOf(...(contests ?? []).filter((c) => c.platform === name).map((c) => c.ratingAfter));
+    const lc = cpProfile?.leetcode;
+    const cc = cpProfile?.codechef;
+    const cf = cpProfile?.codeforces;
+    const lcRating = lc?.contestRating ?? null;
+    const ccRating = cc?.rating ?? cc?.highestRating ?? null;
+    return [
+        { key: 'leetcode', name: 'LeetCode', rating: lcRating, max: maxOf(lcRating, peak('LeetCode')) },
+        { key: 'codechef', name: 'CodeChef', rating: ccRating, max: maxOf(ccRating, cc?.highestRating, peak('CodeChef')), stars: cc?.stars },
+        { key: 'codeforces', name: 'Codeforces', rating: cf?.rating ?? null, max: maxOf(cf?.rating, cf?.maxRating, peak('Codeforces')), rank: cf?.rank },
+    ].filter((r) => linkedKeys.has(r.key));
+}
+
+function leetcodeTitle(rating) {
+    if (rating >= 2200)
+        return { text: 'Guardian', cls: 'text-rose-300' };
+    if (rating >= 1850)
+        return { text: 'Knight', cls: 'text-sky-300' };
+    return null;
+}
+const CF_RANK_COLOR = [
+    [/legendary|international grandmaster|^grandmaster/i, 'text-rose-400'],
+    [/international master|^master/i, 'text-orange-300'],
+    [/candidate master/i, 'text-violet-300'],
+    [/expert/i, 'text-blue-300'],
+    [/specialist/i, 'text-cyan-300'],
+    [/pupil/i, 'text-emerald-300'],
+];
+
+function RankBadge({ row }) {
+    if (row.key === 'leetcode') {
+        const t = row.rating != null ? leetcodeTitle(row.rating) : null;
+        return (<span className={`text-sm font-bold ${t ? t.cls : 'text-zinc-500'}`}>{t ? t.text : 'Unranked'}</span>);
+    }
+    if (row.key === 'codechef') {
+        const n = parseInt(row.stars, 10) || 0;
+        return (<span className="flex gap-0.5" aria-label={`${n} star`}>
+        {Array.from({ length: Math.max(n, 1) }, (_, i) => (<span key={i} className={`flex h-5 w-5 items-center justify-center rounded-sm text-[11px] ${n ? 'bg-emerald-700 text-white' : 'bg-zinc-800 text-zinc-500'}`}>
+            ★
+          </span>))}
+      </span>);
+    }
+    const cls = CF_RANK_COLOR.find(([re]) => re.test(row.rank ?? ''))?.[1] ?? 'text-zinc-400';
+    return <span className={`text-lg font-bold capitalize ${cls}`}>{row.rank ?? 'Unrated'}</span>;
+}
+
+export function ContestRankingsCard({ cpProfile, contests, linkedKeys, delayMs = 0 }) {
+    const rows = contestRankings(cpProfile, contests, linkedKeys);
+    return (<GlimpseCard delayMs={delayMs} className="p-5">
+      <CardTitle>Contest Rankings</CardTitle>
+      {rows.length === 0 && (<p className="text-xs text-zinc-500">Link a rated platform in My Profiles.</p>)}
+      <ul className="divide-y divide-zinc-800">
+        {rows.map((r) => (<li key={r.key} className="py-3 first:pt-0 last:pb-0">
+            <p className="text-center text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{r.name}</p>
+            <div className="mt-1.5 flex items-center justify-between gap-3">
+              <RankBadge row={r}/>
+              <div className="text-right">
+                <p className="font-num text-3xl font-black text-white">{r.rating ?? '—'}</p>
+                <p className="font-num text-[11px] text-zinc-400">(max : {r.max ?? '—'})</p>
+              </div>
+            </div>
+          </li>))}
+      </ul>
+    </GlimpseCard>);
+}
+
+/* ------------------------------------------------------------------ */
+/* DSA topic analysis                                                  */
+/* ------------------------------------------------------------------ */
+
+// LeetCode tags and Codeforces tags folded into one set of topic names.
+const TOPIC_ALIASES = {
+    array: 'Arrays', arrays: 'Arrays',
+    string: 'String', strings: 'String',
+    'hash table': 'HashMap and Set', hashing: 'HashMap and Set', 'hash function': 'HashMap and Set',
+    math: 'Math', 'number theory': 'Number Theory',
+    tree: 'Trees', trees: 'Trees', 'binary tree': 'Trees', 'binary search tree': 'Trees',
+    sorting: 'Sorting', sortings: 'Sorting',
+    'depth-first search': 'DFS', 'dfs and similar': 'DFS',
+    'breadth-first search': 'BFS',
+    'dynamic programming': 'Dynamic Programming', dp: 'Dynamic Programming',
+    'linked list': 'Linked Lists',
+    'two pointers': 'Two Pointers',
+    greedy: 'Greedy',
+    'binary search': 'Binary Search',
+    graph: 'Graphs', graphs: 'Graphs', 'shortest paths': 'Graphs',
+    'bit manipulation': 'Bit Manipulation', bitmasks: 'Bit Manipulation',
+    stack: 'Stack', queue: 'Queue',
+    'heap (priority queue)': 'Heap', 'prefix sum': 'Prefix Sum',
+    'sliding window': 'Sliding Window', recursion: 'Recursion', backtracking: 'Backtracking',
+    'constructive algorithms': 'Constructive', implementation: 'Implementation', 'brute force': 'Brute Force',
+    'data structures': 'Data Structures', combinatorics: 'Combinatorics',
+};
+
+export function topicTotals(cpProfile, linkedKeys) {
+    const totals = {};
+    for (const key of ['leetcode', 'codeforces']) {
+        if (!linkedKeys.has(key))
+            continue;
+        for (const [tag, count] of Object.entries(cpProfile?.[key]?.topics ?? {})) {
+            const name = TOPIC_ALIASES[tag.toLowerCase()] ?? tag.replace(/\b\w/g, (c) => c.toUpperCase());
+            totals[name] = (totals[name] ?? 0) + (Number(count) || 0);
+        }
+    }
+    return Object.entries(totals)
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1])
+        .map(([name, count]) => ({ name, count }));
+}
+
+const BAR_SHADES = ['bg-blue-600', 'bg-blue-500', 'bg-blue-400/90'];
+
+export function TopicAnalysisCard({ cpProfile, linkedKeys, delayMs = 0 }) {
+    const [showAll, setShowAll] = useState(false);
+    const topics = topicTotals(cpProfile, linkedKeys);
+    const shown = showAll ? topics : topics.slice(0, 10);
+    const max = topics[0]?.count ?? 1;
+    return (<GlimpseCard delayMs={delayMs} className="p-5">
+      <CardTitle right={<span className="text-[11px] text-zinc-500">LeetCode + Codeforces tags</span>}>
+        DSA Topic Analysis
+      </CardTitle>
+      {topics.length === 0 ? (<p className="text-xs text-zinc-500">Sync LeetCode or Codeforces to see your topics.</p>) : (<ul className="space-y-1.5">
+          {shown.map((t, i) => (<li key={t.name} className="grid grid-cols-[8.5rem_1fr] items-center gap-3 text-xs">
+              <span className="truncate text-right text-zinc-300" title={t.name}>{t.name}</span>
+              <span className="relative h-5">
+                <span className={`absolute inset-y-0 left-0 flex min-w-[2rem] items-center justify-center rounded-sm text-[11px] font-bold text-white ${BAR_SHADES[i % BAR_SHADES.length]}`} style={{ width: `${(t.count / max) * 100}%` }}>
+                  <span className="font-num">{t.count}</span>
+                </span>
+              </span>
+            </li>))}
+        </ul>)}
+      {topics.length > 10 && (<button type="button" onClick={() => setShowAll((v) => !v)} aria-label={showAll ? 'Show fewer topics' : 'Show all topics'} className="mx-auto mt-3 flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-200">
+          {showAll ? 'Show less' : `Show all ${topics.length}`}
+          <ChevronDown className={`h-4 w-4 transition-transform ${showAll ? 'rotate-180' : ''}`}/>
+        </button>)}
+    </GlimpseCard>);
+}
+
+/* ------------------------------------------------------------------ */
+/* Awards (platform badges)                                            */
+/* ------------------------------------------------------------------ */
+
+export function collectBadges(cpProfile, linkedKeys) {
+    const out = [];
+    for (const [key, platform] of [['leetcode', 'LeetCode'], ['codechef', 'CodeChef']]) {
+        if (!linkedKeys.has(key))
+            continue;
+        for (const b of cpProfile?.[key]?.badges ?? [])
+            out.push({ ...b, platform, uid: `${key}:${b.id}` });
+    }
+    return out;
+}
+
+function BadgeIcon({ badge, size }) {
+    const [failed, setFailed] = useState(false);
+    if (!badge.icon || failed) {
+        return (<span className={`flex items-center justify-center rounded-full bg-amber-500/15 text-amber-300 ${size}`}>
+        <Trophy className="h-1/2 w-1/2"/>
+      </span>);
+    }
+    return (<img src={badge.icon} alt={badge.name} loading="lazy" onError={() => setFailed(true)} className={`object-contain ${size}`}/>);
+}
+
+export function AwardsCard({ cpProfile, linkedKeys, delayMs = 0 }) {
+    const [expanded, setExpanded] = useState(false);
+    const badges = collectBadges(cpProfile, linkedKeys);
+    return (<GlimpseCard delayMs={delayMs} className="p-5">
+      <CardTitle right={badges.length > 0 && (<button type="button" onClick={() => setExpanded((v) => !v)} aria-label={expanded ? 'Collapse awards' : 'Expand awards'} className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white">
+            {expanded ? <Minimize2 className="h-4 w-4"/> : <Maximize2 className="h-4 w-4"/>}
+          </button>)}>
+        Awards
+        <span className="font-num block text-xs font-normal text-zinc-500">{badges.length}</span>
+      </CardTitle>
+      {badges.length === 0 ? (<p className="text-xs text-zinc-500">
+          No badges yet. LeetCode and CodeChef badges appear here after a sync.
+        </p>) : expanded ? (<ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {badges.map((b) => (<li key={b.uid} className="flex flex-col items-center rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-center">
+              <BadgeIcon badge={b} size="h-16 w-16"/>
+              <span className="mt-2 text-xs font-semibold text-zinc-100">{b.name}</span>
+              <span className="text-[10px] text-zinc-500">
+                {b.platform}
+                {b.date ? ` · ${b.date}` : ''}
+              </span>
+              {b.description && <span className="mt-0.5 text-[10px] text-zinc-500">{b.description}</span>}
+            </li>))}
+        </ul>) : (<ul className="flex flex-wrap items-center justify-center gap-4">
+          {badges.map((b) => (<li key={b.uid} title={`${b.name} · ${b.platform}`}>
+              <BadgeIcon badge={b} size="h-16 w-16"/>
+            </li>))}
+        </ul>)}
+    </GlimpseCard>);
+}

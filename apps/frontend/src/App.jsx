@@ -49,10 +49,10 @@ function AppShell() {
             return <PotdPage mode="verify"/>;
         }
         if (activeNav === 'progress') {
-            return <ProgressAndProfilesPage tab="progress"/>;
+            return <ProgressAndProfilesPage tab="progress" onNavigate={setActiveNav}/>;
         }
         if (activeNav === 'profiles') {
-            return <ProgressAndProfilesPage tab="profiles"/>;
+            return <ProgressAndProfilesPage tab="profiles" onNavigate={setActiveNav}/>;
         }
         if (user.role === 'mentor') {
             return (<MentorDashboardPage view={activeNav === 'my-members' ? 'mentees' : 'overview'}/>);

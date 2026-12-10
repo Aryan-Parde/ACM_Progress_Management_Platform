@@ -26,6 +26,27 @@ def _current_streak(calendar: Dict[str, int]) -> int:
     return streak
 
 
+def _parse_badges(raw: Any) -> List[Dict[str, Any]]:
+    """LeetCode badges as {id, name, icon, date}; icon paths made absolute."""
+    out: List[Dict[str, Any]] = []
+    for b in raw or []:
+        icon = (b.get("icon") or "").strip()
+        if icon.startswith("/"):
+            icon = "https://leetcode.com" + icon
+        name = (b.get("displayName") or "").strip()
+        if not name:
+            continue
+        out.append(
+            {
+                "id": str(b.get("id") or name),
+                "name": name,
+                "icon": icon or None,
+                "date": b.get("creationDate"),
+            }
+        )
+    return out
+
+
 class LeetCodeClient:
     endpoint = "https://leetcode.com/graphql"
 
@@ -116,6 +137,7 @@ class LeetCodeClient:
                 fundamental { tagName problemsSolved }
               }
               submissionCalendar
+              badges { id displayName icon creationDate }
             }
             userContestRanking(username: $username) {
               attendedContestsCount
@@ -265,6 +287,7 @@ class LeetCodeClient:
             "submissionCalendar": submission_calendar,
             "recentSubmissions": recent_ac,
             "solvedByDate": merge_solved_history(ex.get("solvedByDate"), solved_entries),
+            "badges": _parse_badges(user.get("badges")),
             "lastSyncedAt": _utc_now_iso(),
             "syncStatus": "ok",
         }

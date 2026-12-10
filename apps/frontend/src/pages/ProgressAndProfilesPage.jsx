@@ -7,6 +7,10 @@ import { GlimpseCard } from '../components/GlimpseCard';
 import { RecentContestsPanel } from '../components/RecentContestsPanel';
 import { SyncButton } from '../components/SyncButton';
 import { PlatformHandlesPanel } from '../components/PlatformHandlesPanel';
+import { linkedCpProfile } from '../services/linkedProfiles';
+import { AwardsCard, ContestRankingsCard, ContestsAttendedCard, ProblemsSolvedCard, TopicAnalysisCard, } from '../components/ProgressStatsCards';
+// Rated platforms on this page, mapped to their handle key on My Profiles.
+const RATED_PLATFORM_KEYS = { LeetCode: 'leetcode', Codeforces: 'codeforces', CodeChef: 'codechef' };
 const PLATFORM_RATING_FIELD = {
     LeetCode: 'leetcodeRating',
     Codeforces: 'codeforcesRating',
@@ -65,79 +69,6 @@ function buildRatingProgression(contests, snapshots, cpProfile) {
         p.codeforcesRating !== null ||
         p.codechefRating !== null)
         .sort((a, b) => a.date.localeCompare(b.date));
-}
-function latestRatedValue(contests, platform) {
-    const matches = contests
-        .filter((c) => c.platform === platform && c.ratingAfter !== null)
-        .sort((a, b) => b.date.localeCompare(a.date));
-    return matches[0]?.ratingAfter ?? null;
-}
-function getCodeforcesTitle(rating, existingRank) {
-    if (existingRank && existingRank.trim()) {
-        return existingRank.replace(/\b\w/g, (ch) => ch.toUpperCase());
-    }
-    if (rating === null)
-        return null;
-    if (rating < 1200)
-        return 'Newbie';
-    if (rating < 1400)
-        return 'Pupil';
-    if (rating < 1600)
-        return 'Specialist';
-    if (rating < 1900)
-        return 'Expert';
-    if (rating < 2100)
-        return 'Candidate Master';
-    if (rating < 2300)
-        return 'Master';
-    if (rating < 2400)
-        return 'International Master';
-    if (rating < 2600)
-        return 'Grandmaster';
-    if (rating < 3000)
-        return 'International Grandmaster';
-    return 'Legendary Grandmaster';
-}
-const CF_TITLE_STYLE = {
-    Newbie: 'border-zinc-500/30 bg-zinc-500/15 text-zinc-300',
-    Pupil: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
-    Specialist: 'border-cyan-500/30 bg-cyan-500/15 text-cyan-300',
-    Expert: 'border-blue-500/30 bg-blue-500/15 text-blue-300',
-    'Candidate Master': 'border-purple-500/30 bg-purple-500/15 text-purple-300',
-    Master: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
-    'International Master': 'border-amber-500/30 bg-amber-500/15 text-amber-300',
-};
-function codeforcesTitleBadge(title) {
-    return (CF_TITLE_STYLE[title] ??
-        'border-rose-500/30 bg-rose-500/15 text-rose-300');
-}
-function getCodeChefStars(rating, existingStars) {
-    if (existingStars && existingStars.trim())
-        return existingStars;
-    if (rating === null)
-        return null;
-    if (rating < 1400)
-        return '1★';
-    if (rating < 1600)
-        return '2★';
-    if (rating < 1800)
-        return '3★';
-    if (rating < 2000)
-        return '4★';
-    if (rating < 2200)
-        return '5★';
-    if (rating < 2500)
-        return '6★';
-    return '7★';
-}
-function getLeetCodeTitle(rating) {
-    if (rating === null)
-        return null;
-    if (rating >= 2200)
-        return 'Guardian';
-    if (rating >= 1850)
-        return 'Knight';
-    return null;
 }
 const MONTH_NAMES = [
     'Jan',
@@ -232,7 +163,7 @@ const RATING_SERIES = [
         dot: 'bg-emerald-400',
     },
 ];
-export function ProgressAndProfilesPage({ tab = 'progress', }) {
+export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
     const { user, refreshUser } = useAuth();
     const [data, setData] = useState(null);
     const [myChangeRequests, setMyChangeRequests] = useState([]);
@@ -344,67 +275,25 @@ export function ProgressAndProfilesPage({ tab = 'progress', }) {
         Loading analytics...
       </div>);
     }
-    const ratingProgression = buildRatingProgression(data.contests, data.snapshots, data.cpProfile);
+    // The Progress tab follows the profiles linked on My Profiles: a rated
+    // platform only appears once the member has saved a handle for it.
+    const isLinked = (platform) => !!(data.member?.platforms?.[RATED_PLATFORM_KEYS[platform]] ?? '').trim();
+    const linkedSeries = RATING_SERIES.filter((s) => isLinked(s.id));
+    // Progress only uses stats for the handles saved on My Profiles.
+    const linkedCp = linkedCpProfile(data.member?.platforms, data.cpProfile).profile;
+    const ratingProgression = buildRatingProgression(data.contests, data.snapshots, linkedCp)
+        .filter((row) => linkedSeries.some((s) => row[s.key] !== null));
     const activeMeta = focusedSeries
-        ? RATING_SERIES.find((s) => s.id === focusedSeries)
+        ? linkedSeries.find((s) => s.id === focusedSeries)
         : undefined;
-    const visibleSeries = activeMeta ? [activeMeta] : RATING_SERIES;
+    const visibleSeries = activeMeta ? [activeMeta] : linkedSeries;
     const displayedProgression = activeMeta
         ? ratingProgression.filter((p) => p[activeMeta.key] !== null)
         : ratingProgression;
     const monthTicks = getFirstDatePerMonth(displayedProgression);
-    const lcRating = data.cpProfile?.leetcode?.contestRating ??
-        latestRatedValue(data.contests, 'LeetCode');
-    const cfRating = data.cpProfile?.codeforces?.rating ??
-        latestRatedValue(data.contests, 'Codeforces');
-    const ccRating = data.cpProfile?.codechef?.rating ??
-        data.cpProfile?.codechef?.highestRating ??
-        latestRatedValue(data.contests, 'CodeChef');
-    const lcTitle = getLeetCodeTitle(lcRating);
-    const cfTitle = getCodeforcesTitle(cfRating, data.cpProfile?.codeforces?.rank);
-    const ccStars = getCodeChefStars(ccRating, data.cpProfile?.codechef?.stars);
-    const platformRatings = [
-        {
-            platform: 'LeetCode',
-            rating: lcRating,
-            title: lcTitle,
-            labelClass: 'text-amber-300',
-            titleClass: lcTitle === 'Guardian'
-                ? 'border-rose-500/30 bg-rose-500/15 text-rose-300'
-                : 'border-amber-500/30 bg-amber-500/15 text-amber-300',
-        },
-        {
-            platform: 'Codeforces',
-            rating: cfRating,
-            title: cfTitle,
-            labelClass: 'text-cyan-300',
-            titleClass: cfTitle ? codeforcesTitleBadge(cfTitle) : '',
-        },
-        {
-            platform: 'CodeChef',
-            rating: ccRating,
-            title: ccStars,
-            labelClass: 'text-emerald-300',
-            titleClass: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
-        },
-    ];
-    const contestCountsByPlatform = [
-        {
-            platform: 'LeetCode',
-            accent: 'border-amber-500/25 bg-amber-500/10 text-amber-300',
-        },
-        {
-            platform: 'Codeforces',
-            accent: 'border-cyan-500/25 bg-cyan-500/10 text-cyan-300',
-        },
-        {
-            platform: 'CodeChef',
-            accent: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300',
-        },
-    ].map((item) => ({
-        ...item,
-        count: data.contests.filter((c) => c.platform === item.platform).length,
-    }));
+    const linkedKeys = new Set(Object.entries(data.member?.platforms ?? {})
+        .filter(([, handle]) => (handle ?? '').trim())
+        .map(([key]) => key));
     return (<div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -581,7 +470,9 @@ export function ProgressAndProfilesPage({ tab = 'progress', }) {
         {displayedProgression.length === 0 ? (<div className="flex h-64 items-center justify-center text-sm text-zinc-500">
             {focusedSeries
                     ? `No rated contests recorded for ${focusedSeries}.`
-                    : 'Connect a CP handle and sync to plot rating progression.'}
+                    : linkedSeries.length === 0
+                        ? 'Link LeetCode, Codeforces or CodeChef in My Profiles to plot rating progression.'
+                        : 'Sync your linked profiles to plot rating progression.'}
           </div>) : (<div className="w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <div style={{
                     width: `${graphSettings.chartWidthPct}%`,
@@ -612,7 +503,7 @@ export function ProgressAndProfilesPage({ tab = 'progress', }) {
               All Platforms
             </button>
 
-            {RATING_SERIES.map((series) => {
+            {linkedSeries.map((series) => {
                     const isSelected = focusedSeries === series.id;
                     const isDimmed = focusedSeries !== null && !isSelected;
                     return (<button key={series.id} type="button" onClick={() => setFocusedSeries((prev) => prev === series.id ? null : series.id)} aria-pressed={isSelected} className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium tracking-wide transition ${isSelected
@@ -627,53 +518,21 @@ export function ProgressAndProfilesPage({ tab = 'progress', }) {
           </div>)}
         </GlimpseCard>)}
 
-      {/* Ratings, Contests Given & Recent Contests (Progress tab only) */}
-      {tab === 'progress' && (<div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      {/* Contest, problem, topic and badge stats (Progress tab only) */}
+      {tab === 'progress' && (<div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="min-w-0 space-y-6">
-            <GlimpseCard delayMs={400} className="p-4">
-              <h3 className="mb-3 text-sm font-semibold text-white">
-                Current Ratings &amp; Titles
-              </h3>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                {platformRatings.map((item) => (<div key={item.platform} className="flex flex-col justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className={`text-xs font-semibold ${item.labelClass}`}>
-                        {item.platform}
-                      </span>
-                      {item.title && (<span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${item.titleClass}`}>
-                          {item.title}
-                        </span>)}
-                    </div>
-                    <p className="font-num mt-2 text-xl font-bold text-white">
-                      {item.rating ?? '—'}
-                    </p>
-                  </div>))}
-              </div>
-            </GlimpseCard>
-
-            <GlimpseCard delayMs={800} className="p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-white">
-                  Contests Given
-                </h3>
-                <span className="font-num text-xs text-zinc-400">
-                  Total: {data.contests.length}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2.5">
-                {contestCountsByPlatform.map(({ platform, accent, count }) => (<div key={platform} className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-center">
-                    <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${accent}`}>
-                      {platform}
-                    </span>
-                    <p className="font-num mt-1.5 text-lg font-bold text-white">
-                      {count}
-                    </p>
-                  </div>))}
-              </div>
-            </GlimpseCard>
+            <ContestsAttendedCard contests={data.contests} linkedKeys={linkedKeys} delayMs={200}/>
+            <ContestRankingsCard cpProfile={linkedCp} contests={data.contests} linkedKeys={linkedKeys} delayMs={400}/>
           </div>
-
-          <RecentContestsPanel contests={data.contests}/>
+          <div className="min-w-0 space-y-6">
+            <ProblemsSolvedCard cpProfile={linkedCp} linkedKeys={linkedKeys} delayMs={300}/>
+            <AwardsCard cpProfile={linkedCp} linkedKeys={linkedKeys} delayMs={500}/>
+          </div>
+          <div className="min-w-0 space-y-6">
+            <TopicAnalysisCard cpProfile={linkedCp} linkedKeys={linkedKeys} delayMs={400}/>
+          </div>
         </div>)}
+
+      {tab === 'progress' && <RecentContestsPanel contests={data.contests}/>}
     </div>);
 }

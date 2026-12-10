@@ -74,3 +74,19 @@ describe('CodingActivityOverview', () => {
         expect(solvedOnDay('2026-12-10', cpProfile, []).lc).toHaveLength(1);
     });
 });
+
+describe('platformActivity', () => {
+    it('counts LeetCode, CodeChef and Codeforces only', async () => {
+        const { platformActivity } = await import('./CodingActivityOverview');
+        const cpProfile = {
+            leetcode: { submissionCalendar: { '2026-12-01': 2 } },
+            codeforces: { submissionCalendar: { '2026-12-01': 3, '2026-12-02': 4 } },
+            codechef: { submissionCalendar: { '2026-12-02': 1 } },
+        };
+        const contests = [{ platform: 'ACM', date: '2026-12-03', problemsSolved: 2 }];
+        const days = platformActivity(cpProfile, contests);
+        expect(days['2026-12-01']).toMatchObject({ lc: 2, cf: 3, total: 5 });
+        expect(days['2026-12-02']).toMatchObject({ cf: 4, cc: 1, total: 5 });
+        expect(days['2026-12-03']).toBeUndefined();
+    });
+});

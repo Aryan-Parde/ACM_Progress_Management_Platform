@@ -11,7 +11,6 @@ const SOURCES = [
     { key: 'lc', label: 'LeetCode', dot: 'bg-amber-400', text: 'text-amber-300', profileKey: 'leetcode' },
     { key: 'cf', label: 'Codeforces', dot: 'bg-cyan-400', text: 'text-cyan-300', profileKey: 'codeforces' },
     { key: 'cc', label: 'CodeChef', dot: 'bg-emerald-400', text: 'text-emerald-300', profileKey: 'codechef' },
-    { key: 'acm', label: 'ACM POTD', dot: 'bg-violet-400', text: 'text-violet-300', profileKey: null },
 ];
 const DIFFICULTY_STYLE = {
     Easy: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
@@ -118,16 +117,6 @@ export function solvedOnDay(date, cpProfile, submissions) {
         }
         out[src.key] = merged;
     }
-    out.acm = (submissions ?? [])
-        .filter((s) => !s.autoDetected &&
-        !['Rejected', 'Not Started'].includes(s.status) &&
-        toDateKey(s.submittedAt || s.date) === date)
-        .map((s) => ({
-        id: s.id,
-        title: s.potdTitle || 'Problem of the Day',
-        url: s.proofUrl || null,
-        status: s.status,
-    }));
     return out;
 }
 function ProblemRow({ item }) {
@@ -267,11 +256,41 @@ function InfoTip({ text }) {
 
 /**
  * Dashboard top row: Questions Solved, Active Days, and a blue submission
- * heatmap that merges every synced coding profile (LeetCode, Codeforces,
- * CodeChef) plus ACM POTD submissions. Click a day for its breakdown.
+ * heatmap that merges the three synced coding profiles: LeetCode, CodeChef
+ * and Codeforces. Click a day for its breakdown.
  */
+/** Daily activity from LeetCode, CodeChef and Codeforces only. */
+export function platformActivity(cpProfile, contests) {
+    const byDate = buildCombinedActivity({
+        cpProfile,
+        contests: (contests ?? []).filter((c) => c.platform !== 'ACM'),
+        submissions: [],
+    });
+    const out = {};
+    for (const [date, a] of Object.entries(byDate)) {
+        const total = a.lc + a.cf + a.cc;
+        if (total > 0)
+            out[date] = { ...a, acm: 0, total };
+    }
+    return out;
+}
+/** Shown under the heatmap so it's clear what each platform contributed. */
+function PlatformTotals({ cpProfile, totals }) {
+    return (<div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-500">
+      {SOURCES.map((s) => {
+            const p = cpProfile?.[s.profileKey];
+            const note = !p ? 'not synced' : p.syncStatus === 'error' ? 'last sync failed' : null;
+            return (<span key={s.key} className="inline-flex items-center gap-1.5" title={p?.lastError ?? ''}>
+            <span className={`h-2 w-2 rounded-full ${s.dot}`}/>
+            {s.label}
+            <span className="font-num text-zinc-300">{totals[s.key]}</span>
+            {note && <span className={p ? 'text-rose-400' : 'text-zinc-600'}>({note})</span>}
+          </span>);
+        })}
+    </div>);
+}
 export function CodingActivityOverview({ cpProfile, contests, submissions }) {
-    const merged = useMemo(() => buildCombinedActivity({ cpProfile, contests, submissions }), [cpProfile, contests, submissions]);
+    const merged = useMemo(() => platformActivity(cpProfile, contests), [cpProfile, contests]);
     const todayIdx = dayIndex(new Date().toISOString().slice(0, 10));
     const activeIdx = useMemo(() => Object.entries(merged)
         .filter(([, a]) => a.total > 0)
@@ -306,7 +325,11 @@ export function CodingActivityOverview({ cpProfile, contests, submissions }) {
         ? [todayIdx - 364, todayIdx]
         : [dayIndex(`${range}-01-01`), Math.min(dayIndex(`${range}-12-31`), todayIdx)];
     const inRange = activeIdx.filter((i) => i >= startIdx && i <= endIdx);
-    const rangeSubmissions = inRange.reduce((sum, i) => sum + merged[dateFromIndex(i)].total, 0);
+    const rangeTotals = inRange.reduce((t, i) => {
+        const a = merged[dateFromIndex(i)];
+        return { lc: t.lc + a.lc, cf: t.cf + a.cf, cc: t.cc + a.cc };
+    }, { lc: 0, cf: 0, cc: 0 });
+    const rangeSubmissions = rangeTotals.lc + rangeTotals.cf + rangeTotals.cc;
     const rangeMaxStreak = longestRun(inRange);
     let currentStreak = 0;
     for (let c = activeSet.has(todayIdx) ? todayIdx : todayIdx - 1; activeSet.has(c); c--)
@@ -391,9 +414,10 @@ export function CodingActivityOverview({ cpProfile, contests, submissions }) {
         }} aria-label="Scroll to latest" className="rounded p-1 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200">
               <ChevronsRight className="h-4 w-4"/>
             </button>
-            <InfoTip text="Combined daily submissions from LeetCode, Codeforces, CodeChef and ACM POTDs. Click a day to see its breakdown. Press Sync to refresh."/>
+            <InfoTip text="Combined daily submissions from LeetCode, CodeChef and Codeforces. Click a day to see its breakdown. Press Sync to refresh."/>
           </div>
         </div>
+        <PlatformTotals cpProfile={cpProfile} totals={rangeTotals}/>
 
         {hover &&
             typeof document !== 'undefined' &&

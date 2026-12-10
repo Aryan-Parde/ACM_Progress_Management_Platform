@@ -10,6 +10,7 @@ import { LinkedPlatformsCard } from '../components/LinkedPlatformsCard';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { PotdRevealControls } from '../components/PotdRevealControls';
 import { SyncButton } from '../components/SyncButton';
+import { linkedCpProfile } from '../services/linkedProfiles';
 function formatNextContestCountdown(startIso, endIso, nowMs) {
     const startMs = Date.parse(startIso);
     const endMs = Date.parse(endIso);
@@ -75,6 +76,29 @@ export function MemberDashboardPage({ onNavigate, }) {
             return;
         loadDashboard().finally(() => setLoading(false));
     }, [user]);
+    // A handle linked on My Profiles with no matching stats (just added or
+    // changed) is synced automatically, once per handle set per browser session.
+    useEffect(() => {
+        if (!profileData || !user)
+            return;
+        const { needsSync } = linkedCpProfile(profileData.member.platforms, profileData.cpProfile);
+        if (needsSync.length === 0)
+            return;
+        const marker = `autoSync:${user.id}:${needsSync.map((k) => `${k}=${profileData.member.platforms[k]}`).join(',')}`;
+        try {
+            if (window.sessionStorage.getItem(marker))
+                return;
+            window.sessionStorage.setItem(marker, '1');
+        }
+        catch {
+            // storage unavailable: still try once for this render
+        }
+        setSyncMessage('Syncing newly linked profiles…');
+        apiRequest(`/profiles/${user.id}/sync`, { method: 'POST' })
+            .then(() => loadDashboard())
+            .then(() => setSyncMessage('Linked profiles synced.'))
+            .catch(() => setSyncMessage(null));
+    }, [profileData, user]);
     useEffect(() => {
         const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
         return () => window.clearInterval(timer);
@@ -93,7 +117,8 @@ export function MemberDashboardPage({ onNavigate, }) {
         Loading your CodeHub dashboard...
       </div>);
     }
-    const cp = profileData.cpProfile;
+    // Only stats for the handles saved on My Profiles.
+    const cp = linkedCpProfile(profileData.member.platforms, profileData.cpProfile).profile;
     const { currentStreak, totalActiveDays } = computeCombinedActivityStats({
         cpProfile: cp,
         contests: profileData.contests,
@@ -196,7 +221,7 @@ export function MemberDashboardPage({ onNavigate, }) {
         </GlimpseCard>
 
         <div className="lg:col-span-2">
-          <LinkedPlatformsCard platforms={profileData.member.platforms} cpProfile={cp} onAddPlatform={() => onNavigate('profiles')} delayMs={350}/>
+          <LinkedPlatformsCard platforms={profileData.member.platforms} cpProfile={cp} onAddPlatform={() => onNavigate('profiles')} onViewProgress={() => onNavigate('progress')} delayMs={350}/>
         </div>
       </div>
 

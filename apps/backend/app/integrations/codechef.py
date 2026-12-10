@@ -131,6 +131,30 @@ def parse_codechef_submission_calendar(
     return calendar
 
 
+def parse_codechef_badges(html: str) -> List[Dict[str, Any]]:
+    """Badges from the profile page: {id, name, icon, description}."""
+    out: List[Dict[str, Any]] = []
+    for m in re.finditer(r"<div class=['\"]badge['\"]>([\s\S]*?)</div>\s*</div>", html or "", re.I):
+        block = m.group(1)
+        title = re.search(r"badge__title['\"]>([^<]+)<", block, re.I)
+        if not title:
+            continue
+        img = re.search(r"<img[^>]+src=['\"]([^'\"]+)['\"]", block, re.I)
+        desc = re.search(r"badge__description['\"]>([\s\S]*?)</p>", block, re.I)
+        name = title.group(1).strip()
+        out.append(
+            {
+                "id": name,
+                "name": name,
+                "icon": img.group(1) if img else None,
+                "description": re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", desc.group(1))).strip()
+                if desc
+                else None,
+            }
+        )
+    return out
+
+
 def parse_codechef_profile_html(
     html: str,
     username: str,
@@ -269,6 +293,8 @@ def parse_codechef_profile_html(
                 sorted(solved_codes) if solved_codes else ex.get("solvedProblemCodes")
             ),
             "submissionCalendar": submission_calendar,
+            # Empty HTML (profile page rate-limited) keeps the badges we had.
+            "badges": parse_codechef_badges(html) or ex.get("badges") or [],
             "recentAccepted": (
                 recent_accepted if recent_accepted is not None else ex.get("recentAccepted")
             ),

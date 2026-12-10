@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertCircle, BadgeCheck, ChevronDown, ExternalLink, Plus } from 'lucide-react';
+import { AlertCircle, BadgeCheck, ChevronDown, ExternalLink, LineChart, Plus } from 'lucide-react';
 import { GlimpseCard } from './GlimpseCard';
 import { PlatformLogo } from './PlatformLogo';
 import { PLATFORM_GROUPS, rowSyncState } from './PlatformHandlesPanel';
@@ -17,7 +17,7 @@ const GROUP_ORDER = ['Problem Solving', 'Development', 'Machine Learning Platfor
  * Linked coding profiles, grouped like the Profiles page. Each row opens the
  * member's profile on the original platform; "Add Platform" goes to My Profiles.
  */
-export function LinkedPlatformsCard({ platforms, cpProfile, onAddPlatform, delayMs = 0 }) {
+export function LinkedPlatformsCard({ platforms, cpProfile, onAddPlatform, onViewProgress, delayMs = 0 }) {
     const [collapsed, setCollapsed] = useState({});
     const groups = GROUP_ORDER.map((title) => PLATFORM_GROUPS.find((g) => g.title === title))
         .filter(Boolean)
@@ -29,7 +29,13 @@ export function LinkedPlatformsCard({ platforms, cpProfile, onAddPlatform, delay
     return (<GlimpseCard delayMs={delayMs} wrapperClassName="h-full" className="h-full p-5">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold text-white">My Platforms</h2>
-        <span className="font-num text-xs text-zinc-500">{linkedCount} linked</span>
+        <div className="flex items-center gap-3">
+          <span className="font-num text-xs text-zinc-500">{linkedCount} linked</span>
+          {onViewProgress && (<button type="button" onClick={onViewProgress} className="inline-flex items-center gap-1 rounded-md border border-zinc-800 px-2 py-1 text-[11px] font-semibold text-zinc-300 transition hover:border-blue-500/50 hover:text-blue-300">
+              <LineChart className="h-3.5 w-3.5"/>
+              View progress
+            </button>)}
+        </div>
       </div>
 
       <div className="mt-3 space-y-3">
