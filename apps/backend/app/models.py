@@ -1,10 +1,20 @@
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 UserRole = Literal["core", "mentor", "member"]
 UserStatus = Literal["active", "inactive", "invited"]
+MembershipType = Literal["official", "unofficial"]
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _normalize_valid_email(value: str) -> str:
+    cleaned = value.strip().lower()
+    if not _EMAIL_RE.match(cleaned):
+        raise ValueError("Invalid email address format")
+    return cleaned
 PlatformName = Literal["LeetCode", "Codeforces", "CodeChef", "Other"]
 DifficultyLevel = Literal["Easy", "Medium", "Hard"]
 PotdStatus = Literal["scheduled", "published", "cancelled"]
@@ -105,6 +115,11 @@ class LoginRequest(JsonModel):
     email: str
     password: str = Field(min_length=6)
 
+    @field_validator("email")
+    @classmethod
+    def _validate_email(cls, v: str) -> str:
+        return _normalize_valid_email(v)
+
 
 class AcceptInviteRequest(JsonModel):
     inviteToken: str = Field(min_length=10)
@@ -115,10 +130,19 @@ class AcceptInviteRequest(JsonModel):
 class ForgotPasswordRequest(JsonModel):
     email: str
 
+    @field_validator("email")
+    @classmethod
+    def _validate_email(cls, v: str) -> str:
+        return _normalize_valid_email(v)
+
 
 class ResetPasswordRequest(JsonModel):
     token: str = Field(min_length=8)
     password: str = Field(min_length=6)
+
+
+class CoreResetPasswordRequest(JsonModel):
+    password: Optional[str] = Field(default=None, min_length=6)
 
 
 class UpdateOwnProfileRequest(JsonModel):
@@ -139,8 +163,14 @@ class CreateUserRequest(JsonModel):
     academicYear: str = Field(min_length=2)
     semester: Optional[str] = None
     mentorId: Optional[str] = None
+    membershipType: Optional[MembershipType] = None
     password: Optional[str] = Field(default=None, min_length=6)
     specialization: Optional[List[str]] = None
+
+    @field_validator("email")
+    @classmethod
+    def _validate_email(cls, v: str) -> str:
+        return _normalize_valid_email(v)
 
 
 class PatchUserRequest(JsonModel):
@@ -149,6 +179,7 @@ class PatchUserRequest(JsonModel):
     academicYear: Optional[str] = Field(default=None, min_length=2)
     semester: Optional[str] = None
     rollNumber: Optional[str] = None
+    membershipType: Optional[MembershipType] = None
     status: Optional[UserStatus] = None
 
 
@@ -167,9 +198,19 @@ class FeedbackRequest(JsonModel):
 
 
 class ConnectProfilesRequest(JsonModel):
+    github: Optional[str] = Field(default=None, max_length=100)
+    tensortonic: Optional[str] = Field(default=None, max_length=100)
+    kaggle: Optional[str] = Field(default=None, max_length=100)
     leetcode: Optional[str] = None
-    codeforces: Optional[str] = None
+    codestudio: Optional[str] = Field(default=None, max_length=100)
+    geeksforgeeks: Optional[str] = Field(default=None, max_length=100)
+    interviewbit: Optional[str] = Field(default=None, max_length=100)
     codechef: Optional[str] = None
+    codeforces: Optional[str] = None
+    hackerrank: Optional[str] = Field(default=None, max_length=100)
+    hackerearth: Optional[str] = Field(default=None, max_length=100)
+    atcoder: Optional[str] = Field(default=None, max_length=100)
+    algomaster: Optional[str] = Field(default=None, max_length=100)
     reason: Optional[str] = Field(default=None, max_length=300)
 
 

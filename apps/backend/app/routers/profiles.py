@@ -28,6 +28,25 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+# Every platform a member can link. Only leetcode/codeforces/codechef are
+# synced for stats; the rest are stored as profile links.
+PLATFORM_KEYS = (
+    "github",
+    "tensortonic",
+    "kaggle",
+    "leetcode",
+    "codestudio",
+    "geeksforgeeks",
+    "interviewbit",
+    "codechef",
+    "codeforces",
+    "hackerrank",
+    "hackerearth",
+    "atcoder",
+    "algomaster",
+)
+
+
 def _normalize_handles(handles: Dict[str, Any]) -> Dict[str, Optional[str]]:
     def clean(val: Optional[str]) -> Optional[str]:
         if not isinstance(val, str):
@@ -35,19 +54,11 @@ def _normalize_handles(handles: Dict[str, Any]) -> Dict[str, Optional[str]]:
         trimmed = val.strip()
         return trimmed if trimmed else None
 
-    return {
-        "leetcode": clean(handles.get("leetcode")),
-        "codeforces": clean(handles.get("codeforces")),
-        "codechef": clean(handles.get("codechef")),
-    }
+    return {key: clean(handles.get(key)) for key in PLATFORM_KEYS}
 
 
 def _handles_equal(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
-    return (
-        (a.get("leetcode") or "") == (b.get("leetcode") or "")
-        and (a.get("codeforces") or "") == (b.get("codeforces") or "")
-        and (a.get("codechef") or "") == (b.get("codechef") or "")
-    )
+    return all((a.get(k) or "") == (b.get(k) or "") for k in PLATFORM_KEYS)
 
 
 @router.post("/connect")
@@ -68,23 +79,22 @@ async def connect_profiles(
     current_platforms = _normalize_handles(target_profile.get("platforms") or {})
     requested_platforms = _normalize_handles(
         {
-            "leetcode": (
-                body.leetcode
-                if body.leetcode is not None
-                else current_platforms.get("leetcode")
-            ),
-            "codeforces": (
-                body.codeforces
-                if body.codeforces is not None
-                else current_platforms.get("codeforces")
-            ),
-            "codechef": (
-                body.codechef
-                if body.codechef is not None
-                else current_platforms.get("codechef")
-            ),
+            key: (
+                getattr(body, key)
+                if getattr(body, key, None) is not None
+                else current_platforms.get(key)
+            )
+            for key in PLATFORM_KEYS
         }
     )
+    # A handle never contains '/' or ':' — such a value is a URL that wasn't
+    # turned into a handle, and saving it would break the profile link.
+    bad = [k for k, v in requested_platforms.items() if v and ("/" in v or ":" in v)]
+    if bad:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Enter a username or a profile URL for: {', '.join(bad)}",
+        )
 
     if _handles_equal(current_platforms, requested_platforms):
         return {

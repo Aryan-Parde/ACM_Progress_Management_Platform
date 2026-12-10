@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { apiRequest } from '../services/api';
 import { HangingAcmLogo } from '../components/HangingAcmLogo';
 const QUICK_ACCESS_USERS = [
     { label: 'Aryan Parde', email: 'aryan@college.edu', role: '2nd Yr · Mentor' },
@@ -19,6 +20,7 @@ export function LoginPage() {
     const [lampOn, setLampOn] = useState(false);
     const [panelRevealed, setPanelRevealed] = useState(false);
     const [error, setError] = useState(null);
+    const [info, setInfo] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [tilt, setTilt] = useState({
         rx: 0,
@@ -56,13 +58,21 @@ export function LoginPage() {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError(null);
+        setInfo(null);
         setSubmitting(true);
         try {
             if (mode === 'login') {
                 await login(email, password);
             }
-            else {
+            else if (mode === 'invite') {
                 await acceptInvite(inviteToken, password, name || undefined);
+            }
+            else {
+                const res = await apiRequest('/auth/forgot-password', {
+                    method: 'POST',
+                    body: JSON.stringify({ email }),
+                });
+                setInfo(res.message || 'Recovery request recorded. Ask ACM Core for a temporary password.');
             }
         }
         catch (err) {
@@ -127,20 +137,25 @@ export function LoginPage() {
                   </div>
                   <div className="relative rounded-[10.5px] bg-zinc-950/92 p-6 shadow-[inset_0_0_12px_rgba(56,189,248,0.06),inset_0_1px_0_0_rgba(224,242,254,0.12)]">
                 <div className="mb-5 flex gap-2 rounded-lg bg-zinc-900 p-1">
-                  <button type="button" onClick={() => setMode('login')} className={`flex-1 rounded-md py-1.5 text-xs font-medium transition ${mode === 'login'
+                  <button type="button" onClick={() => { setMode('login'); setError(null); setInfo(null); }} className={`flex-1 rounded-md py-1.5 text-xs font-medium transition ${mode === 'login'
             ? 'bg-cyan-500 text-zinc-950'
             : 'text-zinc-400 hover:text-zinc-200'}`}>
                     Sign In
                   </button>
-                  <button type="button" onClick={() => setMode('invite')} className={`flex-1 rounded-md py-1.5 text-xs font-medium transition ${mode === 'invite'
+                  <button type="button" onClick={() => { setMode('invite'); setError(null); setInfo(null); }} className={`flex-1 rounded-md py-1.5 text-xs font-medium transition ${mode === 'invite'
             ? 'bg-cyan-500 text-zinc-950'
             : 'text-zinc-400 hover:text-zinc-200'}`}>
                     Accept Invite
                   </button>
+                  <button type="button" onClick={() => { setMode('forgot'); setError(null); setInfo(null); }} className={`flex-1 rounded-md py-1.5 text-xs font-medium transition ${mode === 'forgot'
+            ? 'bg-cyan-500 text-zinc-950'
+            : 'text-zinc-400 hover:text-zinc-200'}`}>
+                    Forgot?
+                  </button>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4">
-                  {mode === 'login' ? (<div>
+                  {mode !== 'invite' ? (<div>
                       <label className="mb-1.5 block text-xs font-medium text-zinc-400">
                         College Email
                       </label>
@@ -163,7 +178,7 @@ export function LoginPage() {
                       </div>
                     </>)}
 
-                  <div>
+                  {mode !== 'forgot' && (<div>
                     <label className="mb-1.5 block text-xs font-medium text-zinc-400">
                       Password
                     </label>
@@ -171,19 +186,24 @@ export function LoginPage() {
                       <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-500"/>
                       <input type="password" required placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-3 text-sm text-zinc-100 placeholder-zinc-600 focus:border-cyan-500 focus:outline-none"/>
                     </div>
-                  </div>
+                  </div>)}
 
                   {error && (<div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
                       {error}
+                    </div>)}
+                  {info && (<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                      {info}
                     </div>)}
 
                   <button type="submit" disabled={submitting} className="flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-500 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-cyan-400 disabled:opacity-50">
                     <ShieldCheck className="h-4 w-4"/>
                     {submitting
-            ? 'Authenticating...'
+            ? 'Please wait...'
             : mode === 'login'
                 ? 'Login'
-                : 'Activate Account'}
+                : mode === 'invite'
+                    ? 'Activate Account'
+                    : 'Request Password Reset'}
                   </button>
                 </form>
 

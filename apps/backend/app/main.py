@@ -84,7 +84,12 @@ def create_app(
         repo, leaderboard_service, cfg.allow_live_cp_fetch, audit
     )
     auto_detect = PotdAutoDetectService(repo, audit)
-    contest_calendar = ContestCalendarService(repo, cfg.allow_live_cp_fetch)
+    contest_calendar = ContestCalendarService(
+        repo,
+        cfg.allow_live_cp_fetch,
+        enable_cache=cfg.enable_cache,
+        redis_client=redis,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -228,6 +233,10 @@ def create_app(
         return {
             "status": "ok",
             "storageDriver": cfg.storage_driver,
+            "cacheEnabled": cfg.enable_cache,
+            # Whether platform stats are fetched live; when false, syncs can't
+            # load new LeetCode/Codeforces/CodeChef data.
+            "liveCpFetch": cfg.allow_live_cp_fetch,
             "redis": redis_status,
             "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }

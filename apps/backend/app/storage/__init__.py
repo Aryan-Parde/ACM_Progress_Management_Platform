@@ -25,15 +25,24 @@ def create_storage_service(
 ) -> StorageService:
     if config.storage_driver == "supabase":
         engine = create_db_engine(config.database_url)
-        return SqlAlchemyStorageService(engine, redis_client=redis_client)
+        return SqlAlchemyStorageService(
+            engine,
+            cache_ttl_ms=5_000 if config.enable_cache else 0,
+            redis_client=redis_client,
+            enable_cache=config.enable_cache,
+        )
     if config.storage_driver == "github":
         return GitHubStorageService(
             token=config.github.token,
             owner=config.github.owner,
             repo=config.github.repo,
             branch=config.github.branch,
+            cache_ttl_ms=30_000 if config.enable_cache else 0,
         )
-    return LocalFileStorageService(config.data_dir)
+    return LocalFileStorageService(
+        config.data_dir,
+        cache_ttl_ms=15_000 if config.enable_cache else 0,
+    )
 
 
 __all__ = [

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+
+import httpx
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -14,6 +16,24 @@ from .potd_auto_detect import PotdAutoDetectService
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _is_transient(err: Exception) -> bool:
+    """Network hiccups, timeouts, rate limits and 5xx are worth one retry."""
+    if isinstance(err, (httpx.TimeoutException, httpx.TransportError)):
+        return True
+    msg = str(err)
+    return any(code in msg for code in ("HTTP 429", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504"))
+
+
+async def _fetch_with_retry(call: Any, retries: int = 1, delay_s: float = 1.5) -> Any:
+    for attempt in range(retries + 1):
+        try:
+            return await call()
+        except Exception as err:
+            if attempt >= retries or not _is_transient(err):
+                raise
+            await asyncio.sleep(delay_s)
 
 
 class SyncService:
@@ -90,8 +110,10 @@ class SyncService:
             next_stats = (None if changed else prev_stats) if handle else None
             if handle and enabled:
                 try:
-                    res = await fetcher.fetch_profile(
-                        handle, member_id, None if changed else prev_stats, self.allow_live_cp_fetch
+                    res = await _fetch_with_retry(
+                        lambda: fetcher.fetch_profile(
+                            handle, member_id, None if changed else prev_stats, self.allow_live_cp_fetch
+                        )
                     )
                     contests_to_append.extend(res["contests"])
                     return res["stats"]
@@ -102,32 +124,35 @@ class SyncService:
                         return {**next_stats, "syncStatus": "error", "lastError": msg}
             return next_stats
 
-        next_lc = await sync_platform(
-            "LeetCode",
-            handles.get("leetcode"),
-            bool(integrations.get("leetcode", True)),
-            lc_changed,
-            existing.get("leetcode"),
-            self.leetcode,
-            "LeetCode sync failed",
-        )
-        next_cf = await sync_platform(
-            "Codeforces",
-            handles.get("codeforces"),
-            bool(integrations.get("codeforces", True)),
-            cf_changed,
-            existing.get("codeforces"),
-            self.codeforces,
-            "Codeforces sync failed",
-        )
-        next_cc = await sync_platform(
-            "CodeChef",
-            handles.get("codechef"),
-            bool(integrations.get("codechef", True)),
-            cc_changed,
-            existing.get("codechef"),
-            self.codechef,
-            "CodeChef sync failed",
+        # Fetch all platforms at the same time instead of one after another.
+        next_lc, next_cf, next_cc = await asyncio.gather(
+            sync_platform(
+                "LeetCode",
+                handles.get("leetcode"),
+                bool(integrations.get("leetcode", True)),
+                lc_changed,
+                existing.get("leetcode"),
+                self.leetcode,
+                "LeetCode sync failed",
+            ),
+            sync_platform(
+                "Codeforces",
+                handles.get("codeforces"),
+                bool(integrations.get("codeforces", True)),
+                cf_changed,
+                existing.get("codeforces"),
+                self.codeforces,
+                "Codeforces sync failed",
+            ),
+            sync_platform(
+                "CodeChef",
+                handles.get("codechef"),
+                bool(integrations.get("codechef", True)),
+                cc_changed,
+                existing.get("codechef"),
+                self.codechef,
+                "CodeChef sync failed",
+            ),
         )
 
         updated_profile = {
@@ -178,7 +203,10 @@ class SyncService:
             m for m in await self.repo.get_members() if m.get("status") == "active"
         ]
         results = []
-        for m in members:
+        for i, m in enumerate(members):
+            # Space members out so CodeChef/LeetCode don't rate-limit the server.
+            if i and self.allow_live_cp_fetch:
+                await asyncio.sleep(1.5)
             results.append(await self._sync_member_internal(m["id"]))
 
         await self._refresh_snapshots_for_today()

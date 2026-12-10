@@ -7,6 +7,10 @@ from urllib.parse import quote
 
 import httpx
 
+from .live_fetch import LIVE_FETCH_OFF_MSG
+
+from .solved_history import merge_solved_history
+
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -28,9 +32,8 @@ class CodeforcesClient:
                     "stats": {
                         **existing,
                         "handle": handle,
-                        "lastSyncedAt": _utc_now_iso(),
-                        "syncStatus": "ok",
-                        "lastError": None,
+                        "syncStatus": "error",
+                        "lastError": LIVE_FETCH_OFF_MSG,
                     },
                     "contests": [],
                 }
@@ -46,8 +49,9 @@ class CodeforcesClient:
                     "solvedCount": 0,
                     "topics": {},
                     "ratingDistribution": {},
-                    "lastSyncedAt": _utc_now_iso(),
-                    "syncStatus": "ok",
+                    "lastSyncedAt": None,
+                    "syncStatus": "error",
+                    "lastError": LIVE_FETCH_OFF_MSG,
                 },
                 "contests": [],
             }
@@ -61,6 +65,9 @@ class CodeforcesClient:
             )
 
         if info_res.status_code >= 400:
+            if info_res.status_code == 400:
+                # Codeforces answers 400 (FAILED: handle not found) for unknown handles.
+                raise RuntimeError(f'Codeforces handle "{handle}" not found')
             raise RuntimeError(f"Codeforces user.info HTTP {info_res.status_code}")
 
         info_json = info_res.json()
@@ -79,6 +86,7 @@ class CodeforcesClient:
         fresh_calendar: Dict[str, int] = {}
         earliest_fetched: Optional[str] = None
         recent_accepted: List[Dict[str, Any]] = []
+        solved_entries: List[Dict[str, Any]] = []
         accepted_submissions = 0
 
         for sub in submissions:
@@ -113,6 +121,20 @@ class CodeforcesClient:
                         }
                     )
                 key = f"{problem.get('contestId') or 'x'}-{problem.get('index', '')}"
+                if cid and ts:
+                    section = "gym" if int(cid) >= 100000 else "contest"
+                    solved_entries.append(
+                        {
+                            "id": key,
+                            "title": problem.get("name") or key,
+                            "url": f"https://codeforces.com/{section}/{cid}/problem/{problem.get('index', '')}",
+                            "submissionUrl": f"https://codeforces.com/{section}/{cid}/submission/{sub['id']}",
+                            "rating": problem.get("rating"),
+                            "tags": problem.get("tags") or [],
+                            "lang": sub.get("programmingLanguage"),
+                            "timestamp": ts,
+                        }
+                    )
                 if key not in solved_keys:
                     solved_keys.add(key)
                     for tag in problem.get("tags") or []:
@@ -166,6 +188,7 @@ class CodeforcesClient:
                 "ratingDistribution": rating_dist,
                 "submissionCalendar": submission_calendar,
                 "recentAccepted": recent_accepted,
+                "solvedByDate": merge_solved_history(ex.get("solvedByDate"), solved_entries),
                 "lastSyncedAt": _utc_now_iso(),
                 "syncStatus": "ok",
             },

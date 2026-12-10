@@ -26,7 +26,11 @@ export function CoreDashboardPage({ tab }) {
     const [newYear, setNewYear] = useState('2027');
     const [newMentorId, setNewMentorId] = useState('mentor-001');
     const [newRole, setNewRole] = useState('member');
+    const [newMembershipType, setNewMembershipType] = useState('official');
+    const [newPassword, setNewPassword] = useState('');
+    const [tierFilter, setTierFilter] = useState('all');
     const [lastInviteToken, setLastInviteToken] = useState(null);
+    const [lastTempPassword, setLastTempPassword] = useState(null);
     // Assign mentor form
     const [assignMemberId, setAssignMemberId] = useState('');
     const [assignMentorId, setAssignMentorId] = useState('');
@@ -91,6 +95,7 @@ export function CoreDashboardPage({ tab }) {
         e.preventDefault();
         setError(null);
         setMessage(null);
+        setLastTempPassword(null);
         try {
             const res = await apiRequest('/users', {
                 method: 'POST',
@@ -100,17 +105,54 @@ export function CoreDashboardPage({ tab }) {
                     branch: newBranch,
                     academicYear: newYear,
                     role: newRole,
-                    mentorId: newRole === 'member' ? newMentorId : undefined,
+                    membershipType: newRole === 'member' ? newMembershipType : undefined,
+                    mentorId: newRole === 'member' && newMentorId ? newMentorId : undefined,
+                    password: newPassword.trim() || undefined,
                 }),
             });
             setNewName('');
             setNewEmail('');
+            setNewPassword('');
             setLastInviteToken(res.inviteToken ?? null);
-            setMessage('Account created with verified invitation token.');
+            setMessage(res.inviteToken
+                ? 'Account created with verified invitation token.'
+                : 'Account created with temporary password (user must change on first login).');
             await loadAll();
         }
         catch (err) {
             setError(err instanceof Error ? err.message : 'Create user failed');
+        }
+    };
+    const handleResetPassword = async (m) => {
+        setError(null);
+        setMessage(null);
+        setLastInviteToken(null);
+        try {
+            const res = await apiRequest(`/users/${m.id}/reset-password`, {
+                method: 'POST',
+                body: JSON.stringify({}),
+            });
+            setLastTempPassword({ email: m.email, password: res.temporaryPassword });
+            setMessage(`Temporary password generated for ${m.name}.`);
+            await loadAll();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Password reset failed');
+        }
+    };
+    const handleResendInvite = async (m) => {
+        setError(null);
+        setMessage(null);
+        setLastTempPassword(null);
+        try {
+            const res = await apiRequest(`/users/${m.id}/resend-invite`, {
+                method: 'POST',
+            });
+            setLastInviteToken(res.inviteToken ?? null);
+            setMessage(`Fresh invite token generated for ${m.name}.`);
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Resend invite failed');
         }
     };
     const handleToggleStatus = async (m) => {
@@ -367,7 +409,7 @@ export function CoreDashboardPage({ tab }) {
                 Invite Member or Create Mentor
               </h2>
             </div>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
               <input required placeholder="Full Name" value={newName} onChange={(e) => setNewName(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
               <input required type="email" placeholder="College Email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
               <input required placeholder="Branch" value={newBranch} onChange={(e) => setNewBranch(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
@@ -376,31 +418,52 @@ export function CoreDashboardPage({ tab }) {
                 <option value="member">Member</option>
                 <option value="mentor">Mentor</option>
               </select>
-              {newRole === 'member' && (<select value={newMentorId} onChange={(e) => setNewMentorId(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
-                  {mentors.map((m) => (<option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>))}
-                </select>)}
+              {newRole === 'member' && (<>
+                  <select value={newMembershipType} onChange={(e) => setNewMembershipType(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
+                    <option value="official">Official Member (Mentee)</option>
+                    <option value="unofficial">Unofficial / Basic Member</option>
+                  </select>
+                  <select value={newMentorId} onChange={(e) => setNewMentorId(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
+                    <option value="">No Mentor Assigned</option>
+                    {mentors.map((m) => (<option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>))}
+                  </select>
+                </>)}
+              <input type="text" placeholder="Temp Password (optional)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
             </div>
             <button type="submit" className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500">
-              Generate Verified Invite
+              {newPassword.trim() ? 'Create with Temp Password' : 'Generate Verified Invite'}
             </button>
             {lastInviteToken && (<p className="mt-2 font-mono text-xs text-amber-300">
                 Invite Token: {lastInviteToken}
+              </p>)}
+            {lastTempPassword && (<p className="mt-2 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 font-mono text-xs text-amber-200">
+                Temp Password for {lastTempPassword.email}: <strong>{lastTempPassword.password}</strong> (share privately; user must change on login)
               </p>)}
             </form>
           </GlimpseCard>
 
           <GlimpseCard delayMs={300} className="p-5">
-            <h2 className="mb-4 text-base font-semibold text-white">
-              All Club Members
-            </h2>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-semibold text-white">
+                All Club Members
+              </h2>
+              <div className="flex gap-1.5 rounded-lg bg-zinc-900 p-1 text-xs">
+                {[['all', 'All'], ['official', 'Official (Mentees)'], ['unofficial', 'Unofficial']].map(([val, label]) => (<button key={val} type="button" onClick={() => setTierFilter(val)} className={`rounded-md px-2.5 py-1 font-medium transition ${tierFilter === val
+            ? 'bg-cyan-500 text-zinc-950'
+            : 'text-zinc-400 hover:text-zinc-200'}`}>
+                    {label}
+                  </button>))}
+              </div>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
                   <tr>
                     <th className="pb-2.5 pr-4">Name</th>
                     <th className="pb-2.5 pr-4">Email</th>
+                    <th className="pb-2.5 pr-4">Tier</th>
                     <th className="pb-2.5 pr-4">Branch</th>
                     <th className="pb-2.5 pr-4">Mentor</th>
                     <th className="pb-2.5 pr-4">Status</th>
@@ -408,12 +471,26 @@ export function CoreDashboardPage({ tab }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/70">
-                  {members.map((m) => (<tr key={m.id}>
+                  {members
+            .filter((m) => {
+            const tier = m.membershipType ?? (m.mentorId ? 'official' : 'unofficial');
+            return tierFilter === 'all' || tier === tierFilter;
+        })
+            .map((m) => {
+            const tier = m.membershipType ?? (m.mentorId ? 'official' : 'unofficial');
+            return (<tr key={m.id}>
                       <td className="py-3 pr-4 font-medium text-zinc-100">
                         {m.name}
                       </td>
                       <td className="py-3 pr-4 text-xs text-zinc-400">
                         {m.email}
+                      </td>
+                      <td className="py-3 pr-4">
+                        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${tier === 'official'
+                    ? 'bg-cyan-500/15 text-cyan-300'
+                    : 'bg-zinc-800 text-zinc-400'}`}>
+                          {tier === 'official' ? 'Official' : 'Unofficial'}
+                        </span>
                       </td>
                       <td className="py-3 pr-4 text-xs text-zinc-300">
                         {m.branch} ·{' '}
@@ -427,7 +504,13 @@ export function CoreDashboardPage({ tab }) {
                         <StatusBadge status={m.status}/>
                       </td>
                       <td className="py-3 text-right">
-                        <div className="inline-flex gap-2">
+                        <div className="inline-flex flex-wrap justify-end gap-1.5">
+                          {m.status === 'invited' && (<button onClick={() => void handleResendInvite(m)} className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-300 hover:bg-amber-500/20">
+                              Resend Invite
+                            </button>)}
+                          <button onClick={() => void handleResetPassword(m)} className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-xs text-cyan-300 hover:bg-cyan-500/20">
+                            Reset Password
+                          </button>
                           <button onClick={() => void handlePromote(m.id)} className="rounded border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-xs text-indigo-300 hover:bg-indigo-500/20">
                             Promote
                           </button>
@@ -436,7 +519,8 @@ export function CoreDashboardPage({ tab }) {
                           </button>
                         </div>
                       </td>
-                    </tr>))}
+                    </tr>);
+        })}
                 </tbody>
               </table>
             </div>

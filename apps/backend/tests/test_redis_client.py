@@ -194,3 +194,20 @@ class TestRedisStorageAndApiIntegration(unittest.IsolatedAsyncioTestCase):
             blocked = client.get("/api/health")
             self.assertEqual(blocked.status_code, 429)
             self.assertIn("Retry-After", blocked.headers)
+
+    async def test_disable_cache_bypasses_l1_and_l2(self) -> None:
+        uncached = SqlAlchemyStorageService(
+            self.engine,
+            cache_ttl_ms=0,
+            redis_client=self.redis,
+            enable_cache=False,
+        )
+        await uncached.write("users/members/m2.json", {"name": "Bob"})
+        calls_before = len(self.transport.calls)
+        got = await uncached.read_json("users/members/m2.json")
+        self.assertIsNotNone(got)
+        assert got is not None
+        self.assertEqual(got.data["name"], "Bob")
+        self.assertIsNone(uncached.cache.get("file:users/members/m2.json"))
+        self.assertNotIn("acm:doc:users/members/m2.json", self.transport.store)
+        self.assertEqual(len(self.transport.calls), calls_before)

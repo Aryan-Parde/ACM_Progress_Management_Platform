@@ -1,18 +1,85 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import httpx
+
+from .live_fetch import LIVE_FETCH_OFF_MSG
+
+from .solved_history import merge_solved_history
 
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _current_streak(calendar: Dict[str, int]) -> int:
+    """Consecutive active days ending today or yesterday (UTC)."""
+    day = datetime.now(timezone.utc).date()
+    if day.isoformat() not in calendar:
+        day = day.fromordinal(day.toordinal() - 1)
+    streak = 0
+    while calendar.get(day.isoformat(), 0) > 0:
+        streak += 1
+        day = day.fromordinal(day.toordinal() - 1)
+    return streak
+
+
+def _parse_badges(raw: Any) -> List[Dict[str, Any]]:
+    """LeetCode badges as {id, name, icon, date}; icon paths made absolute."""
+    out: List[Dict[str, Any]] = []
+    for b in raw or []:
+        icon = (b.get("icon") or "").strip()
+        if icon.startswith("/"):
+            icon = "https://leetcode.com" + icon
+        name = (b.get("displayName") or "").strip()
+        if not name:
+            continue
+        out.append(
+            {
+                "id": str(b.get("id") or name),
+                "name": name,
+                "icon": icon or None,
+                "date": b.get("creationDate"),
+            }
+        )
+    return out
+
+
 class LeetCodeClient:
     endpoint = "https://leetcode.com/graphql"
+
+    async def _fetch_question_details(self, slugs: List[str]) -> Dict[str, Dict[str, Any]]:
+        """Difficulty and topic tags for several problems in one request.
+        Best effort: returns {} if LeetCode refuses or times out."""
+        unique = list(dict.fromkeys(s for s in slugs if re.fullmatch(r"[a-z0-9-]+", s or "")))
+        if not unique:
+            return {}
+        fields = " ".join(
+            f'q{i}: question(titleSlug: "{slug}") {{ titleSlug difficulty topicTags {{ name }} }}'
+            for i, slug in enumerate(unique)
+        )
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                res = await client.post(
+                    self.endpoint,
+                    headers={"Content-Type": "application/json", "User-Agent": "acm-codehub-sync/1.0"},
+                    json={"query": f"query {{ {fields} }}"},
+                )
+            data = res.json().get("data") or {}
+        except Exception:
+            return {}
+        out: Dict[str, Dict[str, Any]] = {}
+        for q in data.values():
+            if q and q.get("titleSlug"):
+                out[q["titleSlug"]] = {
+                    "difficulty": q.get("difficulty"),
+                    "tags": [t["name"] for t in (q.get("topicTags") or []) if t.get("name")],
+                }
+        return out
 
     async def fetch_profile(
         self,
@@ -27,9 +94,8 @@ class LeetCodeClient:
                     "stats": {
                         **existing,
                         "username": username,
-                        "lastSyncedAt": _utc_now_iso(),
-                        "syncStatus": "ok",
-                        "lastError": None,
+                        "syncStatus": "error",
+                        "lastError": LIVE_FETCH_OFF_MSG,
                     },
                     "contests": [],
                 }
@@ -51,8 +117,9 @@ class LeetCodeClient:
                     "topics": {},
                     "submissionCalendar": {},
                     "recentSubmissions": [],
-                    "lastSyncedAt": _utc_now_iso(),
-                    "syncStatus": "ok",
+                    "lastSyncedAt": None,
+                    "syncStatus": "error",
+                    "lastError": LIVE_FETCH_OFF_MSG,
                 },
                 "contests": [],
             }
@@ -71,11 +138,8 @@ class LeetCodeClient:
                 intermediate { tagName problemsSolved }
                 fundamental { tagName problemsSolved }
               }
-              userCalendar {
-                streak
-                totalActiveDays
-                submissionCalendar
-              }
+              submissionCalendar
+              badges { id displayName icon creationDate }
             }
             userContestRanking(username: $username) {
               attendedContestsCount
@@ -116,7 +180,32 @@ class LeetCodeClient:
         data = payload.get("data") or {}
         user = data.get("matchedUser")
         if not user:
+            errors = payload.get("errors") or []
+            detail = errors[0].get("message") if errors else None
+            if detail and "does not exist" not in detail:
+                raise RuntimeError(f"LeetCode error for \"{username}\": {detail}")
             raise RuntimeError(f'LeetCode user "{username}" not found')
+
+        # userCalendar (streak / active days) is refused for users whose
+        # calendar is private, so fetch it separately and tolerate failure.
+        cal_info: Dict[str, Any] = {}
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                cal_res = await client.post(
+                    self.endpoint,
+                    headers={
+                        "Content-Type": "application/json",
+                        "User-Agent": "acm-codehub-sync/1.0",
+                    },
+                    json={
+                        "query": "query($username: String!) { matchedUser(username: $username) { userCalendar { streak totalActiveDays } } }",
+                        "variables": {"username": username},
+                    },
+                )
+            cal_user = ((cal_res.json().get("data") or {}).get("matchedUser")) or {}
+            cal_info = cal_user.get("userCalendar") or {}
+        except Exception:
+            cal_info = {}
 
         counts = (user.get("submitStatsGlobal") or {}).get("acSubmissionNum") or []
 
@@ -139,7 +228,7 @@ class LeetCodeClient:
                 topics[name] = topics.get(name, 0) + int(t["problemsSolved"])
 
         submission_calendar: Dict[str, int] = {}
-        raw_cal_str = (user.get("userCalendar") or {}).get("submissionCalendar")
+        raw_cal_str = user.get("submissionCalendar")
         if raw_cal_str:
             raw_cal = json.loads(raw_cal_str)
             for ts, count in raw_cal.items():
@@ -150,8 +239,30 @@ class LeetCodeClient:
 
         contest_info = data.get("userContestRanking") or {}
         ex = existing or {}
+
+        recent_ac = data.get("recentAcSubmissionList") or []
+        details = await self._fetch_question_details(
+            [r.get("titleSlug") for r in recent_ac if r.get("titleSlug")]
+        )
+        solved_entries = [
+            {
+                "id": r["titleSlug"],
+                "title": r.get("title") or r["titleSlug"],
+                "url": f"https://leetcode.com/problems/{r['titleSlug']}/",
+                "difficulty": (details.get(r["titleSlug"]) or {}).get("difficulty"),
+                "tags": (details.get(r["titleSlug"]) or {}).get("tags") or [],
+                "lang": r.get("lang"),
+                "timestamp": r.get("timestamp"),
+            }
+            for r in recent_ac
+            if r.get("titleSlug")
+        ]
         profile_info = user.get("profile") or {}
-        cal_info = user.get("userCalendar") or {}
+        if not cal_info and submission_calendar:
+            cal_info = {
+                "streak": _current_streak(submission_calendar),
+                "totalActiveDays": len(submission_calendar),
+            }
 
         stats: Dict[str, Any] = {
             "username": user["username"],
@@ -177,7 +288,9 @@ class LeetCodeClient:
             "languages": languages,
             "topics": topics,
             "submissionCalendar": submission_calendar,
-            "recentSubmissions": data.get("recentAcSubmissionList") or [],
+            "recentSubmissions": recent_ac,
+            "solvedByDate": merge_solved_history(ex.get("solvedByDate"), solved_entries),
+            "badges": _parse_badges(user.get("badges")),
             "lastSyncedAt": _utc_now_iso(),
             "syncStatus": "ok",
         }

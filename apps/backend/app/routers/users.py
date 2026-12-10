@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import os
+import time
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -15,8 +16,8 @@ from ..dependencies import (
     get_state,
     require_roles,
 )
-from ..models import CreateUserRequest, PatchUserRequest
-from ..services import hash_password
+from ..models import CoreResetPasswordRequest, CreateUserRequest, PatchUserRequest
+from ..services import generate_temp_password, hash_password
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -25,12 +26,51 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _resolve_membership_type(
+    explicit: Optional[str], mentor_id: Optional[str]
+) -> str:
+    if explicit in ("official", "unofficial"):
+        return explicit
+    return "official" if mentor_id else "unofficial"
+
+
+async def _update_any_user(
+    state: AppState, target_id: str, updates: Dict[str, Any]
+) -> Optional[Dict[str, Any]]:
+    member = await state.repo.get_member_by_id(target_id)
+    if member:
+        updated = {**member, **updates}
+        await state.repo.save_member(updated)
+        return updated
+
+    mentors = await state.repo.get_mentors()
+    idx = next((i for i, m in enumerate(mentors) if m["id"] == target_id), -1)
+    if idx >= 0:
+        updated = {**mentors[idx], **updates}
+        copy = list(mentors)
+        copy[idx] = updated
+        await state.repo.save_mentors(copy)
+        return updated
+
+    cores = await state.repo.get_core_users()
+    idx = next((i for i, c in enumerate(cores) if c["id"] == target_id), -1)
+    if idx >= 0:
+        updated = {**cores[idx], **updates}
+        copy = list(cores)
+        copy[idx] = updated
+        await state.repo.save_core_users(copy)
+        return updated
+
+    return None
+
+
 @router.get("")
 async def list_users(
     page: int = Query(1, ge=1),
     limit: int = Query(50, ge=1, le=500),
     search: str = Query(""),
     role: Optional[str] = Query(None),
+    membershipType: Optional[str] = Query(None),
     auth: AuthContext = Depends(get_current_auth),
     state: AppState = Depends(get_state),
 ):
@@ -53,6 +93,14 @@ async def list_users(
 
     if role:
         visible = [u for u in visible if u.get("role") == role]
+    if membershipType:
+        visible = [
+            u
+            for u in visible
+            if u.get("role") == "member"
+            and _resolve_membership_type(u.get("membershipType"), u.get("mentorId"))
+            == membershipType
+        ]
     if search.strip():
         q = search.strip().lower()
         visible = [
@@ -128,6 +176,7 @@ async def create_user(
             "maxCapacity": 15,
             "joinedAt": today,
             "status": "active" if body.password else "invited",
+            "mustChangePassword": bool(body.password),
         }
         await state.repo.save_mentors(mentors + [mentor])
         invite_token = None
@@ -166,21 +215,30 @@ async def create_user(
             "branch": body.branch,
             "academicYear": body.academicYear,
             "joinedAt": today,
-            "status": "active",
+            "status": "active" if body.password else "invited",
+            "mustChangePassword": bool(body.password),
         }
         await state.repo.save_core_users(cores + [core])
-        await state.auth_store.upsert_credential(
-            {
-                "userId": core_id,
-                "email": core["email"],
-                "passwordHash": hash_password(body.password or "CodeHub@123"),
-                "role": "core",
-                "emailVerified": True,
-                "updatedAt": now,
-            }
-        )
+        invite_token = None
+        if body.password:
+            await state.auth_store.upsert_credential(
+                {
+                    "userId": core_id,
+                    "email": core["email"],
+                    "passwordHash": hash_password(body.password),
+                    "role": "core",
+                    "emailVerified": True,
+                    "updatedAt": now,
+                }
+            )
+        else:
+            invite_token = await state.auth_store.create_invite(
+                core_id, core["email"], "core"
+            )
         await state.audit.log(auth.user, "users.create_core", "core", core_id)
-        return JSONResponse(status_code=201, content={"user": core})
+        return JSONResponse(
+            status_code=201, content={"user": core, "inviteToken": invite_token}
+        )
 
     members = await state.repo.get_members()
     member_id = f"member-{str(len(members) + 1).zfill(3)}-{os.urandom(2).hex()}"
@@ -190,6 +248,7 @@ async def create_user(
         "email": body.email.lower(),
         "rollNumber": body.rollNumber,
         "role": "member",
+        "membershipType": _resolve_membership_type(body.membershipType, body.mentorId),
         "branch": body.branch,
         "academicYear": body.academicYear,
         "semester": body.semester or "Fall 2026",
@@ -198,6 +257,7 @@ async def create_user(
         "platforms": {},
         "status": "active" if body.password else "invited",
         "emailVerified": bool(body.password),
+        "mustChangePassword": bool(body.password),
     }
     await state.repo.save_member(member)
 
@@ -258,6 +318,7 @@ async def invite_user(
         "email": body.email.lower(),
         "rollNumber": body.rollNumber,
         "role": "member",
+        "membershipType": _resolve_membership_type(body.membershipType, body.mentorId),
         "branch": body.branch,
         "academicYear": body.academicYear,
         "semester": body.semester or "Fall 2026",
@@ -358,6 +419,7 @@ async def promote_member(
         "maxCapacity": existing_mentor.get("maxCapacity", 15) if existing_mentor else 15,
         "joinedAt": member["joinedAt"],
         "status": "active",
+        "tokenValidAfter": time.time(),
     }
     if existing_mentor:
         updated_mentors = [
@@ -368,7 +430,13 @@ async def promote_member(
 
     await state.repo.save_mentors(updated_mentors)
     await state.repo.save_member(
-        {**member, "role": "mentor", "alsoMember": True, "status": "active"}
+        {
+            **member,
+            "role": "mentor",
+            "alsoMember": True,
+            "status": "active",
+            "tokenValidAfter": time.time(),
+        }
     )
 
     cred = await state.auth_store.find_by_user_id(
@@ -542,30 +610,94 @@ async def demote_mentor(
 
 
 @router.post("/{target_id}/deactivate")
-async def deactivate_member(
+async def deactivate_user(
     target_id: str,
     auth: AuthContext = Depends(require_roles("core")),
     state: AppState = Depends(get_state),
 ):
-    member = await state.repo.get_member_by_id(target_id)
-    if not member:
-        raise HTTPException(status_code=404, detail="Member not found")
-    updated = {**member, "status": "inactive"}
-    await state.repo.save_member(updated)
-    await state.audit.log(auth.user, "users.deactivate", "member", member["id"])
+    if target_id == auth.user_id:
+        raise HTTPException(status_code=400, detail="Cannot deactivate your own account")
+    updated = await _update_any_user(
+        state, target_id, {"status": "inactive", "tokenValidAfter": time.time()}
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found")
+    await state.audit.log(
+        auth.user, "users.deactivate", updated.get("role", "user"), updated["id"]
+    )
     return {"user": updated}
 
 
 @router.post("/{target_id}/activate")
-async def activate_member(
+async def activate_user(
     target_id: str,
     auth: AuthContext = Depends(require_roles("core")),
     state: AppState = Depends(get_state),
 ):
-    member = await state.repo.get_member_by_id(target_id)
-    if not member:
-        raise HTTPException(status_code=404, detail="Member not found")
-    updated = {**member, "status": "active"}
-    await state.repo.save_member(updated)
-    await state.audit.log(auth.user, "users.activate", "member", member["id"])
+    updated = await _update_any_user(state, target_id, {"status": "active"})
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found")
+    await state.audit.log(
+        auth.user, "users.activate", updated.get("role", "user"), updated["id"]
+    )
     return {"user": updated}
+
+
+@router.post("/{target_id}/reset-password")
+async def core_reset_password(
+    target_id: str,
+    body: CoreResetPasswordRequest = CoreResetPasswordRequest(),
+    auth: AuthContext = Depends(require_roles("core")),
+    state: AppState = Depends(get_state),
+):
+    user = await state.repo.get_user_by_id(target_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    temp_password = body.password or generate_temp_password()
+    await state.auth_store.upsert_credential(
+        {
+            "userId": user["id"],
+            "email": user["email"].lower(),
+            "passwordHash": hash_password(temp_password),
+            "role": user["role"],
+            "emailVerified": True,
+            "updatedAt": _utc_now_iso(),
+        }
+    )
+    updated = await _update_any_user(
+        state,
+        user["id"],
+        {
+            "status": "active",
+            "emailVerified": True,
+            "mustChangePassword": True,
+            "tokenValidAfter": time.time(),
+        },
+    )
+    await state.audit.log(
+        auth.user, "users.reset_password", user.get("role", "user"), user["id"]
+    )
+    return {"user": updated or user, "temporaryPassword": temp_password}
+
+
+@router.post("/{target_id}/resend-invite")
+async def resend_invite(
+    target_id: str,
+    auth: AuthContext = Depends(require_roles("core")),
+    state: AppState = Depends(get_state),
+):
+    user = await state.repo.get_user_by_id(target_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.get("status") != "invited":
+        raise HTTPException(
+            status_code=400, detail="Can only resend invite for users with invited status"
+        )
+    invite_token = await state.auth_store.create_invite(
+        user["id"], user["email"], user["role"]
+    )
+    await state.audit.log(
+        auth.user, "users.resend_invite", user.get("role", "user"), user["id"]
+    )
+    return {"user": user, "inviteToken": invite_token}

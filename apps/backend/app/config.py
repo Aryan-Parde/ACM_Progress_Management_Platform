@@ -38,6 +38,7 @@ class AppConfig:
     database_url: str = ""
     upstash_redis_rest_url: str = ""
     upstash_redis_rest_token: str = ""
+    enable_cache: bool = True
 
 
 def load_config(overrides: Optional[dict] = None) -> AppConfig:
@@ -99,7 +100,9 @@ def load_config(overrides: Optional[dict] = None) -> AppConfig:
             branch=os.getenv("GITHUB_BRANCH", "main"),
         ),
         enable_cron=os.getenv("ENABLE_CRON", default_cron).lower() != "false",
-        allow_live_cp_fetch=os.getenv("ALLOW_LIVE_CP_FETCH", "false").lower() == "true",
+        # On unless explicitly disabled: with it off, a sync cannot load any
+        # LeetCode/Codeforces/CodeChef data and newly linked profiles stay empty.
+        allow_live_cp_fetch=os.getenv("ALLOW_LIVE_CP_FETCH", "true").strip().lower() != "false",
         upstash_redis_rest_url=(
             os.getenv("UPSTASH_REDIS_REST_URL")
             or os.getenv("KV_REST_API_URL")
@@ -110,6 +113,7 @@ def load_config(overrides: Optional[dict] = None) -> AppConfig:
             or os.getenv("KV_REST_API_TOKEN")
             or ""
         ).strip(),
+        enable_cache=os.getenv("ENABLE_CACHE", "true").strip().lower() != "false",
     )
     if overrides:
         for k, v in overrides.items():

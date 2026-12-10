@@ -10,6 +10,8 @@ import httpx
 from .data_repository import DataRepository
 
 CACHE_TTL_MS = 5 * 60 * 1000
+# Upcoming contests change rarely; one live fetch per 30 minutes is plenty.
+LIVE_REDIS_TTL_SEC = 30 * 60
 FETCH_TIMEOUT_SEC = 3.5
 
 
@@ -299,14 +301,29 @@ def _build_historical_events(contests: List[Dict[str, Any]]) -> List[Dict[str, A
 
 
 class ContestCalendarService:
-    def __init__(self, repo: DataRepository, allow_live_fetch: bool) -> None:
+    def __init__(
+        self,
+        repo: DataRepository,
+        allow_live_fetch: bool,
+        enable_cache: bool = True,
+        redis_client: Any = None,
+    ) -> None:
         self.repo = repo
+        # Shared cache for the slow live fetches: survives serverless cold
+        # starts, where the in-memory cache below starts empty every time.
+        self.redis = redis_client
         self.allow_live_fetch = allow_live_fetch
+        self.enable_cache = enable_cache
         self._cached: Optional[Dict[str, Any]] = None
 
     async def get_calendar_events(self, force_refresh: bool = False) -> Dict[str, Any]:
         now_ms = time.time() * 1000.0
-        if not force_refresh and self._cached and self._cached["expiresAt"] > now_ms:
+        if (
+            self.enable_cache
+            and not force_refresh
+            and self._cached
+            and self._cached["expiresAt"] > now_ms
+        ):
             return {
                 "events": self._cached["events"],
                 "liveEnabled": self.allow_live_fetch,
@@ -316,15 +333,7 @@ class ContestCalendarService:
         history_contests = await self.repo.get_contests()
         live_events: List[Dict[str, Any]] = []
         if self.allow_live_fetch:
-            results = await asyncio.gather(
-                _fetch_codeforces_upcoming(),
-                _fetch_codechef_upcoming(),
-                _fetch_leetcode_upcoming(),
-                return_exceptions=True,
-            )
-            for res in results:
-                if isinstance(res, list):
-                    live_events.extend(res)
+            live_events = await self._get_live_events(force_refresh)
 
         covered = {e["platform"] for e in live_events}
         missing = {
@@ -339,9 +348,37 @@ class ContestCalendarService:
             historical + live_events + scheduled,
             key=lambda e: _iso_to_ms(e["startTime"]),
         )
-        self._cached = {"expiresAt": now_ms + CACHE_TTL_MS, "events": combined}
+        if self.enable_cache:
+            self._cached = {"expiresAt": now_ms + CACHE_TTL_MS, "events": combined}
         return {
             "events": combined,
             "liveEnabled": self.allow_live_fetch,
             "fetchedAt": _ms_to_iso(now_ms),
         }
+
+    def _redis_ready(self) -> bool:
+        return bool(self.enable_cache and self.redis is not None and self.redis.enabled)
+
+    async def _get_live_events(self, force_refresh: bool) -> List[Dict[str, Any]]:
+        key = self.redis.key("contests", "live-upcoming") if self._redis_ready() else None
+        if key and not force_refresh:
+            cached = await self.redis.get_json(key)
+            if isinstance(cached, list):
+                return cached
+
+        results = await asyncio.gather(
+            _fetch_codeforces_upcoming(),
+            _fetch_codechef_upcoming(),
+            _fetch_leetcode_upcoming(),
+            return_exceptions=True,
+        )
+        live_events: List[Dict[str, Any]] = []
+        for res in results:
+            if isinstance(res, list):
+                live_events.extend(res)
+
+        if key and live_events:
+            await self.redis.set_json(
+                key, live_events, ttl_seconds=LIVE_REDIS_TTL_SEC, jitter=False
+            )
+        return live_events
