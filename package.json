@@ -4,20 +4,19 @@
   "private": true,
   "description": "ACM CodeHub — Centralized Competitive Programming Management Platform",
   "workspaces": [
-    "packages/*",
-    "apps/*"
+    "apps/frontend"
   ],
   "scripts": {
-    "dev": "concurrently -n api,web -c cyan,green \"npm run dev --workspace=@acm-codehub/backend\" \"npm run dev --workspace=@acm-codehub/frontend\"",
-    "dev:backend": "npm run dev --workspace=@acm-codehub/backend",
+    "dev": "concurrently -n api,web -c cyan,green \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "python3 -m uvicorn main:app --app-dir apps/backend --host 0.0.0.0 --port 4000 --reload",
     "dev:frontend": "npm run dev --workspace=@acm-codehub/frontend",
-    "dev:worker": "npm run dev --workspace=@acm-codehub/worker",
-    "build": "npm run build --workspace=@acm-codehub/shared && npm run build --workspace=@acm-codehub/backend && npm run build --workspace=@acm-codehub/worker && npm run build --workspace=@acm-codehub/frontend",
-    "test": "npm run test --workspace=@acm-codehub/shared && npm run test --workspace=@acm-codehub/backend && npm run test --workspace=@acm-codehub/frontend",
-    "typecheck": "npm run typecheck --workspace=@acm-codehub/shared && npm run typecheck --workspace=@acm-codehub/backend && npm run typecheck --workspace=@acm-codehub/worker && npm run typecheck --workspace=@acm-codehub/frontend"
+    "dev:worker": "python3 apps/worker/scheduler.py",
+    "build": "npm run build --workspace=@acm-codehub/frontend",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": "python3 -m unittest discover -s apps/backend/tests -t apps/backend -v",
+    "test:frontend": "npm run test --workspace=@acm-codehub/frontend"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2",
-    "typescript": "^5.8.2"
+    "concurrently": "^9.1.2"
   }
 }

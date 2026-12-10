@@ -1,0 +1,300 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from ..integrations import CodeChefClient, CodeforcesClient, LeetCodeClient
+from ..scoring import compute_club_scores
+from .audit_service import AuditService
+from .data_repository import DataRepository
+from .leaderboard_service import LeaderboardService
+from .potd_auto_detect import PotdAutoDetectService
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+class SyncService:
+    def __init__(
+        self,
+        repo: DataRepository,
+        leaderboard_service: LeaderboardService,
+        allow_live_cp_fetch: bool,
+        audit: Optional[AuditService] = None,
+    ) -> None:
+        self.repo = repo
+        self.leaderboard_service = leaderboard_service
+        self.allow_live_cp_fetch = allow_live_cp_fetch
+        self.leetcode = LeetCodeClient()
+        self.codeforces = CodeforcesClient()
+        self.codechef = CodeChefClient()
+        self.auto_detect = PotdAutoDetectService(repo, audit)
+
+    async def sync_member(self, member_id: str) -> Dict[str, Any]:
+        result = await self._sync_member_internal(member_id)
+        await self._refresh_snapshots_for_today(member_id)
+        return result
+
+    async def _sync_member_internal(self, member_id: str) -> Dict[str, Any]:
+        user = await self.repo.get_member_by_id(member_id)
+        if not user:
+            raise ValueError(f"Member {member_id} not found")
+
+        settings, existing_profile = await asyncio.gather(
+            self.repo.get_platform_settings(),
+            self.repo.get_cp_profile(member_id),
+        )
+        existing = existing_profile or {
+            "memberId": member_id,
+            "handles": dict(user.get("platforms") or {}),
+            "leetcode": None,
+            "codeforces": None,
+            "codechef": None,
+            "updatedAt": _utc_now_iso(),
+        }
+
+        handles = dict(user.get("platforms") or {})
+        ex_handles = existing.get("handles") or {}
+
+        lc_prev = ex_handles.get("leetcode") or (existing.get("leetcode") or {}).get("username") or ""
+        cf_prev = ex_handles.get("codeforces") or (existing.get("codeforces") or {}).get("handle") or ""
+        cc_prev = ex_handles.get("codechef") or (existing.get("codechef") or {}).get("username") or ""
+
+        lc_changed = lc_prev != (handles.get("leetcode") or "")
+        cf_changed = cf_prev != (handles.get("codeforces") or "")
+        cc_changed = cc_prev != (handles.get("codechef") or "")
+
+        changed_platforms: List[str] = []
+        if lc_changed:
+            changed_platforms.append("LeetCode")
+        if cf_changed:
+            changed_platforms.append("Codeforces")
+        if cc_changed:
+            changed_platforms.append("CodeChef")
+
+        errors: List[str] = []
+        contests_to_append: List[Dict[str, Any]] = []
+        integrations = settings.get("integrationsEnabled") or {}
+
+        async def sync_platform(
+            label: str,
+            handle: Optional[str],
+            enabled: bool,
+            changed: bool,
+            prev_stats: Optional[Dict[str, Any]],
+            fetcher: Any,
+            default_err: str,
+        ) -> Optional[Dict[str, Any]]:
+            next_stats = (None if changed else prev_stats) if handle else None
+            if handle and enabled:
+                try:
+                    res = await fetcher.fetch_profile(
+                        handle, member_id, None if changed else prev_stats, self.allow_live_cp_fetch
+                    )
+                    contests_to_append.extend(res["contests"])
+                    return res["stats"]
+                except Exception as err:
+                    msg = str(err) or default_err
+                    errors.append(f"{label}: {msg}")
+                    if next_stats:
+                        return {**next_stats, "syncStatus": "error", "lastError": msg}
+            return next_stats
+
+        next_lc = await sync_platform(
+            "LeetCode",
+            handles.get("leetcode"),
+            bool(integrations.get("leetcode", True)),
+            lc_changed,
+            existing.get("leetcode"),
+            self.leetcode,
+            "LeetCode sync failed",
+        )
+        next_cf = await sync_platform(
+            "Codeforces",
+            handles.get("codeforces"),
+            bool(integrations.get("codeforces", True)),
+            cf_changed,
+            existing.get("codeforces"),
+            self.codeforces,
+            "Codeforces sync failed",
+        )
+        next_cc = await sync_platform(
+            "CodeChef",
+            handles.get("codechef"),
+            bool(integrations.get("codechef", True)),
+            cc_changed,
+            existing.get("codechef"),
+            self.codechef,
+            "CodeChef sync failed",
+        )
+
+        updated_profile = {
+            "memberId": member_id,
+            "handles": handles,
+            "leetcode": next_lc,
+            "codeforces": next_cf,
+            "codechef": next_cc,
+            "updatedAt": _utc_now_iso(),
+        }
+
+        await self.repo.save_cp_profile(updated_profile)
+        if changed_platforms:
+            await asyncio.gather(
+                self.repo.remove_contests_for_member_platforms(member_id, changed_platforms),
+                self.repo.clear_member_snapshot_ratings(member_id, changed_platforms),
+            )
+        if contests_to_append:
+            await self.repo.append_contests(contests_to_append)
+
+        if errors:
+            await self.repo.create_notification(
+                {
+                    "recipientId": member_id,
+                    "type": "sync_failed",
+                    "title": "Profile Sync Warning",
+                    "message": (
+                        f"Some platforms failed to refresh: {'; '.join(errors)}. "
+                        "Previous valid stats were preserved."
+                    ),
+                    "link": "/profiles",
+                }
+            )
+
+        detection = await self.auto_detect.detect_for_member(member_id, updated_profile)
+        await self.evaluate_achievements_for_member(member_id, updated_profile)
+
+        return {
+            "memberId": member_id,
+            "success": len(errors) == 0,
+            "errors": errors,
+            "profile": updated_profile,
+            "autoDetectedPotds": [d["potdId"] for d in detection["detected"]],
+        }
+
+    async def sync_all_members(self) -> Dict[str, Any]:
+        members = [
+            m for m in await self.repo.get_members() if m.get("status") == "active"
+        ]
+        results = []
+        for m in members:
+            results.append(await self._sync_member_internal(m["id"]))
+
+        await self._refresh_snapshots_for_today()
+        return {
+            "syncedCount": sum(1 for r in results if r["success"]),
+            "failedCount": sum(1 for r in results if not r["success"]),
+            "results": results,
+        }
+
+    async def _refresh_snapshots_for_today(
+        self, only_member_id: Optional[str] = None
+    ) -> None:
+        members = [
+            m for m in await self.repo.get_members() if m.get("status") == "active"
+        ]
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        potd_history, settings = await asyncio.gather(
+            self.repo.get_potd_history(),
+            self.repo.get_platform_settings(),
+        )
+        published_count = sum(1 for p in potd_history if p.get("status") == "published")
+
+        async def load_data(user: Dict[str, Any]) -> Dict[str, Any]:
+            profile, subs, snaps = await asyncio.gather(
+                self.repo.get_cp_profile(user["id"]),
+                self.repo.get_member_submissions(user["id"]),
+                self.repo.get_member_snapshots(user["id"]),
+            )
+            return {
+                "user": user,
+                "profile": profile,
+                "submissions": subs,
+                "snapshots": snaps,
+                "totalPublishedPotds": published_count,
+            }
+
+        member_data = await asyncio.gather(*(load_data(u) for u in members))
+        scores = compute_club_scores(member_data, settings.get("scoringWeights"))
+
+        targets = (
+            [d for d in member_data if d["user"]["id"] == only_member_id]
+            if only_member_id
+            else member_data
+        )
+
+        snapshots = []
+        for entry in targets:
+            uid = entry["user"]["id"]
+            profile = entry["profile"] or {}
+            subs = entry["submissions"]
+            s = scores.get(uid) or {}
+            snapshots.append(
+                {
+                    "date": today,
+                    "memberId": uid,
+                    "totalSolvedAllPlatforms": s.get("totalSolved", 0),
+                    "leetcodeRating": (profile.get("leetcode") or {}).get("contestRating"),
+                    "codeforcesRating": (profile.get("codeforces") or {}).get("rating"),
+                    "codechefRating": (profile.get("codechef") or {}).get("rating"),
+                    "acmPotdsVerified": sum(
+                        1 for sub in subs if sub.get("status") == "Verified"
+                    ),
+                    "acmScore": s.get("acmScore", 0),
+                }
+            )
+
+        if snapshots:
+            await self.repo.append_daily_snapshots(today, snapshots, True)
+
+        overall = await self.leaderboard_service.get_leaderboard("acm-overall")
+        await self.repo.save_leaderboards_snapshot(overall)
+
+    async def evaluate_achievements_for_member(
+        self, member_id: str, profile: Optional[Dict[str, Any]]
+    ) -> None:
+        defs, subs = await asyncio.gather(
+            self.repo.get_achievement_definitions(),
+            self.repo.get_member_submissions(member_id),
+        )
+        verified_potds = sum(1 for s in subs if s.get("status") == "Verified")
+        lc = (profile or {}).get("leetcode") or {}
+        cf = (profile or {}).get("codeforces") or {}
+        cc = (profile or {}).get("codechef") or {}
+        total_solved = (
+            int(lc.get("totalSolved") or 0)
+            + int(cf.get("solvedCount") or 0)
+            + int(cc.get("solvedCount") or 0)
+        )
+        streak = int(lc.get("currentStreak") or 0)
+        best_rating = max(
+            float(lc.get("contestRating") or 0),
+            float(cf.get("rating") or 0),
+            float(cc.get("rating") or 0),
+        )
+
+        for d in defs:
+            metric = d.get("metric")
+            curr_val: float = 0
+            if metric == "potd_verified":
+                curr_val = verified_potds
+            elif metric == "total_solved":
+                curr_val = total_solved
+            elif metric == "streak_days":
+                curr_val = streak
+            elif metric == "best_rating":
+                curr_val = best_rating
+
+            if curr_val >= float(d.get("threshold") or 0):
+                unlocked = await self.repo.unlock_achievement(member_id, d["id"])
+                if unlocked:
+                    await self.repo.create_notification(
+                        {
+                            "recipientId": member_id,
+                            "type": "achievement",
+                            "title": f"Achievement Unlocked: {d['title']}",
+                            "message": d["description"],
+                            "link": "/achievements",
+                        }
+                    )

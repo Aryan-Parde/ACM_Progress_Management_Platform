@@ -1,0 +1,351 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import time
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+from urllib.parse import quote
+
+import httpx
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def parse_codechef_time(raw: str, now_ms: Optional[int] = None) -> Optional[int]:
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
+    s = raw.strip()
+    if not s:
+        return None
+
+    m = re.match(r"^(\d+)\s*sec", s, re.IGNORECASE)
+    if m:
+        return int((now_ms - int(m.group(1)) * 1000) // 1000)
+
+    m = re.match(r"^(\d+)\s*min", s, re.IGNORECASE)
+    if m:
+        return int((now_ms - int(m.group(1)) * 60_000) // 1000)
+
+    m = re.match(r"^(\d+)\s*hour", s, re.IGNORECASE)
+    if m:
+        return int((now_ms - int(m.group(1)) * 3600_000) // 1000)
+
+    m = re.match(r"^(\d+)\s*day", s, re.IGNORECASE)
+    if m:
+        return int((now_ms - int(m.group(1)) * 86400_000) // 1000)
+
+    m = re.match(
+        r"^(\d{1,2}):(\d{2})\s*(AM|PM)\s*(\d{2})/(\d{2})/(\d{2,4})$",
+        s,
+        re.IGNORECASE,
+    )
+    if m:
+        hour = int(m.group(1))
+        minute = m.group(2)
+        ampm = m.group(3).upper()
+        dd, mm, yy_raw = m.group(4), m.group(5), m.group(6)
+        yy = f"20{yy_raw}" if len(yy_raw) == 2 else yy_raw
+        if ampm == "PM" and hour != 12:
+            hour += 12
+        if ampm == "AM" and hour == 12:
+            hour = 0
+        hh = str(hour).zfill(2)
+        try:
+            dt = datetime.fromisoformat(f"{yy}-{mm}-{dd}T{hh}:{minute}:00+05:30")
+            return int(dt.timestamp())
+        except ValueError:
+            return None
+
+    return None
+
+
+def parse_codechef_recent_submissions(
+    content_html: str, now_ms: Optional[int] = None
+) -> List[Dict[str, Any]]:
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
+    results: List[Dict[str, Any]] = []
+    for row_match in re.finditer(r"<tr[^>]*>([\s\S]*?)</tr>", content_html, re.I):
+        row = row_match.group(1)
+        if not (
+            re.search(r"title=['\"]accepted['\"]", row, re.I)
+            or re.search(r"tick-icon\.gif", row, re.I)
+        ):
+            continue
+
+        prob_match = re.search(r"/problems/([A-Z0-9_]+)", row, re.I) or re.search(
+            r"<td[^>]*title=['\"]([A-Z0-9_]+)['\"][^>]*>\s*<a", row, re.I
+        )
+        if not prob_match:
+            continue
+        problem_code = prob_match.group(1).upper()
+
+        time_match = re.search(
+            r"class=['\"]tooltiptext['\"]>([^<]+)<", row, re.I
+        ) or re.search(r"<td[^>]*title=['\"]([^'\"]+)['\"]", row, re.I)
+        ts = parse_codechef_time(time_match.group(1), now_ms) if time_match else None
+        if not ts:
+            continue
+
+        sol_match = re.search(r"/viewsolution/(\d+)", row, re.I)
+        td_cells = [
+            re.sub(r"<[^>]+>", "", m.group(1)).strip()
+            for m in re.finditer(r"<td\b[^>]*>([\s\S]*?)</td>", row, re.I)
+        ]
+        lang = td_cells[3] if len(td_cells) > 3 and td_cells[3] else "Unknown"
+
+        item: Dict[str, Any] = {
+            "problemCode": problem_code,
+            "timestamp": ts,
+            "lang": lang,
+        }
+        if sol_match:
+            item["url"] = f"https://www.codechef.com/viewsolution/{sol_match.group(1)}"
+        results.append(item)
+
+    return results
+
+
+def parse_codechef_submission_calendar(
+    content_html: str, now_ms: Optional[int] = None
+) -> Dict[str, int]:
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
+    calendar: Dict[str, int] = {}
+    for row_match in re.finditer(r"<tr[^>]*>([\s\S]*?)</tr>", content_html, re.I):
+        row = row_match.group(1)
+        time_match = re.search(
+            r"class=['\"]tooltiptext['\"]>([^<]+)<", row, re.I
+        ) or re.search(r"<td[^>]*title=['\"]([^'\"]+)['\"]", row, re.I)
+        ts = parse_codechef_time(time_match.group(1), now_ms) if time_match else None
+        if not ts:
+            continue
+        iso_date = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+        calendar[iso_date] = calendar.get(iso_date, 0) + 1
+    return calendar
+
+
+def parse_codechef_profile_html(
+    html: str,
+    username: str,
+    member_id: str,
+    existing: Optional[Dict[str, Any]],
+    recent_accepted: Optional[List[Dict[str, Any]]] = None,
+    recent_calendar: Optional[Dict[str, int]] = None,
+) -> Dict[str, Any]:
+    contests: List[Dict[str, Any]] = []
+    latest_contest_rating: Optional[int] = None
+    all_rating_match = re.search(r"all_rating\s*=\s*(\[[\s\S]*?\]);", html)
+    if all_rating_match:
+        try:
+            parsed = json.loads(all_rating_match.group(1))
+            for idx, c in enumerate(parsed):
+                prev_rating = (
+                    int(float(parsed[idx - 1]["rating"]))
+                    if idx > 0 and parsed[idx - 1].get("rating") is not None
+                    else None
+                )
+                curr_rating = (
+                    int(float(c["rating"])) if c.get("rating") is not None else None
+                )
+                end_date = c.get("end_date")
+                contests.append(
+                    {
+                        "id": f"cc-{member_id}-{c.get('code', idx)}",
+                        "memberId": member_id,
+                        "platform": "CodeChef",
+                        "contestId": str(c.get("code", idx)),
+                        "contestName": c.get("name") or c.get("code") or "CodeChef Contest",
+                        "date": (
+                            str(end_date)[:10]
+                            if end_date
+                            else datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                        ),
+                        "rank": int(float(c["rank"])) if c.get("rank") is not None else None,
+                        "ratingBefore": prev_rating,
+                        "ratingAfter": curr_rating,
+                        "ratingDelta": (
+                            curr_rating - prev_rating
+                            if prev_rating is not None and curr_rating is not None
+                            else None
+                        ),
+                        "problemsSolved": 0,
+                    }
+                )
+            if parsed and parsed[-1].get("rating") is not None:
+                try:
+                    latest_contest_rating = int(float(parsed[-1]["rating"]))
+                except (ValueError, TypeError):
+                    pass
+        except Exception:
+            pass
+
+    rating_match = re.search(r'class="rating-number"[^>]*>\s*(\d+)', html, re.I)
+    high_match = re.search(r"Highest Rating[^0-9]{0,40}(\d+)", html, re.I)
+    stars_match = re.search(r'class="rating-star"[^>]*>([\s\S]*?)</div>', html, re.I)
+
+    global_rank_match = re.search(
+        r"([\d,]+)\s*</strong>(?:\s*</a>)?(?:\s|<[^>]+>){0,60}?Global Rank",
+        html,
+        re.I,
+    ) or re.search(r"Global Rank[\s\S]{0,120}?<strong>\s*([\d,]+)", html, re.I)
+    country_rank_match = re.search(
+        r"([\d,]+)\s*</strong>(?:\s*</a>)?(?:\s|<[^>]+>){0,60}?Country Rank",
+        html,
+        re.I,
+    ) or re.search(r"Country Rank[\s\S]{0,120}?<strong>\s*([\d,]+)", html, re.I)
+
+    solved_match = re.search(r"Total Problems Solved:\s*(\d+)", html, re.I) or re.search(
+        r"Fully Solved\s*\((\d+)\)", html, re.I
+    )
+
+    solved_codes = set()
+    problems_sec = re.search(r"problems-solved[\s\S]*?</section>", html, re.I)
+    if problems_sec:
+        for m in re.finditer(r"/problems/([A-Z0-9_]+)", problems_sec.group(0), re.I):
+            solved_codes.add(m.group(1).upper())
+    for r in recent_accepted or []:
+        solved_codes.add(r["problemCode"])
+
+    def parse_rank(m: Optional[re.Match]) -> Optional[int]:
+        return int(m.group(1).replace(",", "")) if m else None
+
+    ex = existing or {}
+    rating = (
+        int(rating_match.group(1))
+        if rating_match
+        else (latest_contest_rating if latest_contest_rating is not None else ex.get("rating"))
+    )
+    star_count = (
+        len(re.findall(r"&#9733;|★", stars_match.group(1))) if stars_match else 0
+    )
+
+    fresh_calendar: Dict[str, int] = dict(recent_calendar or {})
+    if not fresh_calendar:
+        for r in recent_accepted or []:
+            iso_date = datetime.fromtimestamp(
+                r["timestamp"], tz=timezone.utc
+            ).strftime("%Y-%m-%d")
+            fresh_calendar[iso_date] = fresh_calendar.get(iso_date, 0) + 1
+
+    fresh_dates = sorted(fresh_calendar.keys())
+    earliest_fresh = fresh_dates[0] if fresh_dates else None
+
+    submission_calendar: Dict[str, int] = {}
+    if ex.get("submissionCalendar"):
+        for d, cnt in ex["submissionCalendar"].items():
+            if not earliest_fresh or d < earliest_fresh:
+                submission_calendar[d] = int(cnt)
+    for d, cnt in fresh_calendar.items():
+        submission_calendar[d] = cnt
+    for c in contests:
+        if c.get("date") and c["date"] not in submission_calendar:
+            submission_calendar[c["date"]] = 1
+
+    return {
+        "stats": {
+            "username": username,
+            "rating": rating,
+            "highestRating": (
+                int(high_match.group(1))
+                if high_match
+                else ex.get("highestRating", rating)
+            ),
+            "stars": f"{star_count}★" if star_count > 0 else ex.get("stars"),
+            "globalRank": parse_rank(global_rank_match) or ex.get("globalRank"),
+            "countryRank": parse_rank(country_rank_match) or ex.get("countryRank"),
+            "solvedCount": (
+                int(solved_match.group(1))
+                if solved_match
+                else ex.get("solvedCount", 0)
+            ),
+            "solvedProblemCodes": (
+                sorted(solved_codes) if solved_codes else ex.get("solvedProblemCodes")
+            ),
+            "submissionCalendar": submission_calendar,
+            "recentAccepted": (
+                recent_accepted if recent_accepted is not None else ex.get("recentAccepted")
+            ),
+            "lastSyncedAt": _utc_now_iso(),
+            "syncStatus": "ok",
+        },
+        "contests": contests,
+    }
+
+
+class CodeChefClient:
+    async def fetch_profile(
+        self,
+        username: str,
+        member_id: str,
+        existing: Optional[Dict[str, Any]],
+        allow_live_fetch: bool,
+    ) -> Dict[str, Any]:
+        if not allow_live_fetch:
+            if existing:
+                return {
+                    "stats": {
+                        **existing,
+                        "username": username,
+                        "lastSyncedAt": _utc_now_iso(),
+                        "syncStatus": "ok",
+                        "lastError": None,
+                    },
+                    "contests": [],
+                }
+            return {
+                "stats": {
+                    "username": username,
+                    "rating": None,
+                    "highestRating": None,
+                    "stars": None,
+                    "globalRank": None,
+                    "countryRank": None,
+                    "solvedCount": 0,
+                    "lastSyncedAt": _utc_now_iso(),
+                    "syncStatus": "ok",
+                },
+                "contests": [],
+            }
+
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,application/json",
+        }
+        enc = quote(username, safe="")
+        async with httpx.AsyncClient(timeout=12.0, headers=headers) as client:
+            profile_task = client.get(f"https://www.codechef.com/users/{enc}")
+            recent_task = client.get(
+                f"https://www.codechef.com/recent/user?user_handle={enc}&page=0"
+            )
+            profile_res, recent_res = await asyncio.gather(
+                profile_task, recent_task, return_exceptions=True
+            )
+
+        if isinstance(profile_res, Exception):
+            raise profile_res
+        if profile_res.status_code >= 400:
+            raise RuntimeError(f"CodeChef profile HTTP {profile_res.status_code}")
+
+        html = profile_res.text
+        recent_accepted: Optional[List[Dict[str, Any]]] = None
+        recent_calendar: Optional[Dict[str, int]] = None
+        if not isinstance(recent_res, Exception) and recent_res.status_code < 400:
+            try:
+                content = recent_res.json().get("content")
+                if content:
+                    recent_accepted = parse_codechef_recent_submissions(content)
+                    recent_calendar = parse_codechef_submission_calendar(content)
+            except Exception:
+                pass
+
+        return parse_codechef_profile_html(
+            html, username, member_id, existing, recent_accepted, recent_calendar
+        )

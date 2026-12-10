@@ -1,0 +1,442 @@
+from __future__ import annotations
+
+import asyncio
+import os
+import shutil
+import tempfile
+import unittest
+from datetime import datetime, timezone
+
+from fastapi.testclient import TestClient
+
+from app.config import AppConfig, GitHubConfig
+from app.main import create_app
+from app.storage import LocalFileStorageService
+
+
+class TestApiIntegration(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp_root = tempfile.mkdtemp(prefix="acm-codehub-fastapi-")
+        self.data_dir = os.path.join(self.tmp_root, "data")
+        self.auth_dir = os.path.join(self.tmp_root, "auth")
+        self.storage = LocalFileStorageService(self.data_dir, cache_ttl_ms=1000)
+
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        y, m, d = today.split("-")
+
+        async def seed() -> None:
+            await self.storage.write(
+                "users/core.json",
+                [
+                    {
+                        "id": "core-001",
+                        "name": "Ananya Verma",
+                        "email": "core@acm.college.edu",
+                        "role": "core",
+                        "title": "ACM Chair",
+                        "branch": "CSE",
+                        "academicYear": "2026",
+                        "joinedAt": "2025-08-01",
+                        "status": "active",
+                    }
+                ],
+            )
+            await self.storage.write(
+                "users/mentors.json",
+                [
+                    {
+                        "id": "mentor-001",
+                        "name": "Vikram Nair",
+                        "email": "mentor.a@acm.college.edu",
+                        "role": "mentor",
+                        "branch": "CSE",
+                        "academicYear": "2026",
+                        "specialization": ["Graphs", "DP"],
+                        "maxCapacity": 15,
+                        "joinedAt": "2025-08-01",
+                        "status": "active",
+                    },
+                    {
+                        "id": "mentor-002",
+                        "name": "Priya Iyer",
+                        "email": "mentor.b@acm.college.edu",
+                        "role": "mentor",
+                        "branch": "IT",
+                        "academicYear": "2026",
+                        "specialization": ["Trees", "Greedy"],
+                        "maxCapacity": 15,
+                        "joinedAt": "2025-08-01",
+                        "status": "active",
+                    },
+                ],
+            )
+            await self.storage.write(
+                "users/members/member-001.json",
+                {
+                    "id": "member-001",
+                    "name": "Aarav Sharma",
+                    "email": "aarav@college.edu",
+                    "role": "member",
+                    "branch": "CSE",
+                    "academicYear": "2026",
+                    "semester": "Fall 2026",
+                    "mentorId": "mentor-001",
+                    "joinedAt": "2026-08-01",
+                    "platforms": {"leetcode": "aarav_lc", "codeforces": "aarav_cf"},
+                    "status": "active",
+                    "emailVerified": True,
+                },
+            )
+            await self.storage.write(
+                "users/members/member-002.json",
+                {
+                    "id": "member-002",
+                    "name": "Diya Patel",
+                    "email": "diya@college.edu",
+                    "role": "member",
+                    "branch": "IT",
+                    "academicYear": "2026",
+                    "semester": "Fall 2026",
+                    "mentorId": "mentor-002",
+                    "joinedAt": "2026-08-01",
+                    "platforms": {"leetcode": "diya_lc"},
+                    "status": "active",
+                    "emailVerified": True,
+                },
+            )
+            today_potd = {
+                "id": "POTD-2026-001",
+                "date": today,
+                "title": "Two Sum",
+                "platform": "LeetCode",
+                "difficulty": "Easy",
+                "topics": ["Arrays"],
+                "url": "https://leetcode.com/problems/two-sum/",
+                "deadline": f"{today}T23:59:59",
+                "createdBy": "core-001",
+                "createdAt": datetime.now(timezone.utc).isoformat(),
+                "status": "published",
+            }
+            await self.storage.write(
+                "potds/rotation.json",
+                {
+                    "anchorDate": today,
+                    "mentorOrder": ["mentor-001", "mentor-002"],
+                    "overrides": {},
+                },
+            )
+            await self.storage.write(f"potds/{y}/{m}-{d}.json", today_potd)
+            await self.storage.write("potds/history.json", [today_potd])
+            await self.storage.write("achievements/definitions.json", [])
+
+        asyncio.run(seed())
+
+        cfg = AppConfig(
+            port=0,
+            node_env="test",
+            frontend_url="http://localhost:5173",
+            jwt_secret="test-secret",
+            storage_driver="local",
+            data_dir=self.data_dir,
+            auth_store_dir=self.auth_dir,
+            github=GitHubConfig(token="", owner="", repo="", branch="main"),
+            enable_cron=False,
+            allow_live_cp_fetch=False,
+        )
+        self.app = create_app(config=cfg, storage=self.storage)
+        self._cm = TestClient(self.app)
+        self.client = self._cm.__enter__()
+
+    def tearDown(self) -> None:
+        self._cm.__exit__(None, None, None)
+        shutil.rmtree(self.tmp_root, ignore_errors=True)
+
+    def login_as(self, email: str) -> str:
+        res = self.client.post(
+            "/api/auth/login", json={"email": email, "password": "CodeHub@123"}
+        )
+        self.assertEqual(res.status_code, 200, res.text)
+        return res.json()["token"]
+
+    def test_rbac_across_roles(self) -> None:
+        core_token = self.login_as("core@acm.college.edu")
+        mentor_a = self.login_as("mentor.a@acm.college.edu")
+        member_token = self.login_as("aarav@college.edu")
+
+        res = self.client.get(
+            "/api/users", headers={"Authorization": f"Bearer {member_token}"}
+        )
+        self.assertEqual(res.status_code, 200)
+        ids = {u["id"] for u in res.json()["items"]}
+        self.assertTrue("member-001" in ids)
+        self.assertFalse("member-002" in ids)
+
+        self.assertEqual(
+            self.client.get(
+                "/api/analytics/member/member-002",
+                headers={"Authorization": f"Bearer {mentor_a}"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/api/analytics/club",
+                headers={"Authorization": f"Bearer {mentor_a}"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/api/analytics/club",
+                headers={"Authorization": f"Bearer {core_token}"},
+            ).status_code,
+            200,
+        )
+
+    def test_potd_submit_verify_and_leaderboard(self) -> None:
+        core_token = self.login_as("core@acm.college.edu")
+        mentor_a = self.login_as("mentor.a@acm.college.edu")
+        mentor_b = self.login_as("mentor.b@acm.college.edu")
+        member_token = self.login_as("aarav@college.edu")
+
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        sub_res = self.client.post(
+            "/api/potd/submit",
+            headers={"Authorization": f"Bearer {member_token}"},
+            json={
+                "potdId": "POTD-2026-001",
+                "date": today,
+                "proofUrl": "https://leetcode.com/submissions/detail/123/",
+                "notes": "Hash map O(n)",
+            },
+        )
+        self.assertEqual(sub_res.status_code, 201)
+        sub_id = sub_res.json()["submission"]["id"]
+
+        self.assertEqual(
+            self.client.post(
+                "/api/potd/verify",
+                headers={"Authorization": f"Bearer {mentor_b}"},
+                json={
+                    "memberId": "member-001",
+                    "submissionId": sub_id,
+                    "decision": "Verified",
+                },
+            ).status_code,
+            403,
+        )
+
+        ok = self.client.post(
+            "/api/potd/verify",
+            headers={"Authorization": f"Bearer {mentor_a}"},
+            json={
+                "memberId": "member-001",
+                "submissionId": sub_id,
+                "decision": "Verified",
+                "comment": "Clean solution",
+            },
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()["submission"]["status"], "Verified")
+
+        self.assertEqual(
+            self.client.get(
+                "/api/leaderboard?type=acm-potd",
+                headers={"Authorization": f"Bearer {member_token}"},
+            ).status_code,
+            403,
+        )
+        lb = self.client.get(
+            "/api/leaderboard?type=acm-potd",
+            headers={"Authorization": f"Bearer {core_token}"},
+        )
+        self.assertEqual(lb.status_code, 200)
+        self.assertEqual(lb.json()["entries"][0]["memberId"], "member-001")
+        self.assertEqual(lb.json()["entries"][0]["potdsVerified"], 1)
+
+    def test_contest_calendar(self) -> None:
+        member_token = self.login_as("aarav@college.edu")
+        res = self.client.get(
+            "/api/analytics/contests/calendar",
+            headers={"Authorization": f"Bearer {member_token}"},
+        )
+        self.assertEqual(res.status_code, 200)
+        platforms = {e["platform"] for e in res.json()["events"]}
+        self.assertTrue({"LeetCode", "Codeforces", "CodeChef", "AtCoder"} <= platforms)
+
+    def test_handle_change_approvals_and_snapshot_cleanup(self) -> None:
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+        async def seed_history() -> None:
+            await self.storage.write(
+                "profiles/member-001.json",
+                {
+                    "memberId": "member-001",
+                    "handles": {"leetcode": "aarav_lc", "codeforces": "aarav_cf"},
+                    "leetcode": {
+                        "username": "aarav_lc",
+                        "totalSolved": 300,
+                        "easySolved": 100,
+                        "mediumSolved": 150,
+                        "hardSolved": 50,
+                        "contestRating": 1850,
+                        "contestsAttended": 10,
+                        "currentStreak": 5,
+                        "activeDays": 90,
+                        "submissionCalendar": {},
+                        "recentSubmissions": [],
+                        "lastSyncedAt": "2026-09-01T10:00:00.000Z",
+                        "syncStatus": "ok",
+                    },
+                    "codeforces": {
+                        "handle": "aarav_cf",
+                        "rating": 1510,
+                        "maxRating": 1550,
+                        "rank": "specialist",
+                        "maxRank": "specialist",
+                        "solvedCount": 200,
+                        "lastSyncedAt": "2026-09-01T10:00:00.000Z",
+                        "syncStatus": "ok",
+                    },
+                    "codechef": None,
+                    "updatedAt": "2026-09-01T10:00:00.000Z",
+                },
+            )
+            await self.storage.write(
+                "contests/contest-history.json",
+                [
+                    {
+                        "id": "lc-m1",
+                        "memberId": "member-001",
+                        "platform": "LeetCode",
+                        "contestId": "wc-400",
+                        "contestName": "Weekly Contest 400",
+                        "date": "2026-08-15",
+                        "rank": 1200,
+                        "ratingBefore": 1800,
+                        "ratingAfter": 1850,
+                        "ratingDelta": 50,
+                        "problemsSolved": 3,
+                    },
+                    {
+                        "id": "cf-m1",
+                        "memberId": "member-001",
+                        "platform": "Codeforces",
+                        "contestId": "cf-950",
+                        "contestName": "Codeforces Round 950",
+                        "date": "2026-08-20",
+                        "rank": 900,
+                        "ratingBefore": 1490,
+                        "ratingAfter": 1510,
+                        "ratingDelta": 20,
+                        "problemsSolved": 4,
+                    },
+                ],
+            )
+            await self.storage.write(
+                "statistics/snapshots/2026-09-01.json",
+                [
+                    {
+                        "date": "2026-09-01",
+                        "memberId": "member-001",
+                        "totalSolvedAllPlatforms": 500,
+                        "leetcodeRating": 1850,
+                        "codeforcesRating": 1510,
+                        "codechefRating": None,
+                        "acmPotdsVerified": 0,
+                        "acmScore": 100,
+                    }
+                ],
+            )
+            await self.storage.write(
+                f"statistics/snapshots/{today}.json",
+                [
+                    {
+                        "date": today,
+                        "memberId": "member-001",
+                        "totalSolvedAllPlatforms": 500,
+                        "leetcodeRating": 1850,
+                        "codeforcesRating": 1510,
+                        "codechefRating": None,
+                        "acmPotdsVerified": 0,
+                        "acmScore": 100,
+                    }
+                ],
+            )
+
+        asyncio.run(seed_history())
+
+        core_token = self.login_as("core@acm.college.edu")
+        mentor_a = self.login_as("mentor.a@acm.college.edu")
+        mentor_b = self.login_as("mentor.b@acm.college.edu")
+        member_token = self.login_as("aarav@college.edu")
+
+        req_res = self.client.post(
+            "/api/profiles/connect",
+            headers={"Authorization": f"Bearer {member_token}"},
+            json={"leetcode": "aarav_new_lc", "codeforces": "aarav_cf"},
+        )
+        self.assertEqual(req_res.status_code, 202)
+        req_id = req_res.json()["request"]["id"]
+
+        for bad_tok in (member_token, mentor_b, core_token):
+            self.assertEqual(
+                self.client.post(
+                    f"/api/profiles/change-requests/{req_id}/review",
+                    headers={"Authorization": f"Bearer {bad_tok}"},
+                    json={"decision": "approved"},
+                ).status_code,
+                403,
+            )
+
+        app_res = self.client.post(
+            f"/api/profiles/change-requests/{req_id}/review",
+            headers={"Authorization": f"Bearer {mentor_a}"},
+            json={"decision": "approved"},
+        )
+        self.assertEqual(app_res.status_code, 200)
+        self.assertEqual(
+            app_res.json()["syncResult"]["profile"]["handles"]["leetcode"],
+            "aarav_new_lc",
+        )
+
+        analytics = self.client.get(
+            "/api/analytics/member/member-001",
+            headers={"Authorization": f"Bearer {member_token}"},
+        )
+        self.assertEqual(analytics.status_code, 200)
+        body = analytics.json()
+        self.assertEqual(len(body["contests"]), 1)
+        self.assertEqual(body["contests"][0]["platform"], "Codeforces")
+        snap_map = {s["date"]: s for s in body["snapshots"]}
+        self.assertIsNone(snap_map["2026-09-01"]["leetcodeRating"])
+        self.assertEqual(snap_map["2026-09-01"]["codeforcesRating"], 1510)
+        self.assertIsNone(snap_map[today]["leetcodeRating"])
+        self.assertEqual(snap_map[today]["codeforcesRating"], 1510)
+
+        # Mentor change request -> Core approval
+        m_req = self.client.post(
+            "/api/profiles/connect",
+            headers={"Authorization": f"Bearer {mentor_a}"},
+            json={"codeforces": "vikram_cf"},
+        )
+        self.assertEqual(m_req.status_code, 202)
+        m_req_id = m_req.json()["request"]["id"]
+        self.assertEqual(
+            self.client.post(
+                f"/api/profiles/change-requests/{m_req_id}/review",
+                headers={"Authorization": f"Bearer {mentor_a}"},
+                json={"decision": "approved"},
+            ).status_code,
+            403,
+        )
+        core_app = self.client.post(
+            f"/api/profiles/change-requests/{m_req_id}/review",
+            headers={"Authorization": f"Bearer {core_token}"},
+            json={"decision": "approved"},
+        )
+        self.assertEqual(core_app.status_code, 200)
+        self.assertEqual(
+            core_app.json()["syncResult"]["profile"]["handles"]["codeforces"],
+            "vikram_cf",
+        )

@@ -1,0 +1,468 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
+
+from ..dependencies import (
+    AppState,
+    AuthContext,
+    get_current_auth,
+    get_state,
+    require_roles,
+)
+
+router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+
+
+@router.get("/member/{member_id}")
+async def get_member_analytics(
+    member_id: str,
+    auth: AuthContext = Depends(get_current_auth),
+    state: AppState = Depends(get_state),
+):
+    member = await state.repo.get_member_by_id(member_id)
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+    if auth.role == "member" and auth.user_id != member_id:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    if (
+        auth.role == "mentor"
+        and auth.user_id != member_id
+        and member.get("mentorId") != auth.user_id
+    ):
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    (
+        cp_profile,
+        snapshots,
+        submissions,
+        potd_history,
+        contests,
+        feedback,
+        achievements,
+        all_achievements,
+    ) = await asyncio.gather(
+        state.repo.get_cp_profile(member_id),
+        state.repo.get_member_snapshots(member_id),
+        state.repo.get_member_submissions(member_id),
+        state.repo.get_potd_history(),
+        state.repo.get_contests(member_id),
+        state.repo.get_member_feedback(member_id),
+        state.repo.get_user_achievements(member_id),
+        state.repo.get_achievement_definitions(),
+    )
+
+    published_count = sum(1 for p in potd_history if p.get("status") == "published")
+    verified_count = sum(1 for s in submissions if s.get("status") == "Verified")
+    def_map = {d["id"]: d for d in all_achievements}
+
+    return {
+        "member": member,
+        "cpProfile": cp_profile,
+        "snapshots": snapshots,
+        "contests": contests,
+        "feedback": feedback,
+        "achievements": [
+            {**ua, "definition": def_map.get(ua["achievementId"])}
+            for ua in achievements
+        ],
+        "acmStats": {
+            "totalPotdsPublished": published_count,
+            "potdsCompleted": sum(
+                1 for s in submissions if s.get("status") != "Rejected"
+            ),
+            "potdsVerified": verified_count,
+            "completionPercentage": (
+                round((verified_count / published_count) * 100)
+                if published_count > 0
+                else 0
+            ),
+            "currentStreak": ((cp_profile or {}).get("leetcode") or {}).get(
+                "currentStreak", 0
+            ),
+        },
+        "submissions": submissions,
+    }
+
+
+@router.get("/mentor/{mentor_id}")
+async def get_mentor_analytics(
+    mentor_id: str,
+    auth: AuthContext = Depends(require_roles("core", "mentor")),
+    state: AppState = Depends(get_state),
+):
+    if auth.role == "mentor" and auth.user_id != mentor_id:
+        raise HTTPException(
+            status_code=403, detail="Mentors can only view their own group"
+        )
+
+    members, potd_history, leaderboard = await asyncio.gather(
+        state.repo.get_members(),
+        state.repo.get_potd_history(),
+        state.leaderboard_service.get_leaderboard("acm-overall", mentor_id),
+    )
+
+    group_members = [
+        m
+        for m in members
+        if m.get("mentorId") == mentor_id and m.get("status") == "active"
+    ]
+    topic_totals: Dict[str, int] = {}
+    total_group_solved = 0
+    total_verified_potds = 0
+    inactive_count = 0
+
+    async def summarize(m: Dict[str, Any]) -> Dict[str, Any]:
+        nonlocal total_group_solved, total_verified_potds, inactive_count
+        cp, subs = await asyncio.gather(
+            state.repo.get_cp_profile(m["id"]),
+            state.repo.get_member_submissions(m["id"]),
+        )
+        lc = (cp or {}).get("leetcode") or {}
+        cf = (cp or {}).get("codeforces") or {}
+        cc = (cp or {}).get("codechef") or {}
+        solved = (
+            int(lc.get("totalSolved") or 0)
+            + int(cf.get("solvedCount") or 0)
+            + int(cc.get("solvedCount") or 0)
+        )
+        total_group_solved += solved
+        verified = sum(1 for s in subs if s.get("status") == "Verified")
+        total_verified_potds += verified
+        streak = int(lc.get("currentStreak") or 0)
+        if streak == 0 and len(subs) == 0:
+            inactive_count += 1
+
+        for topic, cnt in (lc.get("topics") or {}).items():
+            topic_totals[topic] = topic_totals.get(topic, 0) + int(cnt)
+        for topic, cnt in (cf.get("topics") or {}).items():
+            topic_totals[topic] = topic_totals.get(topic, 0) + int(cnt)
+
+        return {
+            "memberId": m["id"],
+            "name": m["name"],
+            "branch": m["branch"],
+            "academicYear": m["academicYear"],
+            "totalSolved": solved,
+            "leetcodeRating": lc.get("contestRating"),
+            "codeforcesRating": cf.get("rating"),
+            "codechefRating": cc.get("rating"),
+            "potdsVerified": verified,
+            "currentStreak": streak,
+            "pendingSubmissions": sum(
+                1 for s in subs if s.get("status") in ("Submitted", "Late")
+            ),
+        }
+
+    member_summaries = await asyncio.gather(*(summarize(m) for m in group_members))
+    topic_breakdown = sorted(
+        [{"topic": k, "count": v} for k, v in topic_totals.items()],
+        key=lambda t: t["count"],
+        reverse=True,
+    )
+    weak_topics = sorted(topic_breakdown, key=lambda t: t["count"])[:4]
+    published_count = max(
+        1, sum(1 for p in potd_history if p.get("status") == "published")
+    )
+    completion_pct = (
+        round((total_verified_potds / (len(group_members) * published_count)) * 100)
+        if group_members
+        else 0
+    )
+
+    return {
+        "mentorId": mentor_id,
+        "overview": {
+            "assignedCount": len(group_members),
+            "activeMembers": len(group_members) - inactive_count,
+            "inactiveMembers": inactive_count,
+            "potdCompletionPercentage": completion_pct,
+            "totalGroupSolved": total_group_solved,
+        },
+        "topicBreakdown": topic_breakdown,
+        "weakTopics": weak_topics,
+        "memberSummaries": member_summaries,
+        "leaderboard": leaderboard["entries"],
+    }
+
+
+@router.get("/mentor/{mentor_id}/report")
+async def get_mentor_report(
+    mentor_id: str,
+    format: Optional[str] = Query(None),
+    auth: AuthContext = Depends(require_roles("core", "mentor")),
+    state: AppState = Depends(get_state),
+):
+    if auth.role == "mentor" and auth.user_id != mentor_id:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    members = [m for m in await state.repo.get_members() if m.get("mentorId") == mentor_id]
+
+    async def build_row(m: Dict[str, Any]) -> Dict[str, Any]:
+        cp, subs = await asyncio.gather(
+            state.repo.get_cp_profile(m["id"]),
+            state.repo.get_member_submissions(m["id"]),
+        )
+        return {
+            "memberId": m["id"],
+            "name": m["name"],
+            "email": m["email"],
+            "leetcodeSolved": ((cp or {}).get("leetcode") or {}).get("totalSolved", 0),
+            "leetcodeRating": ((cp or {}).get("leetcode") or {}).get("contestRating") or "",
+            "codeforcesRating": ((cp or {}).get("codeforces") or {}).get("rating") or "",
+            "codechefRating": ((cp or {}).get("codechef") or {}).get("rating") or "",
+            "potdsVerified": sum(1 for s in subs if s.get("status") == "Verified"),
+        }
+
+    rows = await asyncio.gather(*(build_row(m) for m in members))
+    if format == "csv":
+        header = (
+            "memberId,name,email,leetcodeSolved,leetcodeRating,"
+            "codeforcesRating,codechefRating,potdsVerified"
+        )
+        lines = [
+            f"{r['memberId']},\"{r['name']}\",{r['email']},{r['leetcodeSolved']},"
+            f"{r['leetcodeRating']},{r['codeforcesRating']},{r['codechefRating']},{r['potdsVerified']}"
+            for r in rows
+        ]
+        return Response(
+            content="\n".join([header] + lines),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f'attachment; filename="mentor-{mentor_id}-report.csv"'
+            },
+        )
+
+    return {
+        "mentorId": mentor_id,
+        "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "rows": rows,
+    }
+
+
+@router.get("/club")
+async def get_club_analytics(
+    _auth: AuthContext = Depends(require_roles("core")),
+    state: AppState = Depends(get_state),
+):
+    members, mentors, potds, all_subs, leaderboard = await asyncio.gather(
+        state.repo.get_members(),
+        state.repo.get_mentors(),
+        state.repo.get_potd_history(),
+        state.repo.get_all_submissions(),
+        state.leaderboard_service.get_leaderboard("acm-overall"),
+    )
+
+    active_members = [m for m in members if m.get("status") == "active"]
+    connected = sum(
+        1
+        for m in active_members
+        if (m.get("platforms") or {}).get("leetcode")
+        or (m.get("platforms") or {}).get("codeforces")
+        or (m.get("platforms") or {}).get("codechef")
+    )
+
+    entries = leaderboard["entries"]
+    mentor_analytics = []
+    for mentor in mentors:
+        group = [e for e in entries if e.get("mentorId") == mentor["id"]]
+        count = len(group)
+        avg_solved = (
+            round(
+                sum(
+                    e["leetcodeSolved"] + e["codeforcesSolved"] + e["codechefSolved"]
+                    for e in group
+                )
+                / count
+            )
+            if count > 0
+            else 0
+        )
+        avg_score = (
+            round((sum(e["acmScore"] for e in group) / count) * 10) / 10
+            if count > 0
+            else 0
+        )
+        mentor_analytics.append(
+            {
+                "mentorId": mentor["id"],
+                "mentorName": mentor["name"],
+                "memberCount": count,
+                "avgProblemsSolved": avg_solved,
+                "avgAcmScore": avg_score,
+                "potdsVerified": sum(e["potdsVerified"] for e in group),
+            }
+        )
+
+    avg_acm = (
+        round((sum(e["acmScore"] for e in entries) / len(entries)) * 10) / 10
+        if entries
+        else 0
+    )
+    return {
+        "overview": {
+            "totalMembers": len(members),
+            "activeMembers": len(active_members),
+            "totalMentors": len(mentors),
+            "totalPotdsPublished": sum(
+                1 for p in potds if p.get("status") == "published"
+            ),
+            "verifiedCompletions": sum(
+                1 for s in all_subs if s.get("status") == "Verified"
+            ),
+            "connectedAccounts": connected,
+            "averageAcmScore": avg_acm,
+        },
+        "mentorAnalytics": mentor_analytics,
+    }
+
+
+@router.get("/contests/daily")
+async def get_daily_contests(
+    date: Optional[str] = Query(None),
+    platform: Optional[str] = Query(None),
+    format: Optional[str] = Query(None),
+    _auth: AuthContext = Depends(require_roles("core")),
+    state: AppState = Depends(get_state),
+):
+    target_date = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    members, mentors, all_contests = await asyncio.gather(
+        state.repo.get_members(),
+        state.repo.get_mentors(),
+        state.repo.get_contests(),
+    )
+
+    active_members = [m for m in members if m.get("status") == "active"]
+    mentor_map = {m["id"]: m["name"] for m in mentors}
+
+    day_contests = [
+        c
+        for c in all_contests
+        if c.get("date") == target_date
+        and (not platform or c.get("platform") == platform)
+    ]
+
+    contests_by_member: Dict[str, List[Dict[str, Any]]] = {}
+    contest_groups: Dict[str, Dict[str, Any]] = {}
+    for c in day_contests:
+        contests_by_member.setdefault(c["memberId"], []).append(c)
+        c_key = f"{c['platform']}:{c['contestId']}"
+        grp = contest_groups.setdefault(
+            c_key,
+            {
+                "platform": c["platform"],
+                "contestId": c["contestId"],
+                "contestName": c["contestName"],
+                "memberIds": set(),
+            },
+        )
+        grp["memberIds"].add(c["memberId"])
+
+    participants = [
+        {
+            "memberId": m["id"],
+            "name": m["name"],
+            "branch": m["branch"],
+            "academicYear": m["academicYear"],
+            "mentorName": mentor_map.get(m.get("mentorId")) if m.get("mentorId") else None,
+            "contests": contests_by_member[m["id"]],
+        }
+        for m in active_members
+        if m["id"] in contests_by_member
+    ]
+    non_participants = [
+        {
+            "memberId": m["id"],
+            "name": m["name"],
+            "branch": m["branch"],
+            "academicYear": m["academicYear"],
+            "mentorName": mentor_map.get(m.get("mentorId")) if m.get("mentorId") else None,
+            "platforms": m.get("platforms") or {},
+        }
+        for m in active_members
+        if m["id"] not in contests_by_member
+    ]
+
+    date_buckets: Dict[str, Dict[str, set]] = {}
+    for c in all_contests:
+        if platform and c.get("platform") != platform:
+            continue
+        bucket = date_buckets.setdefault(
+            c["date"], {"members": set(), "contests": set()}
+        )
+        bucket["members"].add(c["memberId"])
+        bucket["contests"].add(f"{c['platform']}: {c['contestName']}")
+
+    recent_contest_dates = [
+        {
+            "date": d,
+            "participantCount": len(info["members"]),
+            "contests": sorted(info["contests"]),
+        }
+        for d, info in sorted(date_buckets.items(), key=lambda kv: kv[0], reverse=True)[
+            :12
+        ]
+    ]
+
+    if format == "csv":
+        header = (
+            "date,memberId,name,branch,mentorName,participated,platform,"
+            "contestName,rank,ratingAfter,ratingDelta,problemsSolved"
+        )
+        p_lines = [
+            f"{target_date},{p['memberId']},\"{p['name']}\",{p['branch']},"
+            f"\"{p['mentorName'] or ''}\",YES,{c['platform']},\"{c['contestName']}\","
+            f"{c.get('rank') or ''},{c.get('ratingAfter') or ''},{c.get('ratingDelta') or ''},{c.get('problemsSolved', 0)}"
+            for p in participants
+            for c in p["contests"]
+        ]
+        np_lines = [
+            f"{target_date},{m['memberId']},\"{m['name']}\",{m['branch']},"
+            f"\"{m['mentorName'] or ''}\",NO,,,,,"
+            for m in non_participants
+        ]
+        return Response(
+            content="\n".join([header] + p_lines + np_lines),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f'attachment; filename="contest-attendance-{target_date}.csv"'
+            },
+        )
+
+    pct = (
+        round((len(participants) / len(active_members)) * 100)
+        if active_members
+        else 0
+    )
+    return {
+        "date": target_date,
+        "totalActiveMembers": len(active_members),
+        "participatedCount": len(participants),
+        "absentCount": len(non_participants),
+        "participationPercentage": pct,
+        "contestsOnDate": [
+            {
+                "platform": g["platform"],
+                "contestId": g["contestId"],
+                "contestName": g["contestName"],
+                "participantCount": len(g["memberIds"]),
+            }
+            for g in contest_groups.values()
+        ],
+        "participants": participants,
+        "nonParticipants": non_participants,
+        "recentContestDates": recent_contest_dates,
+    }
+
+
+@router.get("/contests/calendar")
+async def get_contest_calendar(
+    refresh: Optional[str] = Query(None),
+    _auth: AuthContext = Depends(get_current_auth),
+    state: AppState = Depends(get_state),
+):
+    return await state.contest_calendar.get_calendar_events(refresh == "1")

@@ -31,9 +31,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build shared package
-        run: npm run build --workspace=@acm-codehub/shared
-
       - name: Build frontend for GitHub Pages
         env:
           VITE_BASE_PATH: /ACM_Progress_Management_Platform/

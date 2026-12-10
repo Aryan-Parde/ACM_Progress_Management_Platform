@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+import asyncio
+import time
+from collections import defaultdict, deque
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from typing import Any, Deque, Dict, Optional
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .config import AppConfig, load_config
+from .dependencies import AppState
+from .routers import (
+    achievements_router,
+    admin_router,
+    analytics_router,
+    auth_router,
+    leaderboard_router,
+    mentors_router,
+    notifications_router,
+    potd_router,
+    profiles_router,
+    users_router,
+)
+from .services import (
+    AuditService,
+    AuthStore,
+    ContestCalendarService,
+    DataRepository,
+    LeaderboardService,
+    PotdAutoDetectService,
+    SyncService,
+    ensure_seed_auth_credentials,
+)
+from .storage import ConflictError, NotFoundError, StorageService, create_storage_service
+
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+
+
+async def _daily_sync_loop(sync_service: SyncService) -> None:
+    while True:
+        now_ist = datetime.now(IST_TZ)
+        next_midnight = (now_ist + timedelta(days=1)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        wait_seconds = max(1.0, (next_midnight - now_ist).total_seconds())
+        await asyncio.sleep(wait_seconds)
+        try:
+            print("[cron] Starting daily CP profile synchronization...")
+            summary = await sync_service.sync_all_members()
+            print(
+                f"[cron] Sync complete: {summary['syncedCount']} ok, "
+                f"{summary['failedCount']} failed"
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print(f"[cron] Daily sync error: {exc}")
+
+
+def create_app(
+    config: Optional[AppConfig] = None,
+    storage: Optional[StorageService] = None,
+    auth_store: Optional[AuthStore] = None,
+) -> FastAPI:
+    cfg = config or load_config()
+    store = storage or create_storage_service(cfg)
+    auth = auth_store or AuthStore(cfg.auth_store_dir, cfg.jwt_secret)
+    repo = DataRepository(store)
+    audit = AuditService(repo)
+    leaderboard_service = LeaderboardService(repo)
+    sync_service = SyncService(
+        repo, leaderboard_service, cfg.allow_live_cp_fetch, audit
+    )
+    auto_detect = PotdAutoDetectService(repo, audit)
+    contest_calendar = ContestCalendarService(repo, cfg.allow_live_cp_fetch)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        await ensure_seed_auth_credentials(repo, auth)
+        cron_task: Optional[asyncio.Task[Any]] = None
+        if cfg.enable_cron:
+            cron_task = asyncio.create_task(_daily_sync_loop(sync_service))
+        try:
+            yield
+        finally:
+            if cron_task is not None:
+                cron_task.cancel()
+                try:
+                    await cron_task
+                except asyncio.CancelledError:
+                    pass
+
+    app = FastAPI(
+        title="ACM CodeHub API",
+        version="1.0.0",
+        description=(
+            "Centralized Competitive Programming Management Platform REST API "
+            "powered by Python FastAPI and GitHub/Local JSON storage."
+        ),
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        lifespan=lifespan,
+    )
+
+    app.state.container = AppState(
+        config=cfg,
+        storage=store,
+        auth_store=auth,
+        repo=repo,
+        audit=audit,
+        leaderboard_service=leaderboard_service,
+        sync_service=sync_service,
+        auto_detect=auto_detect,
+        contest_calendar=contest_calendar,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[cfg.frontend_url],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    rate_buckets: Dict[str, Deque[float]] = defaultdict(deque)
+
+    @app.middleware("http")
+    async def security_and_rate_limit(request: Request, call_next):
+        if request.url.path.startswith("/api"):
+            now = time.monotonic()
+            client_ip = request.client.host if request.client else "unknown"
+            q = rate_buckets[client_ip]
+            while q and now - q[0] > 60.0:
+                q.popleft()
+            if len(q) >= 300:
+                return JSONResponse(
+                    status_code=429,
+                    content={"error": "Too many requests, please try again later."},
+                )
+            q.append(now)
+
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
+    @app.exception_handler(HTTPException)
+    async def http_exc_handler(_req: Request, exc: HTTPException):
+        detail = exc.detail if isinstance(exc.detail, str) else "Request failed"
+        return JSONResponse(status_code=exc.status_code, content={"error": detail})
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exc_handler(_req: Request, exc: RequestValidationError):
+        details = [
+            {
+                "path": ".".join(str(p) for p in err.get("loc", [])),
+                "message": err.get("msg", "Invalid value"),
+            }
+            for err in exc.errors()
+        ]
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Validation failed", "details": details},
+        )
+
+    @app.exception_handler(ConflictError)
+    async def conflict_exc_handler(_req: Request, exc: ConflictError):
+        return JSONResponse(status_code=409, content={"error": str(exc)})
+
+    @app.exception_handler(NotFoundError)
+    async def not_found_exc_handler(_req: Request, exc: NotFoundError):
+        return JSONResponse(status_code=404, content={"error": str(exc)})
+
+    @app.exception_handler(Exception)
+    async def generic_exc_handler(_req: Request, exc: Exception):
+        return JSONResponse(
+            status_code=500, content={"error": str(exc) or "Internal server error"}
+        )
+
+    @app.get("/api/health")
+    async def health():
+        return {
+            "status": "ok",
+            "storageDriver": cfg.storage_driver,
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+
+    @app.get("/api/docs.json")
+    async def docs_json():
+        return app.openapi()
+
+    for router in (
+        auth_router,
+        users_router,
+        mentors_router,
+        profiles_router,
+        potd_router,
+        analytics_router,
+        leaderboard_router,
+        notifications_router,
+        achievements_router,
+        admin_router,
+    ):
+        app.include_router(router)
+
+    return app

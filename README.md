@@ -1,27 +1,26 @@
 # ACM CodeHub
 
-Centralized Competitive Programming Management Platform for ACM chapters, built around the **ACM Core → Mentors → Members** organizational hierarchy with a pluggable GitHub/Local JSON storage engine.
+Centralized Competitive Programming Management Platform for ACM chapters, built around the **ACM Core → Mentors → Members** organizational hierarchy with a Python FastAPI backend, React + JavaScript + CSS frontend, and pluggable GitHub/Local JSON storage.
 
 ## Repository Layout
 
-- `apps/frontend` — React + TypeScript + Vite + Tailwind CSS + Recharts dark-mode UI
-- `apps/backend` — Node.js + Express + TypeScript REST API, RBAC, storage abstraction, and CP integrations
-- `apps/worker` — Standalone `node-cron` synchronization & reporting scheduler
-- `packages/shared` — Shared TypeScript types, scoring engine, and validation schemas
-- `docs/` — Architecture, API, and storage documentation
+- `apps/frontend` — React + JavaScript + Vite + CSS / Tailwind CSS + Recharts dark-mode UI
+- `apps/backend` — Python FastAPI REST API, Pydantic validation, RBAC, storage abstraction, and CP integrations
+- `apps/worker` — Standalone Python daily CP synchronization scheduler (`00:00 Asia/Kolkata`)
 - `../acm-codehub-data/` — Separate JSON data repository (used locally via `STORAGE_DRIVER=local`, ready to switch to `STORAGE_DRIVER=github`)
 
 ## Quick Start
 
 ```bash
 cd acm-codehub
+python3 -m pip install -r apps/backend/requirements.txt
 npm install
 npm run dev
 ```
 
 - Frontend: `http://localhost:5173`
 - Backend API: `http://localhost:4000/api`
-- OpenAPI Spec: `http://localhost:4000/api/docs.json`
+- OpenAPI Spec / Docs: `http://localhost:4000/api/docs` (`http://localhost:4000/api/docs.json`)
 
 ## Demo Accounts (Local Testing)
 
