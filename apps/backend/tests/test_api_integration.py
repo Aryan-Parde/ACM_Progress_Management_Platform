@@ -139,6 +139,7 @@ class TestApiIntegration(unittest.TestCase):
             storage_driver="local",
             data_dir=self.data_dir,
             auth_store_dir=self.auth_dir,
+            database_url="",
             github=GitHubConfig(token="", owner="", repo="", branch="main"),
             enable_cron=False,
             allow_live_cp_fetch=False,

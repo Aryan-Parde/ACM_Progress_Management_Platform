@@ -132,6 +132,18 @@ class StorageService(ABC):
     async def exists(self, file_path: str) -> bool:
         raise NotImplementedError
 
+    async def read_prefix_json(
+        self, dir_path: str
+    ) -> List[Tuple[str, Any]]:
+        """Read all JSON files under dir_path as sorted (path, parsed_data) pairs."""
+        files = [f for f in await self.list(dir_path) if f.endswith(".json")]
+        results = await asyncio.gather(*(self.read_json(f) for f in files))
+        return [
+            (f, res.data)
+            for f, res in zip(files, results)
+            if res is not None
+        ]
+
     async def update_json(
         self,
         file_path: str,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -7,10 +8,16 @@ import json
 import os
 import time
 import uuid
+from abc import ABC, abstractmethod
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from sqlalchemy import Engine, delete, select
+from sqlalchemy.orm import Session
+
+from ..config import AppConfig
+from ..db import AuthCredentialRow, RevokedTokenRow, create_db_engine, init_db
 from ..storage import WriteQueue
 
 
@@ -79,12 +86,113 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return False
 
 
-class AuthStore:
-    """Isolated authentication credential store outside acm-codehub-data."""
+class BaseAuthStore(ABC):
+    """Shared JWT signing/verification + credential contract."""
+
+    def __init__(self, jwt_secret: str) -> None:
+        self.jwt_secret = jwt_secret
+
+    def sign_token(
+        self, payload: Dict[str, Any], ttl_seconds: int = 86400 * 7
+    ) -> str:
+        full = {
+            **payload,
+            "jti": str(uuid.uuid4()),
+            "exp": int(time.time()) + ttl_seconds,
+        }
+        header_b64 = _b64url_encode(
+            json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode(
+                "utf-8"
+            )
+        )
+        body_b64 = _b64url_encode(
+            json.dumps(full, separators=(",", ":")).encode("utf-8")
+        )
+        sig_bytes = hmac.new(
+            self.jwt_secret.encode("utf-8"),
+            f"{header_b64}.{body_b64}".encode("utf-8"),
+            hashlib.sha256,
+        ).digest()
+        return f"{header_b64}.{body_b64}.{_b64url_encode(sig_bytes)}"
+
+    def _decode_verified_jwt(self, token: str) -> Optional[Dict[str, Any]]:
+        parts = token.split(".")
+        if len(parts) != 3:
+            return None
+        header_b64, body_b64, sig = parts
+        expected_bytes = hmac.new(
+            self.jwt_secret.encode("utf-8"),
+            f"{header_b64}.{body_b64}".encode("utf-8"),
+            hashlib.sha256,
+        ).digest()
+        expected_sig = _b64url_encode(expected_bytes)
+        if len(sig) != len(expected_sig) or not hmac.compare_digest(sig, expected_sig):
+            return None
+        try:
+            payload = json.loads(_b64url_decode(body_b64).decode("utf-8"))
+        except Exception:
+            return None
+        if int(payload.get("exp", 0)) < int(time.time()):
+            return None
+        return payload
+
+    @abstractmethod
+    async def has_any_credentials(self) -> bool:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def is_token_revoked(self, jti: str) -> bool:
+        raise NotImplementedError
+
+    async def verify_token(self, token: str) -> Optional[Dict[str, Any]]:
+        payload = self._decode_verified_jwt(token)
+        if payload is None:
+            return None
+        if await self.is_token_revoked(str(payload.get("jti", ""))):
+            return None
+        return payload
+
+    @abstractmethod
+    async def find_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def find_by_user_id(self, user_id: str) -> Optional[Dict[str, Any]]:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def upsert_credential(self, record: Dict[str, Any]) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def create_invite(self, user_id: str, email: str, role: str) -> str:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def accept_invite(
+        self, invite_token: str, password: str
+    ) -> Optional[Dict[str, Any]]:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def create_password_reset(self, email: str) -> Optional[str]:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def reset_password(self, token: str, new_password: str) -> bool:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def revoke_token(self, jti: str) -> None:
+        raise NotImplementedError
+
+
+class AuthStore(BaseAuthStore):
+    """Local file-backed authentication store outside acm-codehub-data."""
 
     def __init__(self, auth_store_dir: str, jwt_secret: str) -> None:
+        super().__init__(jwt_secret)
         self.file_path = Path(auth_store_dir) / "credentials.json"
-        self.jwt_secret = jwt_secret
         self.write_queue = WriteQueue()
 
     def _load(self) -> Dict[str, Any]:
@@ -99,20 +207,25 @@ class AuthStore:
         tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         tmp.replace(self.file_path)
 
+    async def has_any_credentials(self) -> bool:
+        return len(self._load().get("credentials", [])) > 0
+
+    async def is_token_revoked(self, jti: str) -> bool:
+        data = self._load()
+        return jti in data.get("revokedTokens", [])
+
     async def find_by_email(self, email: str) -> Optional[Dict[str, Any]]:
         data = self._load()
         target = email.strip().lower()
-        for c in data["credentials"]:
-            if c["email"].lower() == target:
-                return c
-        return None
+        return next(
+            (c for c in data["credentials"] if c["email"].lower() == target), None
+        )
 
     async def find_by_user_id(self, user_id: str) -> Optional[Dict[str, Any]]:
         data = self._load()
-        for c in data["credentials"]:
-            if c["userId"] == user_id:
-                return c
-        return None
+        return next(
+            (c for c in data["credentials"] if c["userId"] == user_id), None
+        )
 
     async def upsert_credential(self, record: Dict[str, Any]) -> None:
         async def _task() -> None:
@@ -166,7 +279,11 @@ class AuthStore:
             if not rec:
                 return None
             exp = rec.get("inviteExpiresAt")
-            if exp and time.time() > datetime.fromisoformat(exp.replace("Z", "+00:00")).timestamp():
+            if (
+                exp
+                and time.time()
+                > datetime.fromisoformat(exp.replace("Z", "+00:00")).timestamp()
+            ):
                 return None
             rec["passwordHash"] = hash_password(password)
             rec.pop("inviteToken", None)
@@ -211,7 +328,11 @@ class AuthStore:
             if not rec:
                 return False
             exp = rec.get("resetExpiresAt")
-            if exp and time.time() > datetime.fromisoformat(exp.replace("Z", "+00:00")).timestamp():
+            if (
+                exp
+                and time.time()
+                > datetime.fromisoformat(exp.replace("Z", "+00:00")).timestamp()
+            ):
                 return False
             rec["passwordHash"] = hash_password(new_password)
             rec.pop("resetToken", None)
@@ -221,54 +342,6 @@ class AuthStore:
             return True
 
         return await self.write_queue.enqueue("auth-store", _task)
-
-    def sign_token(
-        self, payload: Dict[str, Any], ttl_seconds: int = 86400 * 7
-    ) -> str:
-        full = {
-            **payload,
-            "jti": str(uuid.uuid4()),
-            "exp": int(time.time()) + ttl_seconds,
-        }
-        header_b64 = _b64url_encode(
-            json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode(
-                "utf-8"
-            )
-        )
-        body_b64 = _b64url_encode(
-            json.dumps(full, separators=(",", ":")).encode("utf-8")
-        )
-        sig_bytes = hmac.new(
-            self.jwt_secret.encode("utf-8"),
-            f"{header_b64}.{body_b64}".encode("utf-8"),
-            hashlib.sha256,
-        ).digest()
-        sig = _b64url_encode(sig_bytes)
-        return f"{header_b64}.{body_b64}.{sig}"
-
-    async def verify_token(self, token: str) -> Optional[Dict[str, Any]]:
-        parts = token.split(".")
-        if len(parts) != 3:
-            return None
-        header_b64, body_b64, sig = parts
-        expected_bytes = hmac.new(
-            self.jwt_secret.encode("utf-8"),
-            f"{header_b64}.{body_b64}".encode("utf-8"),
-            hashlib.sha256,
-        ).digest()
-        expected_sig = _b64url_encode(expected_bytes)
-        if len(sig) != len(expected_sig) or not hmac.compare_digest(sig, expected_sig):
-            return None
-        try:
-            payload = json.loads(_b64url_decode(body_b64).decode("utf-8"))
-        except Exception:
-            return None
-        if int(payload.get("exp", 0)) < int(time.time()):
-            return None
-        data = self._load()
-        if payload.get("jti") in data.get("revokedTokens", []):
-            return None
-        return payload
 
     async def revoke_token(self, jti: str) -> None:
         async def _task() -> None:
@@ -283,7 +356,245 @@ class AuthStore:
         await self.write_queue.enqueue("auth-store", _task)
 
 
-async def ensure_seed_auth_credentials(repo: Any, auth_store: AuthStore) -> None:
+class SqlAlchemyAuthStore(BaseAuthStore):
+    """Supabase / PostgreSQL-backed auth store using SQLAlchemy ORM."""
+
+    def __init__(
+        self, engine: Engine, jwt_secret: str, create_tables: bool = True
+    ) -> None:
+        super().__init__(jwt_secret)
+        self.engine = engine
+        if create_tables:
+            init_db(self.engine)
+
+    @staticmethod
+    def _to_dict(row: Optional[AuthCredentialRow]) -> Optional[Dict[str, Any]]:
+        if row is None:
+            return None
+        out: Dict[str, Any] = {
+            "userId": row.user_id,
+            "email": row.email,
+            "passwordHash": row.password_hash,
+            "role": row.role,
+            "emailVerified": row.email_verified,
+            "updatedAt": row.updated_at,
+        }
+        if row.invite_token:
+            out["inviteToken"] = row.invite_token
+        if row.invite_expires_at:
+            out["inviteExpiresAt"] = row.invite_expires_at
+        if row.reset_token:
+            out["resetToken"] = row.reset_token
+        if row.reset_expires_at:
+            out["resetExpiresAt"] = row.reset_expires_at
+        return out
+
+    async def has_any_credentials(self) -> bool:
+        def _query() -> bool:
+            with Session(self.engine) as session:
+                return (
+                    session.execute(select(AuthCredentialRow.user_id).limit(1)).first()
+                    is not None
+                )
+
+        return await asyncio.to_thread(_query)
+
+    async def is_token_revoked(self, jti: str) -> bool:
+        def _query() -> bool:
+            with Session(self.engine) as session:
+                return session.get(RevokedTokenRow, jti) is not None
+
+        return await asyncio.to_thread(_query)
+
+    async def find_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        target = email.strip().lower()
+
+        def _query() -> Optional[Dict[str, Any]]:
+            with Session(self.engine) as session:
+                row = session.execute(
+                    select(AuthCredentialRow).where(AuthCredentialRow.email == target)
+                ).scalar_one_or_none()
+                return self._to_dict(row)
+
+        return await asyncio.to_thread(_query)
+
+    async def find_by_user_id(self, user_id: str) -> Optional[Dict[str, Any]]:
+        def _query() -> Optional[Dict[str, Any]]:
+            with Session(self.engine) as session:
+                return self._to_dict(session.get(AuthCredentialRow, user_id))
+
+        return await asyncio.to_thread(_query)
+
+    async def upsert_credential(self, record: Dict[str, Any]) -> None:
+        def _write() -> None:
+            with Session(self.engine) as session:
+                with session.begin():
+                    row = session.get(AuthCredentialRow, record["userId"])
+                    if row is None:
+                        row = AuthCredentialRow(
+                            user_id=record["userId"],
+                            email=record["email"].strip().lower(),
+                            password_hash=record.get("passwordHash", ""),
+                            role=record["role"],
+                            invite_token=record.get("inviteToken"),
+                            invite_expires_at=record.get("inviteExpiresAt"),
+                            reset_token=record.get("resetToken"),
+                            reset_expires_at=record.get("resetExpiresAt"),
+                            email_verified=bool(record.get("emailVerified", False)),
+                            updated_at=record.get("updatedAt") or _utc_now_iso(),
+                        )
+                        session.add(row)
+                    else:
+                        row.email = record["email"].strip().lower()
+                        row.password_hash = record.get("passwordHash", "")
+                        row.role = record["role"]
+                        row.invite_token = record.get("inviteToken")
+                        row.invite_expires_at = record.get("inviteExpiresAt")
+                        row.reset_token = record.get("resetToken")
+                        row.reset_expires_at = record.get("resetExpiresAt")
+                        row.email_verified = bool(record.get("emailVerified", False))
+                        row.updated_at = record.get("updatedAt") or _utc_now_iso()
+
+        await asyncio.to_thread(_write)
+
+    async def create_invite(self, user_id: str, email: str, role: str) -> str:
+        token = os.urandom(24).hex()
+        expires_at = (
+            (datetime.now(timezone.utc) + timedelta(days=7))
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        await self.upsert_credential(
+            {
+                "userId": user_id,
+                "email": email.lower(),
+                "passwordHash": "",
+                "role": role,
+                "inviteToken": token,
+                "inviteExpiresAt": expires_at,
+                "emailVerified": False,
+                "updatedAt": _utc_now_iso(),
+            }
+        )
+        return token
+
+    async def accept_invite(
+        self, invite_token: str, password: str
+    ) -> Optional[Dict[str, Any]]:
+        def _write() -> Optional[Dict[str, Any]]:
+            with Session(self.engine) as session:
+                with session.begin():
+                    row = session.execute(
+                        select(AuthCredentialRow).where(
+                            AuthCredentialRow.invite_token == invite_token
+                        )
+                    ).scalar_one_or_none()
+                    if row is None:
+                        return None
+                    if (
+                        row.invite_expires_at
+                        and time.time()
+                        > datetime.fromisoformat(
+                            row.invite_expires_at.replace("Z", "+00:00")
+                        ).timestamp()
+                    ):
+                        return None
+                    row.password_hash = hash_password(password)
+                    row.invite_token = None
+                    row.invite_expires_at = None
+                    row.email_verified = True
+                    row.updated_at = _utc_now_iso()
+                    return self._to_dict(row)
+
+        return await asyncio.to_thread(_write)
+
+    async def create_password_reset(self, email: str) -> Optional[str]:
+        target = email.strip().lower()
+
+        def _write() -> Optional[str]:
+            with Session(self.engine) as session:
+                with session.begin():
+                    row = session.execute(
+                        select(AuthCredentialRow).where(
+                            AuthCredentialRow.email == target
+                        )
+                    ).scalar_one_or_none()
+                    if row is None:
+                        return None
+                    token = os.urandom(20).hex()
+                    row.reset_token = token
+                    row.reset_expires_at = (
+                        (datetime.now(timezone.utc) + timedelta(hours=1))
+                        .isoformat()
+                        .replace("+00:00", "Z")
+                    )
+                    row.updated_at = _utc_now_iso()
+                    return token
+
+        return await asyncio.to_thread(_write)
+
+    async def reset_password(self, token: str, new_password: str) -> bool:
+        def _write() -> bool:
+            with Session(self.engine) as session:
+                with session.begin():
+                    row = session.execute(
+                        select(AuthCredentialRow).where(
+                            AuthCredentialRow.reset_token == token
+                        )
+                    ).scalar_one_or_none()
+                    if row is None:
+                        return False
+                    if (
+                        row.reset_expires_at
+                        and time.time()
+                        > datetime.fromisoformat(
+                            row.reset_expires_at.replace("Z", "+00:00")
+                        ).timestamp()
+                    ):
+                        return False
+                    row.password_hash = hash_password(new_password)
+                    row.reset_token = None
+                    row.reset_expires_at = None
+                    row.updated_at = _utc_now_iso()
+                    return True
+
+        return await asyncio.to_thread(_write)
+
+    async def revoke_token(self, jti: str) -> None:
+        def _write() -> None:
+            with Session(self.engine) as session:
+                with session.begin():
+                    if session.get(RevokedTokenRow, jti) is None:
+                        session.add(
+                            RevokedTokenRow(
+                                jti=jti, revoked_at=datetime.now(timezone.utc)
+                            )
+                        )
+                    # Prune oldest beyond 500
+                    keep_sub = (
+                        select(RevokedTokenRow.jti)
+                        .order_by(RevokedTokenRow.revoked_at.desc())
+                        .limit(500)
+                    )
+                    session.execute(
+                        delete(RevokedTokenRow).where(
+                            RevokedTokenRow.jti.notin_(keep_sub)
+                        )
+                    )
+
+        await asyncio.to_thread(_write)
+
+
+def create_auth_store(config: AppConfig) -> BaseAuthStore:
+    if config.storage_driver == "supabase":
+        engine = create_db_engine(config.database_url)
+        return SqlAlchemyAuthStore(engine, config.jwt_secret)
+    return AuthStore(config.auth_store_dir, config.jwt_secret)
+
+
+async def ensure_seed_auth_credentials(repo: Any, auth_store: BaseAuthStore) -> None:
+    if isinstance(auth_store, SqlAlchemyAuthStore) and await auth_store.has_any_credentials():
+        return
     users = await repo.get_all_users()
     default_hash = hash_password("CodeHub@123")
     now = _utc_now_iso()

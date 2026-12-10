@@ -8,7 +8,11 @@ from typing import Literal, Optional
 from dotenv import load_dotenv
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(BACKEND_ROOT / ".env")
+REPO_ROOT = BACKEND_ROOT.parent.parent
+
+# Load root .env.local (e.g. from `vercel env pull`) and backend .env if present
+load_dotenv(REPO_ROOT / ".env.local", override=False)
+load_dotenv(BACKEND_ROOT / ".env", override=False)
 
 
 @dataclass
@@ -25,12 +29,15 @@ class AppConfig:
     node_env: str
     frontend_url: str
     jwt_secret: str
-    storage_driver: Literal["local", "github"]
+    storage_driver: Literal["local", "github", "supabase"]
     data_dir: str
     auth_store_dir: str
     github: GitHubConfig
     enable_cron: bool
     allow_live_cp_fetch: bool
+    database_url: str = ""
+    upstash_redis_rest_url: str = ""
+    upstash_redis_rest_token: str = ""
 
 
 def load_config(overrides: Optional[dict] = None) -> AppConfig:
@@ -51,17 +58,40 @@ def load_config(overrides: Optional[dict] = None) -> AppConfig:
     else:
         auth_store_dir = str((BACKEND_ROOT / ".auth-store").resolve())
 
+    database_url = (
+        os.getenv("DATABASE_URL")
+        or os.getenv("POSTGRES_URL")
+        or os.getenv("POSTGRES_PRISMA_URL")
+        or os.getenv("POSTGRES_URL_NON_POOLING")
+        or ""
+    )
+
+    raw_driver = (os.getenv("STORAGE_DRIVER") or "").strip().lower()
+    if raw_driver == "github":
+        storage_driver: Literal["local", "github", "supabase"] = "github"
+    elif raw_driver in ("supabase", "postgres", "postgresql"):
+        storage_driver = "supabase"
+    elif raw_driver == "local":
+        storage_driver = "local"
+    else:
+        storage_driver = "supabase" if database_url else "local"
+
+    prod_url = os.getenv("VERCEL_PROJECT_PRODUCTION_URL")
+    default_frontend = f"https://{prod_url}" if prod_url else "http://localhost:5173"
     default_cron = "false" if is_vercel else "true"
     cfg = AppConfig(
         port=int(os.getenv("PORT", "4000")),
-        node_env=os.getenv("NODE_ENV", "development"),
-        frontend_url=os.getenv("FRONTEND_URL", "http://localhost:5173"),
-        jwt_secret=os.getenv(
-            "JWT_SECRET", "dev-acm-codehub-secret-change-in-production"
+        node_env=os.getenv("NODE_ENV", "production" if is_vercel else "development"),
+        frontend_url=os.getenv("FRONTEND_URL", default_frontend),
+        jwt_secret=(
+            os.getenv("JWT_SECRET")
+            or os.getenv("SUPABASE_JWT_SECRET")
+            or "dev-acm-codehub-secret-change-in-production"
         ),
-        storage_driver="github" if os.getenv("STORAGE_DRIVER") == "github" else "local",
+        storage_driver=storage_driver,
         data_dir=data_dir,
         auth_store_dir=auth_store_dir,
+        database_url=database_url,
         github=GitHubConfig(
             token=os.getenv("GITHUB_TOKEN", ""),
             owner=os.getenv("GITHUB_OWNER", ""),
@@ -70,6 +100,16 @@ def load_config(overrides: Optional[dict] = None) -> AppConfig:
         ),
         enable_cron=os.getenv("ENABLE_CRON", default_cron).lower() != "false",
         allow_live_cp_fetch=os.getenv("ALLOW_LIVE_CP_FETCH", "false").lower() == "true",
+        upstash_redis_rest_url=(
+            os.getenv("UPSTASH_REDIS_REST_URL")
+            or os.getenv("KV_REST_API_URL")
+            or ""
+        ).strip(),
+        upstash_redis_rest_token=(
+            os.getenv("UPSTASH_REDIS_REST_TOKEN")
+            or os.getenv("KV_REST_API_TOKEN")
+            or ""
+        ).strip(),
     )
     if overrides:
         for k, v in overrides.items():

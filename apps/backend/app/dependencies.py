@@ -1,19 +1,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, Optional
 
 from fastapi import Depends, HTTPException, Request
 
 from .config import AppConfig
 from .services import (
     AuditService,
-    AuthStore,
+    BaseAuthStore,
     ContestCalendarService,
     DataRepository,
     LeaderboardService,
     PotdAutoDetectService,
     SyncService,
+    UpstashRedisClient,
 )
 from .storage import StorageService
 
@@ -31,13 +32,14 @@ class AuthContext:
 class AppState:
     config: AppConfig
     storage: StorageService
-    auth_store: AuthStore
+    auth_store: BaseAuthStore
     repo: DataRepository
     audit: AuditService
     leaderboard_service: LeaderboardService
     sync_service: SyncService
     auto_detect: PotdAutoDetectService
     contest_calendar: ContestCalendarService
+    redis_client: Optional[UpstashRedisClient] = None
     last_manual_sync_ms: Dict[str, float] = field(default_factory=dict)
 
 

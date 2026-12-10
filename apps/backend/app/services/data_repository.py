@@ -40,9 +40,8 @@ class DataRepository:
         )
 
     async def get_members(self) -> List[Dict[str, Any]]:
-        files = [f for f in await self.storage.list("users/members") if f.endswith(".json")]
-        results = await asyncio.gather(*(self.storage.read_json(f) for f in files))
-        return [r.data for r in results if r is not None]
+        items = await self.storage.read_prefix_json("users/members")
+        return [data for _path, data in items]
 
     async def get_member_by_id(self, member_id: str) -> Optional[Dict[str, Any]]:
         res = await self.storage.read_json(f"users/members/{member_id}.json")
@@ -278,15 +277,10 @@ class DataRepository:
         )
 
     async def get_member_snapshots(self, member_id: str) -> List[Dict[str, Any]]:
-        files = sorted(
-            f for f in await self.storage.list("statistics/snapshots") if f.endswith(".json")
-        )
-        results = await asyncio.gather(*(self.storage.read_json(f) for f in files))
+        items = await self.storage.read_prefix_json("statistics/snapshots")
         out: List[Dict[str, Any]] = []
-        for r in results:
-            if not r:
-                continue
-            for snap in r.data:
+        for _path, rows in items:
+            for snap in rows or []:
                 if snap.get("memberId") == member_id:
                     out.append(snap)
         return sorted(out, key=lambda s: str(s.get("date", "")))

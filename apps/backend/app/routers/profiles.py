@@ -421,6 +421,15 @@ async def sync_member_profile(
 
     if auth.role == "member":
         prev_ms = state.last_manual_sync_ms.get(target_id)
+        if state.redis_client and state.redis_client.enabled:
+            raw_prev = await state.redis_client.get(
+                state.redis_client.key("sync", "cd", target_id)
+            )
+            if raw_prev is not None:
+                try:
+                    prev_ms = float(raw_prev)
+                except ValueError:
+                    pass
         if prev_ms is not None:
             elapsed = time.time() * 1000.0 - prev_ms
             if 0 <= elapsed < MANUAL_SYNC_COOLDOWN_MS:
@@ -436,7 +445,14 @@ async def sync_member_profile(
 
     result = await state.sync_service.sync_member(target_id)
     if auth.role == "member":
-        state.last_manual_sync_ms[target_id] = time.time() * 1000.0
+        now_ms = time.time() * 1000.0
+        state.last_manual_sync_ms[target_id] = now_ms
+        if state.redis_client and state.redis_client.enabled:
+            await state.redis_client.set(
+                state.redis_client.key("sync", "cd", target_id),
+                str(now_ms),
+                ex=int(MANUAL_SYNC_COOLDOWN_MS / 1000),
+            )
     await state.audit.log(
         auth.user, "profiles.sync", "member", target_id, {"success": result["success"]}
     )

@@ -28,12 +28,14 @@ from .routers import (
 )
 from .services import (
     AuditService,
-    AuthStore,
+    BaseAuthStore,
     ContestCalendarService,
     DataRepository,
     LeaderboardService,
     PotdAutoDetectService,
     SyncService,
+    UpstashRedisClient,
+    create_auth_store,
     ensure_seed_auth_credentials,
 )
 from .storage import ConflictError, NotFoundError, StorageService, create_storage_service
@@ -65,11 +67,16 @@ async def _daily_sync_loop(sync_service: SyncService) -> None:
 def create_app(
     config: Optional[AppConfig] = None,
     storage: Optional[StorageService] = None,
-    auth_store: Optional[AuthStore] = None,
+    auth_store: Optional[BaseAuthStore] = None,
+    redis_client: Optional[UpstashRedisClient] = None,
 ) -> FastAPI:
     cfg = config or load_config()
-    store = storage or create_storage_service(cfg)
-    auth = auth_store or AuthStore(cfg.auth_store_dir, cfg.jwt_secret)
+    redis = redis_client or UpstashRedisClient(
+        cfg.upstash_redis_rest_url,
+        cfg.upstash_redis_rest_token,
+    )
+    store = storage or create_storage_service(cfg, redis_client=redis)
+    auth = auth_store or create_auth_store(cfg)
     repo = DataRepository(store)
     audit = AuditService(repo)
     leaderboard_service = LeaderboardService(repo)
@@ -94,6 +101,7 @@ def create_app(
                     await cron_task
                 except asyncio.CancelledError:
                     pass
+            await redis.aclose()
 
     app = FastAPI(
         title="ACM CodeHub API",
@@ -117,11 +125,22 @@ def create_app(
         sync_service=sync_service,
         auto_detect=auto_detect,
         contest_calendar=contest_calendar,
+        redis_client=redis,
     )
+
+    import os as _os
+
+    allowed_origins = [cfg.frontend_url]
+    for _env_key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+        _host = _os.getenv(_env_key)
+        if _host:
+            _origin = f"https://{_host}"
+            if _origin not in allowed_origins:
+                allowed_origins.append(_origin)
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[cfg.frontend_url],
+        allow_origins=allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -132,17 +151,35 @@ def create_app(
     @app.middleware("http")
     async def security_and_rate_limit(request: Request, call_next):
         if request.url.path.startswith("/api"):
-            now = time.monotonic()
-            client_ip = request.client.host if request.client else "unknown"
-            q = rate_buckets[client_ip]
-            while q and now - q[0] > 60.0:
-                q.popleft()
-            if len(q) >= 300:
-                return JSONResponse(
-                    status_code=429,
-                    content={"error": "Too many requests, please try again later."},
+            forwarded_for = request.headers.get("x-forwarded-for") or ""
+            client_ip = forwarded_for.split(",")[0].strip() or (
+                request.client.host if request.client else "unknown"
+            )
+            if redis.enabled:
+                allowed, _remaining, reset_in = await redis.check_rate_limit(
+                    f"ip:{client_ip}", limit=300, window_seconds=60
                 )
-            q.append(now)
+                if not allowed:
+                    return JSONResponse(
+                        status_code=429,
+                        headers={"Retry-After": str(reset_in)},
+                        content={
+                            "error": "Too many requests, please try again later."
+                        },
+                    )
+            else:
+                now = time.monotonic()
+                q = rate_buckets[client_ip]
+                while q and now - q[0] > 60.0:
+                    q.popleft()
+                if len(q) >= 300:
+                    return JSONResponse(
+                        status_code=429,
+                        content={
+                            "error": "Too many requests, please try again later."
+                        },
+                    )
+                q.append(now)
 
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -185,9 +222,13 @@ def create_app(
 
     @app.get("/api/health")
     async def health():
+        redis_status = "disabled"
+        if redis.enabled:
+            redis_status = "connected" if await redis.ping() else "degraded"
         return {
             "status": "ok",
             "storageDriver": cfg.storage_driver,
+            "redis": redis_status,
             "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
 

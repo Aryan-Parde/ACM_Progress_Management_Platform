@@ -1,6 +1,9 @@
 from .audit_service import AuditService
 from .auth_store import (
     AuthStore,
+    BaseAuthStore,
+    SqlAlchemyAuthStore,
+    create_auth_store,
     ensure_seed_auth_credentials,
     hash_password,
     verify_password,
@@ -15,11 +18,15 @@ from .potd_auto_detect import (
     extract_leetcode_slug,
     find_matching_submission_for_potd,
 )
+from .redis_client import UpstashRedisClient
 from .sync_service import SyncService
 
 __all__ = [
     "AuditService",
     "AuthStore",
+    "BaseAuthStore",
+    "SqlAlchemyAuthStore",
+    "create_auth_store",
     "ensure_seed_auth_credentials",
     "hash_password",
     "verify_password",
@@ -32,4 +39,5 @@ __all__ = [
     "extract_codechef_code",
     "ContestCalendarService",
     "SyncService",
+    "UpstashRedisClient",
 ]
