@@ -9,7 +9,6 @@ const lazyNamed = (loader, name) => lazy(() => loader().then((m) => ({ default: 
 const PotdPage = lazyNamed(() => import('./pages/PotdPage'), 'PotdPage');
 const ProgressAndProfilesPage = lazyNamed(() => import('./pages/ProgressAndProfilesPage'), 'ProgressAndProfilesPage');
 const LeaderboardPage = lazyNamed(() => import('./pages/LeaderboardPage'), 'LeaderboardPage');
-const AchievementsPage = lazyNamed(() => import('./pages/AchievementsAndSettingsPage'), 'AchievementsPage');
 const SettingsPage = lazyNamed(() => import('./pages/AchievementsAndSettingsPage'), 'SettingsPage');
 const MentorDashboardPage = lazyNamed(() => import('./pages/MentorDashboardPage'), 'MentorDashboardPage');
 const CoreDashboardPage = lazyNamed(() => import('./pages/CoreDashboardPage'), 'CoreDashboardPage');
@@ -32,9 +31,6 @@ function AppShell() {
         }
         if (activeNav === 'leaderboard' && user.role === 'core') {
             return <LeaderboardPage />;
-        }
-        if (activeNav === 'achievements') {
-            return <AchievementsPage />;
         }
         if (activeNav === 'settings') {
             return <SettingsPage />;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Award, Bell, Calendar, CalendarDays, CheckCheck, Code2, Flame, GraduationCap, LayoutDashboard, LogOut, Menu, ScrollText, Settings, Shield, Sliders, Trophy, UserCheck, Users, X, } from 'lucide-react';
+import { Bell, Calendar, CalendarDays, CheckCheck, Code2, Flame, GraduationCap, LayoutDashboard, LogOut, Menu, ScrollText, Settings, Shield, Sliders, Trophy, UserCheck, Users, X, } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
 const NAV_BY_ROLE = {
@@ -9,7 +9,6 @@ const NAV_BY_ROLE = {
         { key: 'progress', label: 'My Progress', icon: <Code2 className="h-4 w-4"/> },
         { key: 'profiles', label: 'My Profiles', icon: <UserCheck className="h-4 w-4"/> },
         { key: 'contest-calendar', label: 'Contest Calendar', icon: <Calendar className="h-4 w-4"/> },
-        { key: 'achievements', label: 'Achievements', icon: <Award className="h-4 w-4"/> },
         { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4"/> },
     ],
     mentor: [
@@ -90,7 +89,6 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
             { key: 'potd', label: 'My Daily POTD', icon: <Flame className="h-4 w-4"/> },
             { key: 'progress', label: 'My Progress', icon: <Code2 className="h-4 w-4"/> },
             { key: 'profiles', label: 'My Profiles', icon: <UserCheck className="h-4 w-4"/> },
-            { key: 'achievements', label: 'Achievements', icon: <Award className="h-4 w-4"/> },
             { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4"/> },
         ]
         : NAV_BY_ROLE[user.role];

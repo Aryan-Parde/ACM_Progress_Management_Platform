@@ -1,46 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Award, CheckCircle2, Lock, Save } from 'lucide-react';
+import { useState } from 'react';
+import { Save } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { GlimpseCard } from '../components/GlimpseCard';
-export function AchievementsPage() {
-    const [items, setItems] = useState([]);
-    useEffect(() => {
-        apiRequest('/achievements').then((r) => setItems(r.achievements));
-    }, []);
-    return (<div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Achievements &amp; Badges</h1>
-        <p className="text-sm text-zinc-400">
-          Milestones earned automatically from POTD streaks and competitive
-          programming progress.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((a, idx) => (<GlimpseCard key={a.id} delayMs={(idx % 6) * 200} className={`p-5 transition ${a.unlocked ? '' : 'opacity-75'}`}>
-            <div className="flex items-start justify-between">
-              <div className={`rounded-lg p-2.5 ${a.unlocked
-                ? 'bg-emerald-500/20 text-emerald-300'
-                : 'bg-zinc-800 text-zinc-500'}`}>
-                {a.unlocked ? (<Award className="h-5 w-5"/>) : (<Lock className="h-5 w-5"/>)}
-              </div>
-              {a.unlocked && (<span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                  <CheckCircle2 className="h-3 w-3"/>
-                  Unlocked
-                </span>)}
-            </div>
-            <h3 className="mt-3 text-base font-semibold text-white">
-              {a.title}
-            </h3>
-            <p className="mt-1 text-xs text-zinc-400">{a.description}</p>
-            {a.unlockedAt && (<p className="font-num mt-2 text-[11px] text-emerald-400">
-                Earned {a.unlockedAt.slice(0, 10)}
-              </p>)}
-          </GlimpseCard>))}
-      </div>
-    </div>);
-}
 export function SettingsPage() {
     const { user, refreshUser } = useAuth();
     const [name, setName] = useState(user?.name ?? '');
