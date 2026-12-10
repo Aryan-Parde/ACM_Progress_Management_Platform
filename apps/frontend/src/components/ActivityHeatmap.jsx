@@ -42,7 +42,7 @@ function toUtcDateKey(raw) {
         ? new Date(parsed).toISOString().slice(0, 10)
         : null;
 }
-function buildCombinedActivity({ calendar, cpProfile, contests, submissions, }) {
+export function buildCombinedActivity({ calendar, cpProfile, contests, submissions, }) {
     const byDate = {};
     const ensure = (date) => {
         if (!byDate[date]) {

@@ -203,7 +203,10 @@ class SyncService:
             m for m in await self.repo.get_members() if m.get("status") == "active"
         ]
         results = []
-        for m in members:
+        for i, m in enumerate(members):
+            # Space members out so CodeChef/LeetCode don't rate-limit the server.
+            if i and self.allow_live_cp_fetch:
+                await asyncio.sleep(1.5)
             results.append(await self._sync_member_internal(m["id"]))
 
         await self._refresh_snapshots_for_today()

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Activity, BadgeCheck, CalendarClock, Code2, ExternalLink, Flame, Link2, Megaphone, } from 'lucide-react';
+import { BadgeCheck, CalendarClock, ExternalLink, Flame, Link2, Megaphone, } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
-import { ActivityHeatmap, computeCombinedActivityStats, } from '../components/ActivityHeatmap';
+import { computeCombinedActivityStats, } from '../components/ActivityHeatmap';
+import { CodingActivityOverview } from '../components/CodingActivityOverview';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { PotdRevealControls } from '../components/PotdRevealControls';
 import { SyncButton } from '../components/SyncButton';
@@ -86,9 +87,6 @@ export function MemberDashboardPage({ onNavigate, }) {
       </div>);
     }
     const cp = profileData.cpProfile;
-    const totalCpSolved = (cp?.leetcode?.totalSolved ?? 0) +
-        (cp?.codeforces?.solvedCount ?? 0) +
-        (cp?.codechef?.solvedCount ?? 0);
     const { currentStreak, totalActiveDays } = computeCombinedActivityStats({
         cpProfile: cp,
         contests: profileData.contests,
@@ -133,9 +131,11 @@ export function MemberDashboardPage({ onNavigate, }) {
           {syncError}
         </div>)}
 
+      {/* Coding activity across all connected platforms */}
+      <CodingActivityOverview cpProfile={cp} contests={profileData.contests} submissions={profileData.submissions}/>
+
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Total Questions Solved" value={totalCpSolved} icon={<Code2 className="h-5 w-5"/>} accent="cyan"/>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="Verified POTDs" value={profileData.acmStats.potdsVerified} sublabel={`${profileData.acmStats.potdsSubmitted} submitted total`} icon={<BadgeCheck className="h-5 w-5"/>} accent="emerald"/>
         <StatCard label="Current Streak" value={`${currentStreak}d`} sublabel={`Total active days: ${totalActiveDays}`} icon={<Flame className="h-5 w-5"/>} accent="amber"/>
         <StatCard label="Next Upcoming Contest" value={nextContest
@@ -242,18 +242,8 @@ export function MemberDashboardPage({ onNavigate, }) {
         </GlimpseCard>
       </div>
 
-      {/* Heatmap + Notices */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <GlimpseCard delayMs={700} className="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <Activity className="h-4 w-4 text-emerald-400"/>
-            <h2 className="text-base font-semibold text-white">
-              Daily Activity Heatmap
-            </h2>
-          </div>
-          <ActivityHeatmap cpProfile={cp} contests={profileData.contests} submissions={profileData.submissions}/>
-        </GlimpseCard>
-
+      {/* Notices */}
+      <div>
         <GlimpseCard delayMs={1000} className="p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">

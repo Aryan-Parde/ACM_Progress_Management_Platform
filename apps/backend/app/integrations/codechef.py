@@ -10,6 +10,8 @@ from urllib.parse import quote
 
 import httpx
 
+from .solved_history import merge_solved_history
+
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -270,11 +272,49 @@ def parse_codechef_profile_html(
             "recentAccepted": (
                 recent_accepted if recent_accepted is not None else ex.get("recentAccepted")
             ),
+            "solvedByDate": merge_solved_history(
+                ex.get("solvedByDate"),
+                [
+                    {
+                        "id": r["problemCode"],
+                        "title": r["problemCode"],
+                        "url": f"https://www.codechef.com/problems/{r['problemCode']}",
+                        "submissionUrl": r.get("url"),
+                        "lang": r.get("lang"),
+                        "timestamp": r.get("timestamp"),
+                    }
+                    for r in (recent_accepted or [])
+                    if r.get("problemCode")
+                ],
+            ),
             "lastSyncedAt": _utc_now_iso(),
             "syncStatus": "ok",
         },
         "contests": contests,
     }
+
+
+async def _get_politely(
+    client: httpx.AsyncClient, url: str, attempts: int = 3, max_wait_s: float = 6.0
+) -> Any:
+    """GET that backs off on HTTP 429 (using Retry-After when given).
+    Returns the response, or the exception if the request itself failed."""
+    res: Any = None
+    for attempt in range(attempts):
+        try:
+            res = await client.get(url)
+        except Exception as err:  # network error / timeout
+            res = err
+            if attempt == attempts - 1:
+                return res
+            await asyncio.sleep(1.5 * (attempt + 1))
+            continue
+        if res.status_code != 429 or attempt == attempts - 1:
+            return res
+        retry_after = res.headers.get("retry-after", "")
+        wait = float(retry_after) if retry_after.isdigit() else 2.0 * (attempt + 1)
+        await asyncio.sleep(min(wait, max_wait_s))
+    return res
 
 
 class CodeChefClient:
@@ -320,21 +360,16 @@ class CodeChefClient:
             "Accept": "text/html,application/xhtml+xml,application/json",
         }
         enc = quote(username, safe="")
+        # CodeChef rate-limits cloud IPs (HTTP 429) quickly, so requests are sent
+        # one at a time, honour Retry-After, and a blocked profile page does not
+        # throw away the recent-submissions data.
         async with httpx.AsyncClient(timeout=12.0, headers=headers) as client:
-            profile_task = client.get(f"https://www.codechef.com/users/{enc}")
-            recent_task = client.get(
-                f"https://www.codechef.com/recent/user?user_handle={enc}&page=0"
-            )
-            profile_res, recent_res = await asyncio.gather(
-                profile_task, recent_task, return_exceptions=True
+            profile_res = await _get_politely(client, f"https://www.codechef.com/users/{enc}")
+            await asyncio.sleep(0.6)
+            recent_res = await _get_politely(
+                client, f"https://www.codechef.com/recent/user?user_handle={enc}&page=0"
             )
 
-        if isinstance(profile_res, Exception):
-            raise profile_res
-        if profile_res.status_code >= 400:
-            raise RuntimeError(f"CodeChef profile HTTP {profile_res.status_code}")
-
-        html = profile_res.text
         recent_accepted: Optional[List[Dict[str, Any]]] = None
         recent_calendar: Optional[Dict[str, int]] = None
         if not isinstance(recent_res, Exception) and recent_res.status_code < 400:
@@ -346,6 +381,32 @@ class CodeChefClient:
             except Exception:
                 pass
 
+        profile_error: Optional[str] = None
+        if isinstance(profile_res, Exception):
+            profile_error = f"CodeChef unreachable ({type(profile_res).__name__})"
+        elif profile_res.status_code == 429:
+            profile_error = (
+                "CodeChef is rate-limiting the server (429). Try again in a few minutes"
+            )
+        elif profile_res.status_code == 404:
+            raise RuntimeError(f'CodeChef user "{username}" not found')
+        elif profile_res.status_code >= 400:
+            profile_error = f"CodeChef profile HTTP {profile_res.status_code}"
+
+        if profile_error:
+            # Nothing usable at all: let the sync keep the previous stats.
+            if recent_accepted is None or not existing:
+                if isinstance(profile_res, Exception):
+                    raise profile_res
+                raise RuntimeError(profile_error)
+            # Profile blocked but recent activity arrived: update what we can.
+            result = parse_codechef_profile_html(
+                "", username, member_id, existing, recent_accepted, recent_calendar
+            )
+            result["stats"]["syncStatus"] = "error"
+            result["stats"]["lastError"] = f"{profile_error}; rating and rank not refreshed"
+            return result
+
         return parse_codechef_profile_html(
-            html, username, member_id, existing, recent_accepted, recent_calendar
+            profile_res.text, username, member_id, existing, recent_accepted, recent_calendar
         )
