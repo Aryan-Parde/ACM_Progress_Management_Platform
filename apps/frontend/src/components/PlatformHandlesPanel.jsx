@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, BadgeCheck, ChevronRight, Clock, Loader2, Trash2 } from 'lucide-react';
 import { GlimpseCard } from './GlimpseCard';
+import { PlatformLogo } from './PlatformLogo';
 
 /**
  * Platform rows, grouped by category. To add a platform later, add an entry
@@ -8,7 +9,7 @@ import { GlimpseCard } from './GlimpseCard';
  */
 // `profileKey` is set only for platforms whose stats are synced; the rest are saved as links.
 const link = (key, name, prefix, monogram, tile) => ({ key, name, prefix, monogram, tile });
-const PLATFORM_GROUPS = [
+export const PLATFORM_GROUPS = [
     {
         title: 'Development',
         platforms: [
@@ -77,7 +78,7 @@ function timeAgo(iso) {
     return `${Math.floor(sec / 86400)} d ago`;
 }
 /** Sync state of one synced platform row: 'ok' | 'error' | 'pending'. */
-function rowSyncState(p, saved, cpProfile, syncErrors) {
+export function rowSyncState(p, saved, cpProfile, syncErrors) {
     if (!p.profileKey)
         return { state: 'ok', note: null };
     const stats = cpProfile?.[p.profileKey];
@@ -157,9 +158,7 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
                 return (<div key={p.key} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(150px,200px)_1fr_auto] sm:gap-4">
                   {/* Name */}
                   <a href={saved ? p.prefix + saved : undefined} target="_blank" rel="noreferrer" className={`group flex items-center gap-3 ${saved ? 'cursor-pointer' : 'pointer-events-none'}`}>
-                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold ring-1 ${p.tile}`}>
-                      {p.monogram}
-                    </span>
+                    <PlatformLogo platform={p}/>
                     <span className="font-medium text-zinc-100 group-hover:text-white">
                       {p.name}
                     </span>

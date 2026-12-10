@@ -85,7 +85,10 @@ def create_app(
     )
     auto_detect = PotdAutoDetectService(repo, audit)
     contest_calendar = ContestCalendarService(
-        repo, cfg.allow_live_cp_fetch, enable_cache=cfg.enable_cache
+        repo,
+        cfg.allow_live_cp_fetch,
+        enable_cache=cfg.enable_cache,
+        redis_client=redis,
     )
 
     @asynccontextmanager

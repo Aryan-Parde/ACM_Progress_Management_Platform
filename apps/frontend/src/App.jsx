@@ -1,16 +1,20 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DashboardLayout } from './layouts/DashboardLayout';
 import { LoginPage } from './pages/LoginPage';
 import { MemberDashboardPage } from './pages/MemberDashboardPage';
-import { PotdPage } from './pages/PotdPage';
-import { ProgressAndProfilesPage } from './pages/ProgressAndProfilesPage';
-import { LeaderboardPage } from './pages/LeaderboardPage';
-import { AchievementsPage, SettingsPage, } from './pages/AchievementsAndSettingsPage';
-import { MentorDashboardPage } from './pages/MentorDashboardPage';
-import { CoreDashboardPage } from './pages/CoreDashboardPage';
-import { ContestAttendancePage } from './pages/ContestAttendancePage';
-import { ContestCalendarPage } from './pages/ContestCalendarPage';
+// Pages other than the member dashboard are loaded on demand so the first
+// screen doesn't wait for every page's code to download.
+const lazyNamed = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+const PotdPage = lazyNamed(() => import('./pages/PotdPage'), 'PotdPage');
+const ProgressAndProfilesPage = lazyNamed(() => import('./pages/ProgressAndProfilesPage'), 'ProgressAndProfilesPage');
+const LeaderboardPage = lazyNamed(() => import('./pages/LeaderboardPage'), 'LeaderboardPage');
+const AchievementsPage = lazyNamed(() => import('./pages/AchievementsAndSettingsPage'), 'AchievementsPage');
+const SettingsPage = lazyNamed(() => import('./pages/AchievementsAndSettingsPage'), 'SettingsPage');
+const MentorDashboardPage = lazyNamed(() => import('./pages/MentorDashboardPage'), 'MentorDashboardPage');
+const CoreDashboardPage = lazyNamed(() => import('./pages/CoreDashboardPage'), 'CoreDashboardPage');
+const ContestAttendancePage = lazyNamed(() => import('./pages/ContestAttendancePage'), 'ContestAttendancePage');
+const ContestCalendarPage = lazyNamed(() => import('./pages/ContestCalendarPage'), 'ContestCalendarPage');
 function AppShell() {
     const { user, loading } = useAuth();
     const [activeNav, setActiveNav] = useState('dashboard');
@@ -70,7 +74,9 @@ function AppShell() {
         return <MemberDashboardPage onNavigate={setActiveNav}/>;
     };
     return (<DashboardLayout activeNav={activeNav} onNavigate={setActiveNav}>
-      {renderPage()}
+      <Suspense fallback={<div className="py-12 text-center text-sm text-zinc-400">Loading…</div>}>
+        {renderPage()}
+      </Suspense>
     </DashboardLayout>);
 }
 export default function App() {

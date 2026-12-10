@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, CalendarClock, ExternalLink, Flame, Link2, Megaphone, } from 'lucide-react';
+import { BadgeCheck, CalendarClock, ExternalLink, Flame, Megaphone, } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { computeCombinedActivityStats, } from '../components/ActivityHeatmap';
 import { CodingActivityOverview } from '../components/CodingActivityOverview';
+import { LinkedPlatformsCard } from '../components/LinkedPlatformsCard';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { PotdRevealControls } from '../components/PotdRevealControls';
 import { SyncButton } from '../components/SyncButton';
@@ -28,7 +29,7 @@ export function MemberDashboardPage({ onNavigate, }) {
     const { user } = useAuth();
     const [profileData, setProfileData] = useState(null);
     const [todayPotd, setTodayPotd] = useState(null);
-    const [calendarEvents, setCalendarEvents] = useState([]);
+    const [calendarEvents, setCalendarEvents] = useState(null);
     const [notices, setNotices] = useState([]);
     const [unreadNotices, setUnreadNotices] = useState(0);
     const [nowMs, setNowMs] = useState(() => Date.now());
@@ -38,17 +39,23 @@ export function MemberDashboardPage({ onNavigate, }) {
     const loadDashboard = async () => {
         if (!user)
             return;
-        const [p, potd, cal, notifRes] = await Promise.all([
+        // Secondary data (contest calendar, notices) loads in the background so
+        // the page renders as soon as the member's own profile is available.
+        apiRequest('/analytics/contests/calendar')
+            .then((cal) => setCalendarEvents(cal.events ?? []))
+            .catch(() => setCalendarEvents([]));
+        apiRequest('/notifications')
+            .then((notifRes) => {
+            setNotices(notifRes.notifications ?? []);
+            setUnreadNotices(notifRes.unreadCount ?? 0);
+        })
+            .catch(() => { });
+        const [p, potd] = await Promise.all([
             apiRequest(`/profiles/${user.id}`),
             apiRequest('/potd/today'),
-            apiRequest('/analytics/contests/calendar').catch(() => ({ events: [] })),
-            apiRequest('/notifications').catch(() => ({ notifications: [], unreadCount: 0 })),
         ]);
         setProfileData(p);
         setTodayPotd(potd);
-        setCalendarEvents(cal.events ?? []);
-        setNotices(notifRes.notifications ?? []);
-        setUnreadNotices(notifRes.unreadCount ?? 0);
     };
     const handleMarkAllNoticesRead = async () => {
         await apiRequest('/notifications/read-all', { method: 'POST' });
@@ -92,7 +99,7 @@ export function MemberDashboardPage({ onNavigate, }) {
         contests: profileData.contests,
         submissions: profileData.submissions,
     });
-    const nextContest = [...calendarEvents]
+    const nextContest = [...(calendarEvents ?? [])]
         .filter((e) => Date.parse(e.endTime) >= nowMs)
         .sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))[0] ?? null;
     return (<div className="space-y-6">
@@ -142,7 +149,9 @@ export function MemberDashboardPage({ onNavigate, }) {
             ? formatNextContestCountdown(nextContest.startTime, nextContest.endTime, nowMs)
             : '—'} sublabel={nextContest
             ? `${nextContest.platform} · ${nextContest.title}`
-            : 'No upcoming contests'} icon={<CalendarClock className="h-5 w-5"/>} accent="indigo" onClick={() => onNavigate('contest-calendar')}/>
+            : calendarEvents === null
+                ? 'Loading contests…'
+                : 'No upcoming contests'} icon={<CalendarClock className="h-5 w-5"/>} accent="indigo" onClick={() => onNavigate('contest-calendar')}/>
       </div>
 
       {/* Today's POTD + Unified CP Summary */}
@@ -186,60 +195,9 @@ export function MemberDashboardPage({ onNavigate, }) {
             </p>)}
         </GlimpseCard>
 
-        <GlimpseCard delayMs={350} wrapperClassName="lg:col-span-2" className="p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-white">
-              Connected Platforms
-            </h2>
-            <Link2 className="h-4 w-4 text-cyan-400"/>
-          </div>
-          <div className="mt-4 overflow-hidden rounded-lg border border-zinc-800">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-zinc-950/70 text-xs uppercase text-zinc-400">
-                <tr>
-                  <th className="px-3 py-2">Platform</th>
-                  <th className="px-3 py-2">Rating</th>
-                  <th className="px-3 py-2 text-right">Solved</th>
-                </tr>
-              </thead>
-              <tbody className="font-num divide-y divide-zinc-800/70 text-xs">
-                <tr>
-                  <td className="px-3 py-2.5 font-sans font-medium text-amber-300">
-                    LeetCode
-                  </td>
-                  <td className="px-3 py-2.5 text-zinc-200">
-                    {cp?.leetcode?.contestRating ?? '—'}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-zinc-200">
-                    {cp?.leetcode?.totalSolved ?? 0}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="px-3 py-2.5 font-sans font-medium text-cyan-300">
-                    Codeforces
-                  </td>
-                  <td className="px-3 py-2.5 text-zinc-200">
-                    {cp?.codeforces?.rating ?? '—'}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-zinc-200">
-                    {cp?.codeforces?.solvedCount ?? 0}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="px-3 py-2.5 font-sans font-medium text-emerald-300">
-                    CodeChef
-                  </td>
-                  <td className="px-3 py-2.5 text-zinc-200">
-                    {cp?.codechef?.rating ?? '—'}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-zinc-200">
-                    {cp?.codechef?.solvedCount ?? 0}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </GlimpseCard>
+        <div className="lg:col-span-2">
+          <LinkedPlatformsCard platforms={profileData.member.platforms} cpProfile={cp} onAddPlatform={() => onNavigate('profiles')} delayMs={350}/>
+        </div>
       </div>
 
       {/* Notices */}
