@@ -7,6 +7,8 @@ from urllib.parse import quote
 
 import httpx
 
+from .live_fetch import LIVE_FETCH_OFF_MSG
+
 from .solved_history import merge_solved_history
 
 
@@ -30,9 +32,8 @@ class CodeforcesClient:
                     "stats": {
                         **existing,
                         "handle": handle,
-                        "lastSyncedAt": _utc_now_iso(),
-                        "syncStatus": "ok",
-                        "lastError": None,
+                        "syncStatus": "error",
+                        "lastError": LIVE_FETCH_OFF_MSG,
                     },
                     "contests": [],
                 }
@@ -48,8 +49,9 @@ class CodeforcesClient:
                     "solvedCount": 0,
                     "topics": {},
                     "ratingDistribution": {},
-                    "lastSyncedAt": _utc_now_iso(),
-                    "syncStatus": "ok",
+                    "lastSyncedAt": None,
+                    "syncStatus": "error",
+                    "lastError": LIVE_FETCH_OFF_MSG,
                 },
                 "contests": [],
             }

@@ -10,6 +10,8 @@ from urllib.parse import quote
 
 import httpx
 
+from .live_fetch import LIVE_FETCH_OFF_MSG
+
 from .solved_history import merge_solved_history
 
 
@@ -357,9 +359,8 @@ class CodeChefClient:
                     "stats": {
                         **existing,
                         "username": username,
-                        "lastSyncedAt": _utc_now_iso(),
-                        "syncStatus": "ok",
-                        "lastError": None,
+                        "syncStatus": "error",
+                        "lastError": LIVE_FETCH_OFF_MSG,
                     },
                     "contests": [],
                 }
@@ -372,8 +373,9 @@ class CodeChefClient:
                     "globalRank": None,
                     "countryRank": None,
                     "solvedCount": 0,
-                    "lastSyncedAt": _utc_now_iso(),
-                    "syncStatus": "ok",
+                    "lastSyncedAt": None,
+                    "syncStatus": "error",
+                    "lastError": LIVE_FETCH_OFF_MSG,
                 },
                 "contests": [],
             }

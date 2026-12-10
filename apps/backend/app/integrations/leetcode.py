@@ -7,6 +7,8 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+from .live_fetch import LIVE_FETCH_OFF_MSG
+
 from .solved_history import merge_solved_history
 
 
@@ -92,9 +94,8 @@ class LeetCodeClient:
                     "stats": {
                         **existing,
                         "username": username,
-                        "lastSyncedAt": _utc_now_iso(),
-                        "syncStatus": "ok",
-                        "lastError": None,
+                        "syncStatus": "error",
+                        "lastError": LIVE_FETCH_OFF_MSG,
                     },
                     "contests": [],
                 }
@@ -116,8 +117,9 @@ class LeetCodeClient:
                     "topics": {},
                     "submissionCalendar": {},
                     "recentSubmissions": [],
-                    "lastSyncedAt": _utc_now_iso(),
-                    "syncStatus": "ok",
+                    "lastSyncedAt": None,
+                    "syncStatus": "error",
+                    "lastError": LIVE_FETCH_OFF_MSG,
                 },
                 "contests": [],
             }
