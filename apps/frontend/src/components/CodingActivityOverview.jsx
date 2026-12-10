@@ -35,7 +35,7 @@ function toDateKey(iso) {
     return typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : null;
 }
 /** Problems solved on `date`, per platform, from the synced history + POTD submissions. */
-function solvedOnDay(date, cpProfile, submissions) {
+export function solvedOnDay(date, cpProfile, submissions) {
     const out = {};
     for (const src of SOURCES) {
         if (src.profileKey)
@@ -75,12 +75,59 @@ function ProblemRow({ item }) {
       {item.lang && <span className="ml-auto text-[10px] text-zinc-500">{item.lang}</span>}
     </li>);
 }
+function DetailsModal({ date, activity, solved, rows, solvedTotal, onClose }) {
+    // Close on Escape.
+    useEffect(() => {
+        const onKey = (e) => {
+            if (e.key === 'Escape')
+                onClose();
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [onClose]);
+    return createPortal(<div data-day-modal="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={`Questions solved on ${formatLongDate(date)}`} onClick={(e) => e.stopPropagation()} className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border border-blue-500/30 bg-zinc-950 shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-zinc-800 px-5 py-4">
+          <div>
+            <h3 className="text-base font-semibold text-white">{formatLongDate(date)}</h3>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              <span className="font-num font-semibold text-zinc-200">{activity.total}</span> submission
+              {activity.total === 1 ? '' : 's'} ·{' '}
+              <span className="font-num font-semibold text-zinc-200">{solvedTotal}</span> question
+              {solvedTotal === 1 ? '' : 's'} solved
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white">
+            <X className="h-4 w-4"/>
+          </button>
+        </div>
+        <div className="space-y-3 overflow-y-auto px-5 py-4 text-xs">
+          {rows.map((s) => (<section key={s.key}>
+              <div className="flex items-center gap-2">
+                <span className={`h-2 w-2 rounded-full ${s.dot}`}/>
+                <span className={`text-sm font-semibold ${s.text}`}>{s.label}</span>
+                <span className="text-zinc-500">
+                  <span className="font-num text-zinc-300">{solved[s.key].length}</span> solved ·{' '}
+                  <span className="font-num text-zinc-300">{activity[s.key]}</span> submission
+                  {activity[s.key] === 1 ? '' : 's'}
+                </span>
+              </div>
+              {solved[s.key].length > 0 ? (<ul className="mt-1 divide-y divide-zinc-800/70 rounded-md border border-zinc-800 bg-zinc-900/40 px-3">
+                  {solved[s.key].map((item) => (<ProblemRow key={item.id} item={item}/>))}
+                </ul>) : (<p className="mt-1 text-[11px] text-zinc-500">No solved questions recorded for this day.</p>)}
+            </section>))}
+        </div>
+      </div>
+    </div>, document.body);
+}
 export function DayDetails({ date, activity, cpProfile, submissions, onClose, panelRef }) {
+    const [open, setOpen] = useState(false);
     const solved = solvedOnDay(date, cpProfile, submissions);
     const rows = SOURCES.filter((s) => activity[s.key] > 0 || solved[s.key].length > 0);
     const solvedTotal = rows.reduce((n, s) => n + solved[s.key].length, 0);
-    return (<div ref={panelRef} className="mt-2 rounded-lg border border-blue-500/30 bg-blue-500/[0.07] p-3 text-xs">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+    useEffect(() => setOpen(false), [date]);
+    return (<div ref={panelRef} className="mt-2 rounded-lg border border-blue-500/30 bg-blue-500/[0.07] px-3 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="text-sm font-semibold text-blue-100">{formatLongDate(date)}</span>
         <span className="text-zinc-300">
           <span className="font-num font-semibold text-white">{activity.total}</span> submission
@@ -90,31 +137,16 @@ export function DayDetails({ date, activity, cpProfile, submissions, onClose, pa
           <span className="font-num font-semibold text-white">{solvedTotal}</span> question
           {solvedTotal === 1 ? '' : 's'} solved
         </span>
-        <button type="button" onClick={onClose} aria-label="Close day details" className="ml-auto rounded p-0.5 text-zinc-400 hover:text-white">
-          <X className="h-3.5 w-3.5"/>
-        </button>
+        <div className="ml-auto flex items-center gap-1.5">
+          {rows.length > 0 && (<button type="button" onClick={() => setOpen(true)} className="rounded-md border border-blue-500/40 bg-blue-600/20 px-2.5 py-1 text-[11px] font-semibold text-blue-200 transition hover:bg-blue-600/35">
+              View details
+            </button>)}
+          <button type="button" onClick={onClose} aria-label="Close day details" className="rounded p-0.5 text-zinc-400 hover:text-white">
+            <X className="h-3.5 w-3.5"/>
+          </button>
+        </div>
       </div>
-
-      {rows.length === 0 ? (<p className="mt-2 text-zinc-500">No activity on this day.</p>) : (<div className="mt-2 max-h-64 space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin]">
-          {rows.map((s) => (<div key={s.key} className="rounded-md border border-zinc-800 bg-zinc-950/60 px-3 py-2">
-              <div className="flex items-center gap-2">
-                <span className={`h-2 w-2 rounded-full ${s.dot}`}/>
-                <span className={`font-semibold ${s.text}`}>{s.label}</span>
-                <span className="text-zinc-500">
-                  · <span className="font-num text-zinc-300">{activity[s.key]}</span> submission
-                  {activity[s.key] === 1 ? '' : 's'} ·{' '}
-                  <span className="font-num text-zinc-300">{solved[s.key].length}</span> solved
-                </span>
-              </div>
-              {solved[s.key].length > 0 ? (<ul className="mt-1 divide-y divide-zinc-800/70">
-                  {solved[s.key].map((item) => (<ProblemRow key={item.id} item={item}/>))}
-                </ul>) : (<p className="mt-1 text-[11px] text-zinc-500">
-                  {s.key === 'lc' || s.key === 'cc'
-                    ? `${s.label} only shares your most recent solves, so the problems for this day weren't captured. Days synced from now on will be recorded.`
-                    : 'Submitted, but no accepted problem recorded for this day.'}
-                </p>)}
-            </div>))}
-        </div>)}
+      {open && typeof document !== 'undefined' && (<DetailsModal date={date} activity={activity} solved={solved} rows={rows} solvedTotal={solvedTotal} onClose={() => setOpen(false)}/>)}
     </div>);
 }
 // Blue scale, darkest = fewest submissions.
@@ -183,7 +215,7 @@ export function CodingActivityOverview({ cpProfile, contests, submissions }) {
             return;
         const onPointerDown = (e) => {
             const target = e.target;
-            if (target.closest?.('[data-heat-cell]') || detailsRef.current?.contains(target))
+            if (target.closest?.('[data-heat-cell], [data-day-modal]') || detailsRef.current?.contains(target))
                 return;
             setSelected(null);
         };

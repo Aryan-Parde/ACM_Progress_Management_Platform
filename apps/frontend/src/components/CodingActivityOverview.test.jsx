@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CodingActivityOverview, DayDetails } from './CodingActivityOverview';
+import { CodingActivityOverview, DayDetails, solvedOnDay } from './CodingActivityOverview';
 
 const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -30,12 +30,15 @@ describe('CodingActivityOverview', () => {
         };
         const html = renderToStaticMarkup(<DayDetails date={day} activity={{ total: 5, lc: 2, cf: 3, cc: 0, acm: 0 }} cpProfile={cpProfile} submissions={[]} onClose={() => { }}/>);
         const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        // Compact summary first; question list only behind "View details".
         expect(text).toContain('5 submissions');
         expect(text).toContain('2 questions solved');
-        expect(text).toContain('Gardener and the Array');
-        expect(text).toContain('1300');
-        expect(text).toContain('Two Sum');
-        expect(text).toContain('Easy');
-        expect(text).not.toContain('CodeChef');               // no CodeChef activity that day
+        expect(text).toContain('View details');
+        expect(text).not.toContain('Gardener and the Array');
+
+        const solved = solvedOnDay(day, cpProfile, []);
+        expect(solved.cf.map((q) => q.title)).toEqual(['Gardener and the Array']);
+        expect(solved.lc.map((q) => q.difficulty)).toEqual(['Easy']);
+        expect(solved.cc).toEqual([]);
     });
 });
