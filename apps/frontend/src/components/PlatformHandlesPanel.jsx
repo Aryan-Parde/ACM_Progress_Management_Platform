@@ -55,14 +55,58 @@ export const PLATFORM_GROUPS = [
 const ALL_PLATFORMS = PLATFORM_GROUPS.flatMap((g) => g.platforms);
 
 /** Accept either a bare handle or a pasted profile URL. */
-function extractHandle(raw, prefix) {
-    let value = raw.trim();
-    const bare = prefix.replace(/^https?:\/\/(www\.)?/, '');
-    const urlMatch = value.match(/^(https?:\/\/)?(www\.)?(.*)$/);
-    if (urlMatch && urlMatch[3].toLowerCase().startsWith(bare.toLowerCase())) {
-        value = urlMatch[3].slice(bare.length);
+// Path words that come before the handle in profile URLs on these sites.
+const URL_MARKERS = new Set(['u', 'user', 'users', 'profile', 'profiles', 'submissions', 'code360']);
+/**
+ * The handle from whatever the member typed: a bare handle, or any common form
+ * of the profile URL (with or without https/www, `/u/`, trailing paths, ?query).
+ * e.g. leetcode.com/Name/, leetcode.com/u/Name, auth.geeksforgeeks.org/user/Name/practice
+ */
+export function extractHandle(raw, prefix) {
+    const value = String(raw ?? '').trim();
+    const looksLikeUrl = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?(\/|$)/i.test(value);
+    if (!looksLikeUrl)
+        return value.replace(/^@/, '').split(/[/?#\s]/)[0];
+    let url;
+    try {
+        url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
     }
-    return value.replace(/^@/, '').split(/[/?#]/)[0].trim();
+    catch {
+        return value;
+    }
+    const segments = url.pathname
+        .split('/')
+        .map((seg) => {
+        try {
+            return decodeURIComponent(seg).trim();
+        }
+        catch {
+            return seg.trim();
+        }
+    })
+        .filter(Boolean);
+    // Prefer the segment right after the platform's own prefix path (e.g. /u/).
+    const prefixPath = (() => {
+        try {
+            return new URL(prefix).pathname.split('/').filter(Boolean);
+        }
+        catch {
+            return [];
+        }
+    })();
+    let handle;
+    if (prefixPath.length && prefixPath.every((p, i) => segments[i]?.toLowerCase() === p.toLowerCase().replace(/^@$/, ''))) {
+        handle = segments[prefixPath.length];
+    }
+    if (!handle) {
+        let lastMarker = -1;
+        segments.forEach((seg, i) => {
+            if (URL_MARKERS.has(seg.toLowerCase()) && i < segments.length - 1)
+                lastMarker = i;
+        });
+        handle = lastMarker >= 0 ? segments[lastMarker + 1] : segments[0];
+    }
+    return (handle ?? '').replace(/^@/, '');
 }
 
 function timeAgo(iso) {

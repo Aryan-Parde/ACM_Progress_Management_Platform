@@ -87,6 +87,14 @@ async def connect_profiles(
             for key in PLATFORM_KEYS
         }
     )
+    # A handle never contains '/' or ':' — such a value is a URL that wasn't
+    # turned into a handle, and saving it would break the profile link.
+    bad = [k for k, v in requested_platforms.items() if v and ("/" in v or ":" in v)]
+    if bad:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Enter a username or a profile URL for: {', '.join(bad)}",
+        )
 
     if _handles_equal(current_platforms, requested_platforms):
         return {
