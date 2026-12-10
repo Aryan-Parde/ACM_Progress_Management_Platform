@@ -11,6 +11,18 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _current_streak(calendar: Dict[str, int]) -> int:
+    """Consecutive active days ending today or yesterday (UTC)."""
+    day = datetime.now(timezone.utc).date()
+    if day.isoformat() not in calendar:
+        day = day.fromordinal(day.toordinal() - 1)
+    streak = 0
+    while calendar.get(day.isoformat(), 0) > 0:
+        streak += 1
+        day = day.fromordinal(day.toordinal() - 1)
+    return streak
+
+
 class LeetCodeClient:
     endpoint = "https://leetcode.com/graphql"
 
@@ -71,11 +83,7 @@ class LeetCodeClient:
                 intermediate { tagName problemsSolved }
                 fundamental { tagName problemsSolved }
               }
-              userCalendar {
-                streak
-                totalActiveDays
-                submissionCalendar
-              }
+              submissionCalendar
             }
             userContestRanking(username: $username) {
               attendedContestsCount
@@ -115,7 +123,32 @@ class LeetCodeClient:
         data = payload.get("data") or {}
         user = data.get("matchedUser")
         if not user:
+            errors = payload.get("errors") or []
+            detail = errors[0].get("message") if errors else None
+            if detail and "does not exist" not in detail:
+                raise RuntimeError(f"LeetCode error for \"{username}\": {detail}")
             raise RuntimeError(f'LeetCode user "{username}" not found')
+
+        # userCalendar (streak / active days) is refused for users whose
+        # calendar is private, so fetch it separately and tolerate failure.
+        cal_info: Dict[str, Any] = {}
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                cal_res = await client.post(
+                    self.endpoint,
+                    headers={
+                        "Content-Type": "application/json",
+                        "User-Agent": "acm-codehub-sync/1.0",
+                    },
+                    json={
+                        "query": "query($username: String!) { matchedUser(username: $username) { userCalendar { streak totalActiveDays } } }",
+                        "variables": {"username": username},
+                    },
+                )
+            cal_user = ((cal_res.json().get("data") or {}).get("matchedUser")) or {}
+            cal_info = cal_user.get("userCalendar") or {}
+        except Exception:
+            cal_info = {}
 
         counts = (user.get("submitStatsGlobal") or {}).get("acSubmissionNum") or []
 
@@ -138,7 +171,7 @@ class LeetCodeClient:
                 topics[name] = topics.get(name, 0) + int(t["problemsSolved"])
 
         submission_calendar: Dict[str, int] = {}
-        raw_cal_str = (user.get("userCalendar") or {}).get("submissionCalendar")
+        raw_cal_str = user.get("submissionCalendar")
         if raw_cal_str:
             raw_cal = json.loads(raw_cal_str)
             for ts, count in raw_cal.items():
@@ -150,7 +183,11 @@ class LeetCodeClient:
         contest_info = data.get("userContestRanking") or {}
         ex = existing or {}
         profile_info = user.get("profile") or {}
-        cal_info = user.get("userCalendar") or {}
+        if not cal_info and submission_calendar:
+            cal_info = {
+                "streak": _current_streak(submission_calendar),
+                "totalActiveDays": len(submission_calendar),
+            }
 
         stats: Dict[str, Any] = {
             "username": user["username"],

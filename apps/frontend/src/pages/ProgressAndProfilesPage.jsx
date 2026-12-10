@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Save, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, } from 'recharts';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { RecentContestsPanel } from '../components/RecentContestsPanel';
 import { SyncButton } from '../components/SyncButton';
+import { PlatformHandlesPanel } from '../components/PlatformHandlesPanel';
 const PLATFORM_RATING_FIELD = {
     LeetCode: 'leetcodeRating',
     Codeforces: 'codeforcesRating',
@@ -234,16 +235,13 @@ const RATING_SERIES = [
 export function ProgressAndProfilesPage({ tab = 'progress', }) {
     const { user, refreshUser } = useAuth();
     const [data, setData] = useState(null);
-    const [leetcodeHandle, setLeetcodeHandle] = useState('');
-    const [codeforcesHandle, setCodeforcesHandle] = useState('');
-    const [codechefHandle, setCodechefHandle] = useState('');
-    const [changeReason, setChangeReason] = useState('');
     const [myChangeRequests, setMyChangeRequests] = useState([]);
     const [syncing, setSyncing] = useState(false);
     const [editingGraphs, setEditingGraphs] = useState(false);
     const [focusedSeries, setFocusedSeries] = useState(null);
     const [graphSettings, setGraphSettings] = useState(() => loadGraphSettings(user?.id));
     const [message, setMessage] = useState(null);
+    const [syncErrors, setSyncErrors] = useState([]);
     const [error, setError] = useState(null);
     useEffect(() => {
         setGraphSettings(loadGraphSettings(user?.id));
@@ -273,9 +271,6 @@ export function ProgressAndProfilesPage({ tab = 'progress', }) {
             ]);
             setData(res);
             setMyChangeRequests(reqRes.myRequests ?? []);
-            setLeetcodeHandle(res.member.platforms.leetcode ?? '');
-            setCodeforcesHandle(res.member.platforms.codeforces ?? '');
-            setCodechefHandle(res.member.platforms.codechef ?? '');
         }
         catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to load profile analytics');
@@ -294,20 +289,14 @@ export function ProgressAndProfilesPage({ tab = 'progress', }) {
         }, 5000);
         return () => window.clearTimeout(timer);
     }, [message, error, data]);
-    const handleSaveHandles = async (e) => {
-        e.preventDefault();
+    const handleSaveHandles = async (payload) => {
         setError(null);
         setMessage(null);
         setSyncing(true);
         try {
             const res = await apiRequest('/profiles/connect', {
                 method: 'POST',
-                body: JSON.stringify({
-                    leetcode: leetcodeHandle.trim(),
-                    codeforces: codeforcesHandle.trim(),
-                    codechef: codechefHandle.trim(),
-                    reason: changeReason.trim() || undefined,
-                }),
+                body: JSON.stringify(payload),
             });
             await refreshUser();
             await load();
@@ -315,17 +304,18 @@ export function ProgressAndProfilesPage({ tab = 'progress', }) {
                 setMessage('No changes detected in your platform handles.');
             }
             else if (res.pendingApproval && res.request) {
-                setChangeReason('');
                 setMessage(res.request.approverRole === 'mentor'
                     ? 'Profile change request sent to your mentor for approval.'
                     : 'Profile change request sent to ACM Core for approval.');
             }
             else {
-                setMessage('Programming platform handles saved and synced!');
+                setMessage('Platform handle saved and synced!');
             }
+            return true;
         }
         catch (err) {
             setError(err instanceof Error ? err.message : 'Request failed');
+            return false;
         }
         finally {
             setSyncing(false);
@@ -425,12 +415,13 @@ export function ProgressAndProfilesPage({ tab = 'progress', }) {
           </h1>
           <p className="text-sm text-zinc-400">
             {tab === 'profiles'
-            ? 'Manage your connected LeetCode, Codeforces, and CodeChef accounts.'
+            ? 'Link your coding, development and ML profiles in one place.'
             : 'Rating progression, topic mastery, contest history, and daily sync.'}
           </p>
         </div>
         {user && (<SyncButton userId={user.id} disabled={syncing} onSyncComplete={async (res) => {
                 setError(null);
+                setSyncErrors(res.errors ?? []);
                 await load();
                 setMessage(res.success
                     ? 'Profiles synchronized successfully.'
@@ -449,84 +440,7 @@ export function ProgressAndProfilesPage({ tab = 'progress', }) {
         </div>)}
 
       {tab === 'profiles' && (<>
-          <GlimpseCard delayMs={0} className="p-5">
-            <form onSubmit={handleSaveHandles}>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-white">
-                  Connect Platform Handles
-                </h2>
-                {user?.role !== 'core' && (<span className="text-xs text-amber-300/90">
-                    {user?.role === 'mentor'
-                    ? 'Changes require ACM Core permission'
-                    : 'Changes require your Mentor’s permission'}
-                  </span>)}
-              </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">
-                    LeetCode Username
-                  </label>
-                  <input value={leetcodeHandle} onChange={(e) => setLeetcodeHandle(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"/>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">
-                    Codeforces Handle
-                  </label>
-                  <input value={codeforcesHandle} onChange={(e) => setCodeforcesHandle(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"/>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">
-                    CodeChef Username
-                  </label>
-                  <input value={codechefHandle} onChange={(e) => setCodechefHandle(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"/>
-                </div>
-              </div>
-              {user?.role !== 'core' && (<div className="mt-3">
-                  <input value={changeReason} onChange={(e) => setChangeReason(e.target.value)} placeholder="Reason for profile change (optional)" className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500"/>
-                </div>)}
-              <button type="submit" disabled={syncing} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50">
-                <Save className="h-3.5 w-3.5"/>
-                {user?.role === 'mentor'
-                ? 'Request Core Permission'
-                : user?.role === 'member'
-                    ? 'Request Mentor Permission'
-                    : 'Save & Sync Handles'}
-              </button>
-            </form>
-
-            {myChangeRequests[0] && (<div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-zinc-200">
-                    Latest Profile Change Request (
-                    {myChangeRequests[0].status === 'pending'
-                    ? myChangeRequests[0].approverRole === 'mentor'
-                        ? 'Awaiting Mentor Approval'
-                        : 'Awaiting ACM Core Approval'
-                    : myChangeRequests[0].status === 'approved'
-                        ? `Approved by ${myChangeRequests[0].reviewedByName ?? 'Reviewer'}`
-                        : `Rejected by ${myChangeRequests[0].reviewedByName ?? 'Reviewer'}`}
-                    )
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-num text-zinc-500">
-                      {myChangeRequests[0].requestedAt.slice(0, 10)}
-                    </span>
-                    {myChangeRequests[0].status === 'pending' && (<button type="button" onClick={() => void handleCancelRequest(myChangeRequests[0].id)} className="rounded border border-zinc-700 px-2 py-0.5 text-[11px] text-zinc-300 hover:border-rose-500/40 hover:text-rose-300">
-                        Cancel
-                      </button>)}
-                  </div>
-                </div>
-                <p className="mt-1.5 font-mono text-[11px] text-zinc-400">
-                  Requested — LC:{' '}
-                  {myChangeRequests[0].requestedPlatforms.leetcode || 'none'} · CF:{' '}
-                  {myChangeRequests[0].requestedPlatforms.codeforces || 'none'} · CC:{' '}
-                  {myChangeRequests[0].requestedPlatforms.codechef || 'none'}
-                </p>
-                {myChangeRequests[0].reviewerComment && (<p className="mt-1 text-zinc-400">
-                    Note: {myChangeRequests[0].reviewerComment}
-                  </p>)}
-              </div>)}
-          </GlimpseCard>
+          <PlatformHandlesPanel user={user} platforms={data.member.platforms} cpProfile={data.cpProfile} syncErrors={syncErrors} latestRequest={myChangeRequests[0]} onSubmit={handleSaveHandles} onCancelRequest={(id) => void handleCancelRequest(id)}/>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <GlimpseCard delayMs={250} className="p-4">

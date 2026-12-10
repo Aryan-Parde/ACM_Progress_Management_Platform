@@ -167,9 +167,19 @@ class FeedbackRequest(JsonModel):
 
 
 class ConnectProfilesRequest(JsonModel):
+    github: Optional[str] = Field(default=None, max_length=100)
+    tensortonic: Optional[str] = Field(default=None, max_length=100)
+    kaggle: Optional[str] = Field(default=None, max_length=100)
     leetcode: Optional[str] = None
-    codeforces: Optional[str] = None
+    codestudio: Optional[str] = Field(default=None, max_length=100)
+    geeksforgeeks: Optional[str] = Field(default=None, max_length=100)
+    interviewbit: Optional[str] = Field(default=None, max_length=100)
     codechef: Optional[str] = None
+    codeforces: Optional[str] = None
+    hackerrank: Optional[str] = Field(default=None, max_length=100)
+    hackerearth: Optional[str] = Field(default=None, max_length=100)
+    atcoder: Optional[str] = Field(default=None, max_length=100)
+    algomaster: Optional[str] = Field(default=None, max_length=100)
     reason: Optional[str] = Field(default=None, max_length=300)
 
 
