@@ -34,6 +34,26 @@ function cfRatingStyle(rating) {
 function toDateKey(iso) {
     return typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : null;
 }
+/**
+ * Platforms whose submissions on `date` exist but whose question titles can't be
+ * known: LeetCode only shares the recent-submissions list when the account's
+ * "show recent submissions" privacy option is on. The calendar still counts them.
+ */
+export function hiddenSolvedSources(activity, solved, cpProfile) {
+    const hidden = new Set();
+    const lc = cpProfile?.leetcode;
+    if (lc && activity.lc > 0 && solved.lc.length === 0 && (lc.recentSubmissions ?? []).length === 0)
+        hidden.add('lc');
+    return hidden;
+}
+function SolvedCount({ solvedTotal, hidden }) {
+    if (hidden.size > 0 && solvedTotal === 0)
+        return <>solved questions not shared</>;
+    return (<>
+      <span className="font-num font-semibold text-white">{solvedTotal}{hidden.size > 0 ? '+' : ''}</span> question
+      {solvedTotal === 1 && hidden.size === 0 ? '' : 's'} solved
+    </>);
+}
 /** Problems solved on `date`, per platform, from the synced history + POTD submissions. */
 export function solvedOnDay(date, cpProfile, submissions) {
     const out = {};
@@ -75,7 +95,7 @@ function ProblemRow({ item }) {
       {item.lang && <span className="ml-auto text-[10px] text-zinc-500">{item.lang}</span>}
     </li>);
 }
-function DetailsModal({ date, activity, solved, rows, solvedTotal, onClose }) {
+function DetailsModal({ date, activity, solved, hidden, rows, solvedTotal, onClose }) {
     // Close on Escape.
     useEffect(() => {
         const onKey = (e) => {
@@ -93,8 +113,7 @@ function DetailsModal({ date, activity, solved, rows, solvedTotal, onClose }) {
             <p className="mt-0.5 text-xs text-zinc-400">
               <span className="font-num font-semibold text-zinc-200">{activity.total}</span> submission
               {activity.total === 1 ? '' : 's'} ·{' '}
-              <span className="font-num font-semibold text-zinc-200">{solvedTotal}</span> question
-              {solvedTotal === 1 ? '' : 's'} solved
+              <SolvedCount solvedTotal={solvedTotal} hidden={hidden}/>
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white">
@@ -107,14 +126,17 @@ function DetailsModal({ date, activity, solved, rows, solvedTotal, onClose }) {
                 <span className={`h-2 w-2 rounded-full ${s.dot}`}/>
                 <span className={`text-sm font-semibold ${s.text}`}>{s.label}</span>
                 <span className="text-zinc-500">
-                  <span className="font-num text-zinc-300">{solved[s.key].length}</span> solved ·{' '}
+                  <span className="font-num text-zinc-300">{hidden.has(s.key) ? '?' : solved[s.key].length}</span> solved ·{' '}
                   <span className="font-num text-zinc-300">{activity[s.key]}</span> submission
                   {activity[s.key] === 1 ? '' : 's'}
                 </span>
               </div>
               {solved[s.key].length > 0 ? (<ul className="mt-1 divide-y divide-zinc-800/70 rounded-md border border-zinc-800 bg-zinc-900/40 px-3">
                   {solved[s.key].map((item) => (<ProblemRow key={item.id} item={item}/>))}
-                </ul>) : (<p className="mt-1 text-[11px] text-zinc-500">No solved questions recorded for this day.</p>)}
+                </ul>) : hidden.has(s.key) ? (<p className="mt-1 text-[11px] text-amber-300/80">
+                  LeetCode isn't sharing which questions these were. Turn on "Show recent
+                  submissions" in your LeetCode privacy settings, then sync again.
+                </p>) : (<p className="mt-1 text-[11px] text-zinc-500">No solved questions recorded for this day.</p>)}
             </section>))}
         </div>
       </div>
@@ -125,6 +147,7 @@ export function DayDetails({ date, activity, cpProfile, submissions, onClose, pa
     const solved = solvedOnDay(date, cpProfile, submissions);
     const rows = SOURCES.filter((s) => activity[s.key] > 0 || solved[s.key].length > 0);
     const solvedTotal = rows.reduce((n, s) => n + solved[s.key].length, 0);
+    const hidden = hiddenSolvedSources(activity, solved, cpProfile);
     useEffect(() => setOpen(false), [date]);
     return (<div ref={panelRef} className="mt-2 rounded-lg border border-blue-500/30 bg-blue-500/[0.07] px-3 py-2.5 text-xs">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -134,8 +157,7 @@ export function DayDetails({ date, activity, cpProfile, submissions, onClose, pa
           {activity.total === 1 ? '' : 's'}
         </span>
         <span className="text-zinc-300">
-          <span className="font-num font-semibold text-white">{solvedTotal}</span> question
-          {solvedTotal === 1 ? '' : 's'} solved
+          <SolvedCount solvedTotal={solvedTotal} hidden={hidden}/>
         </span>
         <div className="ml-auto flex items-center gap-1.5">
           {rows.length > 0 && (<button type="button" onClick={() => setOpen(true)} className="rounded-md border border-blue-500/40 bg-blue-600/20 px-2.5 py-1 text-[11px] font-semibold text-blue-200 transition hover:bg-blue-600/35">
@@ -146,7 +168,7 @@ export function DayDetails({ date, activity, cpProfile, submissions, onClose, pa
           </button>
         </div>
       </div>
-      {open && typeof document !== 'undefined' && (<DetailsModal date={date} activity={activity} solved={solved} rows={rows} solvedTotal={solvedTotal} onClose={() => setOpen(false)}/>)}
+      {open && typeof document !== 'undefined' && (<DetailsModal date={date} activity={activity} solved={solved} hidden={hidden} rows={rows} solvedTotal={solvedTotal} onClose={() => setOpen(false)}/>)}
     </div>);
 }
 // Blue scale, darkest = fewest submissions.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CodingActivityOverview, DayDetails, solvedOnDay } from './CodingActivityOverview';
+import { CodingActivityOverview, DayDetails, hiddenSolvedSources, solvedOnDay } from './CodingActivityOverview';
 
 const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -40,5 +40,19 @@ describe('CodingActivityOverview', () => {
         expect(solved.cf.map((q) => q.title)).toEqual(['Gardener and the Array']);
         expect(solved.lc.map((q) => q.difficulty)).toEqual(['Easy']);
         expect(solved.cc).toEqual([]);
+    });
+
+    it('says LeetCode is hiding titles instead of reporting zero solved', () => {
+        const date = '2026-12-10';
+        const activity = { total: 12, lc: 12, cf: 0, cc: 0, acm: 0 };
+        const cpProfile = { leetcode: { submissionCalendar: { [date]: 12 }, recentSubmissions: [] } };
+        const solved = solvedOnDay(date, cpProfile, []);
+        expect([...hiddenSolvedSources(activity, solved, cpProfile)]).toEqual(['lc']);
+        const html = renderToStaticMarkup(<DayDetails date={date} activity={activity} cpProfile={cpProfile} submissions={[]} onClose={() => { }}/>);
+        expect(html).toContain('solved questions not shared');
+        expect(html).not.toContain('>0</span> questions solved');
+        // A visible list with nothing on that day is a real zero, not hidden.
+        const visible = { leetcode: { ...cpProfile.leetcode, recentSubmissions: [{ titleSlug: 'x' }] } };
+        expect(hiddenSolvedSources(activity, solvedOnDay(date, visible, []), visible).size).toBe(0);
     });
 });
