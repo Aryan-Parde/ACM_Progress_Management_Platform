@@ -36,11 +36,15 @@ const NAV_BY_ROLE = {
     ],
 };
 export function DashboardLayout({ activeNav, onNavigate, children, }) {
-    const { user, logout } = useAuth();
+    const { user, logout, refreshUser } = useAuth();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
+    const [currentPw, setCurrentPw] = useState('');
+    const [newPw, setNewPw] = useState('');
+    const [pwError, setPwError] = useState(null);
+    const [pwSaving, setPwSaving] = useState(false);
     const loadNotifications = async () => {
         try {
             const res = await apiRequest('/notifications');
@@ -57,6 +61,26 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     const markAllRead = async () => {
         await apiRequest('/notifications/read-all', { method: 'POST' });
         await loadNotifications();
+    };
+    const handleForcePasswordChange = async (e) => {
+        e.preventDefault();
+        setPwError(null);
+        setPwSaving(true);
+        try {
+            await apiRequest('/auth/profile', {
+                method: 'PATCH',
+                body: JSON.stringify({ currentPassword: currentPw, newPassword: newPw }),
+            });
+            setCurrentPw('');
+            setNewPw('');
+            await refreshUser();
+        }
+        catch (err) {
+            setPwError(err instanceof Error ? err.message : 'Failed to update password');
+        }
+        finally {
+            setPwSaving(false);
+        }
     };
     if (!user)
         return null;
@@ -177,7 +201,22 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
         </header>
 
         <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">
-          {children}
+          {user.mustChangePassword ? (<div className="mx-auto max-w-md rounded-xl border border-amber-500/40 bg-zinc-950 p-6 shadow-2xl">
+              <h2 className="text-base font-semibold text-amber-300">
+                Change Temporary Password
+              </h2>
+              <p className="mt-1 text-xs text-zinc-400">
+                You signed in with a temporary password. Please set your own password to continue.
+              </p>
+              <form onSubmit={handleForcePasswordChange} className="mt-4 space-y-3">
+                <input type="password" required placeholder="Current (Temporary) Password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none"/>
+                <input type="password" required minLength={6} placeholder="New Password (min 6 chars)" value={newPw} onChange={(e) => setNewPw(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none"/>
+                {pwError && <p className="text-xs text-rose-400">{pwError}</p>}
+                <button type="submit" disabled={pwSaving} className="w-full rounded-lg bg-cyan-500 py-2 text-sm font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50">
+                  {pwSaving ? 'Updating...' : 'Save New Password'}
+                </button>
+              </form>
+            </div>) : children}
         </main>
       </div>
     </div>);

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -21,6 +22,36 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+async def _update_user_record(
+    state: AppState, user_id: str, updates: Dict[str, Any]
+) -> Optional[Dict[str, Any]]:
+    member = await state.repo.get_member_by_id(user_id)
+    if member:
+        updated = {**member, **updates}
+        await state.repo.save_member(updated)
+        return updated
+
+    mentors = await state.repo.get_mentors()
+    idx = next((i for i, m in enumerate(mentors) if m["id"] == user_id), -1)
+    if idx >= 0:
+        updated = {**mentors[idx], **updates}
+        copy = list(mentors)
+        copy[idx] = updated
+        await state.repo.save_mentors(copy)
+        return updated
+
+    cores = await state.repo.get_core_users()
+    idx = next((i for i, c in enumerate(cores) if c["id"] == user_id), -1)
+    if idx >= 0:
+        updated = {**cores[idx], **updates}
+        copy = list(cores)
+        copy[idx] = updated
+        await state.repo.save_core_users(copy)
+        return updated
+
+    return None
+
+
 @router.post("/login")
 async def login(body: LoginRequest, state: AppState = Depends(get_state)):
     cred = await state.auth_store.find_by_email(body.email)
@@ -39,7 +70,11 @@ async def login(body: LoginRequest, state: AppState = Depends(get_state)):
         {"sub": user["id"], "email": user["email"], "role": user["role"]}
     )
     await state.audit.log(user, "auth.login", "user", user["id"])
-    return {"token": token, "user": user}
+    return {
+        "token": token,
+        "user": user,
+        "mustChangePassword": bool(user.get("mustChangePassword", False)),
+    }
 
 
 @router.post("/logout")
@@ -65,18 +100,14 @@ async def register_invite(
     if not cred:
         raise HTTPException(status_code=400, detail="Invalid or expired invite token")
 
-    member = await state.repo.get_member_by_id(cred["userId"])
-    if member:
-        await state.repo.save_member(
-            {
-                **member,
-                "name": body.name or member["name"],
-                "status": "active",
-                "emailVerified": True,
-            }
-        )
-
-    user = await state.repo.get_user_by_id(cred["userId"])
+    invite_updates: Dict[str, Any] = {
+        "status": "active",
+        "emailVerified": True,
+        "mustChangePassword": False,
+    }
+    if body.name:
+        invite_updates["name"] = body.name
+    user = await _update_user_record(state, cred["userId"], invite_updates)
     if not user:
         raise HTTPException(status_code=404, detail="User profile not found")
 
@@ -92,9 +123,22 @@ async def forgot_password(
     body: ForgotPasswordRequest, state: AppState = Depends(get_state)
 ):
     reset_token = await state.auth_store.create_password_reset(body.email)
+    user = await state.repo.get_user_by_email(body.email)
+    if user and user.get("status") != "inactive":
+        cores = await state.repo.get_core_users()
+        for core_user in cores:
+            if core_user.get("status") != "inactive":
+                await state.repo.create_notification(
+                    {
+                        "recipientId": core_user["id"],
+                        "type": "password_reset_request",
+                        "title": "Password Reset Requested",
+                        "message": f"{user['name']} ({user['email']}) requested a password reset.",
+                    }
+                )
     resp = {
         "ok": True,
-        "message": "If the email exists, a recovery token has been issued.",
+        "message": "If the email exists, a recovery request has been recorded. Contact ACM Core for a temporary password.",
     }
     if state.config.node_env != "production" and reset_token:
         resp["devResetToken"] = reset_token
@@ -118,6 +162,7 @@ async def update_own_profile(
     state: AppState = Depends(get_state),
 ):
     user = auth.user
+    updates: Dict[str, Any] = {}
     if body.newPassword:
         cred = await state.auth_store.find_by_user_id(user["id"])
         if (
@@ -133,22 +178,20 @@ async def update_own_profile(
                 "updatedAt": _utc_now_iso(),
             }
         )
+        updates["mustChangePassword"] = False
 
-    if user.get("role") == "member":
-        current = await state.repo.get_member_by_id(user["id"])
-        if current:
-            updated = {
-                **current,
-                "name": body.name or current["name"],
-                "branch": body.branch or current["branch"],
-                "academicYear": body.academicYear or current["academicYear"],
-                "avatarUrl": (
-                    body.avatarUrl
-                    if body.avatarUrl is not None
-                    else current.get("avatarUrl")
-                ),
-            }
-            await state.repo.save_member(updated)
+    if body.name:
+        updates["name"] = body.name
+    if body.branch:
+        updates["branch"] = body.branch
+    if body.academicYear:
+        updates["academicYear"] = body.academicYear
+    if body.avatarUrl is not None:
+        updates["avatarUrl"] = body.avatarUrl
+
+    if updates:
+        updated = await _update_user_record(state, user["id"], updates)
+        if updated:
             return {"user": updated}
 
     return {"user": user}

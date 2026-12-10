@@ -5,6 +5,7 @@ from .auth_store import (
     SqlAlchemyAuthStore,
     create_auth_store,
     ensure_seed_auth_credentials,
+    generate_temp_password,
     hash_password,
     verify_password,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "SqlAlchemyAuthStore",
     "create_auth_store",
     "ensure_seed_auth_credentials",
+    "generate_temp_password",
     "hash_password",
     "verify_password",
     "DataRepository",
