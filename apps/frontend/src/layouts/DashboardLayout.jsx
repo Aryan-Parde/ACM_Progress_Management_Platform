@@ -15,8 +15,7 @@ const NAV_BY_ROLE = {
     mentor: [
         { key: 'dashboard', label: 'Group Overview', icon: <LayoutDashboard className="h-4 w-4"/> },
         { key: 'my-members', label: 'Mentee Analytics', icon: <Users className="h-4 w-4"/> },
-        { key: 'potd-manage', label: 'POTD & Rotation', icon: <Flame className="h-4 w-4"/> },
-        { key: 'verify', label: 'Verify Submissions', icon: <CheckCheck className="h-4 w-4"/> },
+        { key: 'potd-manage', label: 'POTD & Verification', icon: <Flame className="h-4 w-4"/> },
         { key: 'contest-calendar', label: 'Contest Calendar', icon: <Calendar className="h-4 w-4"/> },
     ],
     core: [
@@ -63,7 +62,6 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     const navItems = user.role === 'mentor' && user.alsoMember
         ? [
             ...NAV_BY_ROLE.mentor,
-            { key: 'potd', label: 'My Daily POTD', icon: <Flame className="h-4 w-4"/> },
             { key: 'progress', label: 'My Progress', icon: <Code2 className="h-4 w-4"/> },
             { key: 'profiles', label: 'My Profiles', icon: <UserCheck className="h-4 w-4"/> },
             { key: 'achievements', label: 'Achievements', icon: <Award className="h-4 w-4"/> },

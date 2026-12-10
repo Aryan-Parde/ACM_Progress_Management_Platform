@@ -18,6 +18,7 @@ from ..dependencies import (
 from ..models import (
     CreatePotdRequest,
     PatchPotdRequest,
+    PotdFeedbackRequest,
     SubmitPotdRequest,
     UpdateRotationRequest,
     VerifyPotdRequest,
@@ -28,6 +29,10 @@ router = APIRouter(prefix="/api/potd", tags=["potd"])
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _ist_now() -> datetime:
+    return datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
 
 
 def _resolve_assigned_mentor(date_str: str, rotation: Dict[str, Any]) -> Optional[str]:
@@ -50,14 +55,16 @@ async def get_rotation(
     _auth: AuthContext = Depends(get_current_auth),
     state: AppState = Depends(get_state),
 ):
-    rotation, mentors, history = await asyncio.gather(
+    rotation, mentors, history, rot_hist_res = await asyncio.gather(
         state.repo.get_potd_rotation(),
         state.repo.get_mentors(),
         state.repo.get_potd_history(),
+        state.repo.storage.read_json("potds/rotation-history.json"),
     )
+    rotation_history = list(reversed(rot_hist_res.data)) if (rot_hist_res and rot_hist_res.data) else []
     mentor_map = {m["id"]: m["name"] for m in mentors}
     potd_by_date = {p["date"]: p for p in history}
-    today_dt = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    today_dt = _ist_now().replace(hour=0, minute=0, second=0, microsecond=0)
 
     schedule: List[Dict[str, Any]] = []
     for i in range(days):
@@ -76,6 +83,7 @@ async def get_rotation(
         "rotation": rotation,
         "today": schedule[0] if schedule else None,
         "schedule": schedule,
+        "history": rotation_history,
     }
 
 
@@ -96,6 +104,21 @@ async def update_rotation(
         ),
     }
     await state.repo.save_potd_rotation(updated)
+    rot_entry = {
+        "id": f"rot-{uuid.uuid4().hex[:8]}",
+        "changedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "changedBy": auth.user_id,
+        "changedByName": auth.user.get("name", auth.user_id),
+        "previousAnchorDate": existing.get("anchorDate"),
+        "newAnchorDate": updated["anchorDate"],
+        "previousOrder": existing.get("mentorOrder") or [],
+        "newOrder": updated["mentorOrder"],
+    }
+    updated_history_res = await state.repo.storage.update_json(
+        "potds/rotation-history.json",
+        lambda curr: (curr or []) + [rot_entry],
+        "chore(potd): log rotation sequence change",
+    )
     await state.audit.log(
         auth.user,
         "potd.rotation_update",
@@ -103,7 +126,10 @@ async def update_rotation(
         "rotation",
         {"anchorDate": updated["anchorDate"], "mentorOrder": updated["mentorOrder"]},
     )
-    return {"rotation": updated}
+    return {
+        "rotation": updated,
+        "history": list(reversed(updated_history_res.get("data") or [])),
+    }
 
 
 @router.get("/today")
@@ -111,7 +137,8 @@ async def get_today_potd(
     auth: AuthContext = Depends(get_current_auth),
     state: AppState = Depends(get_state),
 ):
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    ist_now = _ist_now()
+    today = ist_now.strftime("%Y-%m-%d")
     rotation, mentors = await asyncio.gather(
         state.repo.get_potd_rotation(),
         state.repo.get_mentors(),
@@ -124,9 +151,18 @@ async def get_today_potd(
     )
 
     potd = await state.repo.get_potd_by_date(today)
-    if not potd or potd.get("status") == "cancelled":
-        history = await state.repo.get_potd_history()
-        potd = next((p for p in history if p.get("status") == "published"), None)
+    if potd and potd.get("status") == "scheduled":
+        potd = {**potd, "status": "published"}
+        await state.repo.save_potd(potd)
+
+    if (not potd or potd.get("status") != "published") and ist_now.hour < 3:
+        yesterday = (ist_now - timedelta(days=1)).strftime("%Y-%m-%d")
+        prev_potd = await state.repo.get_potd_by_date(yesterday)
+        if prev_potd and prev_potd.get("status") == "published":
+            potd = prev_potd
+
+    if not potd or potd.get("status") != "published":
+        potd = None
 
     today_turn = {
         "date": today,
@@ -178,12 +214,16 @@ async def auto_detect_potd(
     ]
     all_det_ids = {d["id"] for d in all_detected}
     already_verified = [
-        s for s in result["alreadyVerified"] if s["id"] not in all_det_ids
+        s for s in result.get("alreadyVerified", []) if s["id"] not in all_det_ids
+    ]
+    already_pending = [
+        s for s in result.get("alreadyPending", []) if s["id"] not in all_det_ids
     ]
 
     return {
         "detected": all_detected,
         "alreadyVerified": already_verified,
+        "alreadyPending": already_pending,
         "checkedPotds": result["checkedPotds"],
         "submissions": subs,
         "syncWarnings": sync_result.get("errors") or [],
@@ -195,13 +235,20 @@ async def get_potd_history(
     auth: AuthContext = Depends(get_current_auth),
     state: AppState = Depends(get_state),
 ):
+    today = _ist_now().strftime("%Y-%m-%d")
     history, my_subs = await asyncio.gather(
         state.repo.get_potd_history(),
         state.repo.get_member_submissions(auth.user_id),
     )
+    visible_history = [
+        p
+        for p in history
+        if auth.role != "member"
+        or (p.get("date", "") <= today and p.get("status") != "scheduled")
+    ]
     sub_map = {s["potdId"]: s for s in my_subs}
     return {
-        "potds": [{**p, "mySubmission": sub_map.get(p["id"])} for p in history]
+        "potds": [{**p, "mySubmission": sub_map.get(p["id"])} for p in visible_history]
     }
 
 
@@ -273,8 +320,17 @@ async def create_potd(
                 detail=f"It is {turn_name}'s turn to post the POTD for {body.date}",
             )
 
+    today = _ist_now().strftime("%Y-%m-%d")
+    effective_status = (
+        "scheduled"
+        if body.date > today and body.status == "published"
+        else body.status
+    )
     history = await state.repo.get_potd_history()
-    potd_id = f"POTD-{body.date[:4]}-{str(len(history) + 1).zfill(3)}"
+    potd_id = f"POTD-{body.date}-{uuid.uuid4().hex[:6]}"
+    next_day = (datetime.strptime(body.date, "%Y-%m-%d") + timedelta(days=1)).strftime(
+        "%Y-%m-%d"
+    )
     potd = {
         "id": potd_id,
         "date": body.date,
@@ -285,12 +341,12 @@ async def create_potd(
         "url": body.url,
         "description": body.description,
         "hints": body.hints,
-        "deadline": body.deadline or f"{body.date}T23:59:00",
+        "deadline": body.deadline or f"{next_day}T03:00:00",
         "createdBy": auth.user_id,
         "createdByName": auth.user["name"],
         "assignedMentorId": assigned_mentor_id or auth.user_id,
         "createdAt": _utc_now_iso(),
-        "status": body.status,
+        "status": effective_status,
     }
     await state.repo.save_potd(potd)
 
@@ -368,7 +424,7 @@ async def submit_potd(
         "date": potd["date"],
         "memberId": member_id,
         "potdTitle": potd["title"],
-        "status": "Late" if is_late else "Submitted",
+        "status": "Late" if is_late else "Submitted Manually",
         "proofUrl": body.proofUrl or None,
         "notes": body.notes,
         "submittedAt": now.isoformat().replace("+00:00", "Z"),
@@ -443,6 +499,56 @@ async def verify_submission(
     return {"submission": updated}
 
 
+@router.post("/feedback")
+async def add_potd_feedback(
+    body: PotdFeedbackRequest,
+    auth: AuthContext = Depends(require_roles("core", "mentor")),
+    state: AppState = Depends(get_state),
+):
+    member = await state.repo.get_member_by_id(body.memberId)
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+    if auth.role == "mentor" and member.get("mentorId") != auth.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Mentors can only give feedback on their assigned members' submissions",
+        )
+
+    subs = await state.repo.get_member_submissions(body.memberId)
+    idx = next((i for i, s in enumerate(subs) if s.get("id") == body.submissionId), -1)
+    if idx < 0:
+        raise HTTPException(status_code=404, detail="Submission not found")
+
+    updated = {
+        **subs[idx],
+        "mentorFeedback": body.feedback.strip(),
+        "feedbackBy": auth.user_id,
+        "feedbackByName": auth.user.get("name", auth.user_id),
+        "feedbackAt": _utc_now_iso(),
+    }
+    copy = list(subs)
+    copy[idx] = updated
+    await state.repo.save_member_submissions(body.memberId, copy)
+
+    await state.repo.create_notification(
+        {
+            "recipientId": body.memberId,
+            "type": "announcement",
+            "title": f"Mentor Feedback on {updated.get('potdTitle', 'POTD')}",
+            "message": f"{auth.user.get('name', 'Your mentor')}: {body.feedback.strip()}",
+            "link": "/potd",
+        }
+    )
+    await state.audit.log(
+        auth.user,
+        "potd.feedback",
+        "submission",
+        updated["id"],
+        {"memberId": body.memberId},
+    )
+    return {"submission": updated}
+
+
 @router.get("/{potd_id}/analytics")
 async def potd_analytics(
     potd_id: str,
@@ -470,7 +576,9 @@ async def potd_analytics(
         for m in scoped
     ]
     verified = sum(1 for r in rows if r["status"] == "Verified")
-    pending = sum(1 for r in rows if r["status"] in ("Submitted", "Late"))
+    pending = sum(
+        1 for r in rows if r["status"] in ("Submitted", "Submitted Manually", "Late")
+    )
     completed = sum(
         1 for r in rows if r["status"] not in ("Not Started", "Rejected")
     )

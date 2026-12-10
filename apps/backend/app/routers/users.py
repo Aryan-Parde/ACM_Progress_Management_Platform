@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -27,7 +28,7 @@ def _utc_now_iso() -> str:
 @router.get("")
 async def list_users(
     page: int = Query(1, ge=1),
-    limit: int = Query(50, ge=1, le=100),
+    limit: int = Query(50, ge=1, le=500),
     search: str = Query(""),
     role: Optional[str] = Query(None),
     auth: AuthContext = Depends(get_current_auth),
@@ -330,7 +331,18 @@ async def promote_member(
         raise HTTPException(status_code=404, detail="Member not found for promotion")
 
     mentors = await state.repo.get_mentors()
-    mentor_id = f"mentor-{str(len(mentors) + 1).zfill(3)}"
+    existing_mentor = next(
+        (
+            m
+            for m in mentors
+            if m["id"] == member["id"] or m["email"].lower() == member["email"].lower()
+        ),
+        None,
+    )
+    if existing_mentor and existing_mentor.get("status") == "active":
+        raise HTTPException(status_code=409, detail="User is already an active mentor")
+
+    mentor_id = existing_mentor["id"] if existing_mentor else member["id"]
     new_mentor = {
         "id": mentor_id,
         "name": member["name"],
@@ -338,15 +350,30 @@ async def promote_member(
         "role": "mentor",
         "branch": member["branch"],
         "academicYear": member["academicYear"],
-        "specialization": ["DSA", "Competitive Programming"],
-        "maxCapacity": 15,
+        "specialization": (
+            existing_mentor.get("specialization")
+            if existing_mentor
+            else ["DSA", "Competitive Programming"]
+        ),
+        "maxCapacity": existing_mentor.get("maxCapacity", 15) if existing_mentor else 15,
         "joinedAt": member["joinedAt"],
         "status": "active",
     }
-    await state.repo.save_mentors(mentors + [new_mentor])
-    await state.repo.save_member({**member, "status": "inactive"})
+    if existing_mentor:
+        updated_mentors = [
+            new_mentor if m["id"] == existing_mentor["id"] else m for m in mentors
+        ]
+    else:
+        updated_mentors = mentors + [new_mentor]
 
-    cred = await state.auth_store.find_by_user_id(member["id"])
+    await state.repo.save_mentors(updated_mentors)
+    await state.repo.save_member(
+        {**member, "role": "mentor", "alsoMember": True, "status": "active"}
+    )
+
+    cred = await state.auth_store.find_by_user_id(
+        member["id"]
+    ) or await state.auth_store.find_by_email(member["email"])
     if cred:
         await state.auth_store.upsert_credential(
             {
@@ -364,7 +391,154 @@ async def promote_member(
         member["id"],
         {"newMentorId": mentor_id},
     )
+    promote_entry = {
+        "id": f"assign-{uuid.uuid4().hex[:8]}",
+        "memberId": member["id"],
+        "previousMentorId": member.get("mentorId"),
+        "newMentorId": mentor_id,
+        "changedAt": _utc_now_iso(),
+        "changedBy": auth.user_id,
+        "semester": member.get("semester", "Current"),
+        "academicYear": member.get("academicYear", ""),
+        "reason": "Promoted from Member to Mentor",
+    }
+    await state.repo.storage.update_json(
+        "assignments/history.json",
+        lambda curr: (curr or []) + [promote_entry],
+        f"chore(assignments): log promotion of {member['id']}",
+    )
     return {"mentor": new_mentor}
+
+
+@router.post("/{target_id}/demote")
+async def demote_mentor(
+    target_id: str,
+    auth: AuthContext = Depends(require_roles("core")),
+    state: AppState = Depends(get_state),
+):
+    mentors = await state.repo.get_mentors()
+    target_mentor = next((m for m in mentors if m["id"] == target_id), None)
+    if not target_mentor:
+        raise HTTPException(status_code=404, detail="Mentor not found for demotion")
+
+    await state.repo.save_mentors([m for m in mentors if m["id"] != target_id])
+
+    # Unassign any members currently assigned to this mentor
+    all_members = await state.repo.get_members()
+    unassigned_members = [m for m in all_members if m.get("mentorId") == target_id]
+    for m in unassigned_members:
+        await state.repo.save_member({**m, "mentorId": None})
+
+    def _clear_mentor_assignments(curr):
+        items = curr or []
+        return [
+            {**a, "mentorId": None, "active": False}
+            if a.get("mentorId") == target_id
+            else a
+            for a in items
+        ]
+
+    await state.repo.storage.update_json(
+        "assignments/current.json",
+        _clear_mentor_assignments,
+        f"chore(assignments): unassign mentees of demoted mentor {target_id}",
+    )
+
+    # Remove from POTD rotation order if present
+    rotation = await state.repo.get_potd_rotation()
+    if target_id in (rotation.get("mentorOrder") or []):
+        next_order = [mid for mid in rotation["mentorOrder"] if mid != target_id]
+        await state.repo.save_potd_rotation({**rotation, "mentorOrder": next_order})
+
+    # Reactivate or create member record
+    existing_member = await state.repo.get_member_by_id(target_id)
+    if not existing_member:
+        existing_member = next(
+            (
+                m
+                for m in all_members
+                if m.get("email", "").lower() == target_mentor["email"].lower()
+            ),
+            None,
+        )
+
+    if existing_member:
+        demoted_member = {
+            **existing_member,
+            "role": "member",
+            "alsoMember": False,
+            "status": "active",
+        }
+    else:
+        demoted_member = {
+            "id": target_id,
+            "name": target_mentor["name"],
+            "email": target_mentor["email"],
+            "role": "member",
+            "branch": target_mentor.get("branch", "CSE"),
+            "academicYear": target_mentor.get("academicYear", "2nd Year"),
+            "joinedAt": target_mentor.get("joinedAt", _utc_now_iso()[:10]),
+            "platforms": {},
+            "mentorId": None,
+            "status": "active",
+            "emailVerified": True,
+        }
+
+    await state.repo.save_member(demoted_member)
+
+    cred = await state.auth_store.find_by_user_id(
+        target_id
+    ) or await state.auth_store.find_by_email(target_mentor["email"])
+    if cred:
+        await state.auth_store.upsert_credential(
+            {
+                **cred,
+                "userId": demoted_member["id"],
+                "role": "member",
+                "updatedAt": _utc_now_iso(),
+            }
+        )
+
+    await state.audit.log(
+        auth.user,
+        "users.demote_to_member",
+        "mentor",
+        target_id,
+        {"memberId": demoted_member["id"]},
+    )
+    now_iso = _utc_now_iso()
+    demote_entries = [
+        {
+            "id": f"assign-{uuid.uuid4().hex[:8]}",
+            "memberId": demoted_member["id"],
+            "previousMentorId": target_id,
+            "newMentorId": "unassigned",
+            "changedAt": now_iso,
+            "changedBy": auth.user_id,
+            "semester": demoted_member.get("semester", "Current"),
+            "academicYear": demoted_member.get("academicYear", ""),
+            "reason": "Demoted from Mentor to Member",
+        }
+    ] + [
+        {
+            "id": f"assign-{uuid.uuid4().hex[:8]}",
+            "memberId": m["id"],
+            "previousMentorId": target_id,
+            "newMentorId": "unassigned",
+            "changedAt": now_iso,
+            "changedBy": auth.user_id,
+            "semester": m.get("semester", "Current"),
+            "academicYear": m.get("academicYear", ""),
+            "reason": f"Mentor {target_mentor['name']} demoted to Member",
+        }
+        for m in unassigned_members
+    ]
+    await state.repo.storage.update_json(
+        "assignments/history.json",
+        lambda curr: (curr or []) + demote_entries,
+        f"chore(assignments): log demotion of {target_id}",
+    )
+    return {"member": demoted_member}
 
 
 @router.post("/{target_id}/deactivate")

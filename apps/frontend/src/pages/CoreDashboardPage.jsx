@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Download, RefreshCw, Shield, Sliders, UserPlus, Users, } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, Download, GripVertical, RefreshCw, RotateCcw, Save, Shield, Sliders, UserCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis, } from 'recharts';
 import { apiRequest } from '../services/api';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { ProfileChangeRequestsPanel } from '../components/ProfileChangeRequestsPanel';
+import { SearchableSelect } from '../components/SearchableSelect';
 export function CoreDashboardPage({ tab }) {
     const [club, setClub] = useState(null);
     const [members, setMembers] = useState([]);
@@ -13,6 +14,7 @@ export function CoreDashboardPage({ tab }) {
     const [history, setHistory] = useState([]);
     const [settings, setSettings] = useState(null);
     const [rotation, setRotation] = useState(null);
+    const [rotationHistory, setRotationHistory] = useState([]);
     const [auditLogs, setAuditLogs] = useState([]);
     const [pendingProfileRequests, setPendingProfileRequests] = useState([]);
     const [message, setMessage] = useState(null);
@@ -28,7 +30,16 @@ export function CoreDashboardPage({ tab }) {
     // Assign mentor form
     const [assignMemberId, setAssignMemberId] = useState('');
     const [assignMentorId, setAssignMentorId] = useState('');
-    const [assignReason, setAssignReason] = useState('Semester rebalancing');
+    const [assignReason, setAssignReason] = useState('');
+    const [memberFilter, setMemberFilter] = useState('all');
+    // Role switch (Member <-> Mentor)
+    const [rolePromoteMemberId, setRolePromoteMemberId] = useState('');
+    const [roleDemoteMentorId, setRoleDemoteMentorId] = useState('');
+    // POTD rotation sequence editor
+    const [draftMentorOrder, setDraftMentorOrder] = useState([]);
+    const [draftAnchorDate, setDraftAnchorDate] = useState('');
+    const [draggedMentorIndex, setDraggedMentorIndex] = useState(null);
+    const [dragOverIndex, setDragOverIndex] = useState(null);
     // New batch form
     const [batchName, setBatchName] = useState('');
     const [batchYear, setBatchYear] = useState('2027');
@@ -37,7 +48,7 @@ export function CoreDashboardPage({ tab }) {
         try {
             const [clubRes, usersRes, mentorsRes, histRes, settingsRes, rotRes, logsRes, reqRes,] = await Promise.all([
                 apiRequest('/analytics/club'),
-                apiRequest('/users?role=member&limit=100'),
+                apiRequest('/users?role=member&limit=500'),
                 apiRequest('/mentors'),
                 apiRequest('/mentors/assignments/history'),
                 apiRequest('/admin/settings'),
@@ -51,13 +62,22 @@ export function CoreDashboardPage({ tab }) {
             setHistory(histRes.history);
             setSettings(settingsRes.settings);
             setRotation(rotRes.rotation);
+            setRotationHistory(rotRes.history ?? []);
+            setDraftMentorOrder(rotRes.rotation?.mentorOrder ?? []);
+            setDraftAnchorDate(rotRes.rotation?.anchorDate ?? '');
             setAuditLogs(logsRes.logs);
             setPendingProfileRequests(reqRes.pendingApprovals ?? []);
-            if (!assignMemberId && usersRes.items[0]) {
+            if ((!assignMemberId || !usersRes.items.some((u) => u.id === assignMemberId)) && usersRes.items[0]) {
                 setAssignMemberId(usersRes.items[0].id);
             }
-            if (!assignMentorId && mentorsRes.mentors[0]) {
+            if ((!assignMentorId || !mentorsRes.mentors.some((m) => m.id === assignMentorId)) && mentorsRes.mentors[0]) {
                 setAssignMentorId(mentorsRes.mentors[0].id);
+            }
+            if ((!rolePromoteMemberId || !usersRes.items.some((u) => u.id === rolePromoteMemberId)) && usersRes.items[0]) {
+                setRolePromoteMemberId(usersRes.items[0].id);
+            }
+            if ((!roleDemoteMentorId || !mentorsRes.mentors.some((m) => m.id === roleDemoteMentorId)) && mentorsRes.mentors[0]) {
+                setRoleDemoteMentorId(mentorsRes.mentors[0].id);
             }
         }
         catch (err) {
@@ -101,23 +121,124 @@ export function CoreDashboardPage({ tab }) {
         await loadAll();
     };
     const handlePromote = async (memberId) => {
-        await apiRequest(`/users/${memberId}/promote`, { method: 'POST' });
-        setMessage(`Promoted ${memberId} to Mentor.`);
-        await loadAll();
+        if (!memberId) return;
+        setError(null);
+        setMessage(null);
+        try {
+            const target = members.find((m) => m.id === memberId);
+            await apiRequest(`/users/${memberId}/promote`, { method: 'POST' });
+            setMessage(`Promoted ${target?.name ?? memberId} to Mentor.`);
+            await loadAll();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to promote member');
+        }
+    };
+    const handleDemote = async (mentorId) => {
+        if (!mentorId) return;
+        setError(null);
+        setMessage(null);
+        try {
+            const target = mentors.find((m) => m.id === mentorId);
+            await apiRequest(`/users/${mentorId}/demote`, { method: 'POST' });
+            setMessage(`Changed ${target?.name ?? mentorId} from Mentor to Member.`);
+            await loadAll();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to demote mentor');
+        }
     };
     const handleAssignMentor = async (e) => {
         e.preventDefault();
-        await apiRequest('/mentors/assign', {
-            method: 'POST',
-            body: JSON.stringify({
-                memberId: assignMemberId,
-                mentorId: assignMentorId,
-                reason: assignReason,
-            }),
-        });
-        setMessage('Member assigned and assignment history preserved.');
-        await loadAll();
+        if (!assignMemberId || !assignMentorId) return;
+        setError(null);
+        setMessage(null);
+        try {
+            await apiRequest('/mentors/assign', {
+                method: 'POST',
+                body: JSON.stringify({
+                    memberId: assignMemberId,
+                    mentorId: assignMentorId,
+                    reason: assignReason.trim() || 'Mentor assignment update',
+                }),
+            });
+            setMessage('Member assigned and assignment history preserved.');
+            await loadAll();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to assign mentor');
+        }
     };
+    const moveRotationItem = (fromIdx, toIdx) => {
+        if (toIdx < 0 || toIdx >= draftMentorOrder.length || fromIdx === toIdx) return;
+        const next = [...draftMentorOrder];
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(toIdx, 0, moved);
+        setDraftMentorOrder(next);
+    };
+    const handleSaveRotation = async () => {
+        if (draftMentorOrder.length === 0) {
+            setError('Rotation sequence must include at least one mentor.');
+            return;
+        }
+        setError(null);
+        setMessage(null);
+        try {
+            const res = await apiRequest('/potd/rotation', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    anchorDate: draftAnchorDate || rotation?.anchorDate,
+                    mentorOrder: draftMentorOrder,
+                }),
+            });
+            setRotation(res.rotation);
+            if (Array.isArray(res.history)) {
+                setRotationHistory(res.history);
+            }
+            setDraftMentorOrder(res.rotation.mentorOrder ?? []);
+            setDraftAnchorDate(res.rotation.anchorDate ?? '');
+            setMessage('Mentor POTD rotation sequence updated.');
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to update POTD rotation');
+        }
+    };
+    const filteredAssignMembers = useMemo(() => {
+        if (memberFilter === '1st-year') {
+            return members.filter((m) => (m.academicYear ?? '').toLowerCase().includes('1st') || m.id.startsWith('fy-'));
+        }
+        if (memberFilter === 'unassigned') {
+            return members.filter((m) => !m.mentorId);
+        }
+        return members;
+    }, [members, memberFilter]);
+    const assignMemberOptions = useMemo(() => filteredAssignMembers.map((m) => {
+        const currentMentorName = mentors.find((mt) => mt.id === m.mentorId)?.name ?? m.mentorId ?? 'Unassigned';
+        return {
+            value: m.id,
+            label: `${m.name} (${m.academicYear ?? 'Member'})`,
+            sublabel: `Mentor: ${currentMentorName}`,
+            searchText: `${m.email ?? ''} ${m.rollNumber ?? ''} ${m.id} ${currentMentorName}`,
+        };
+    }), [filteredAssignMembers, mentors]);
+    const mentorOptions = useMemo(() => mentors.map((mt) => ({
+        value: mt.id,
+        label: mt.name,
+        sublabel: `${mt.assignedCount ?? 0} members • ${mt.academicYear ?? 'Mentor'}`,
+        searchText: `${mt.email ?? ''} ${mt.id}`,
+    })), [mentors]);
+    const allMemberOptions = useMemo(() => members.map((m) => ({
+        value: m.id,
+        label: `${m.name} (${m.academicYear ?? 'Member'})`,
+        sublabel: m.email,
+        searchText: `${m.rollNumber ?? ''} ${m.id}`,
+    })), [members]);
+    const rotationDirty = useMemo(() => {
+        if (!rotation) return false;
+        if ((draftAnchorDate || '') !== (rotation.anchorDate || '')) return true;
+        if (draftMentorOrder.length !== (rotation.mentorOrder?.length ?? 0)) return true;
+        return draftMentorOrder.some((id, idx) => id !== rotation.mentorOrder[idx]);
+    }, [rotation, draftAnchorDate, draftMentorOrder]);
     const handleSaveSettings = async (e) => {
         e.preventDefault();
         if (!settings)
@@ -325,71 +446,317 @@ export function CoreDashboardPage({ tab }) {
       {tab === 'mentors-admin' && (<div className="space-y-6">
           <GlimpseCard delayMs={0} className="p-5">
             <form onSubmit={handleAssignMentor}>
-            <h2 className="mb-3 text-base font-semibold text-white">
-              Assign / Reassign Member to Mentor
-            </h2>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              <select value={assignMemberId} onChange={(e) => setAssignMemberId(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
-                {members.map((m) => (<option key={m.id} value={m.id}>
-                    {m.name} (current: {m.mentorId ?? 'none'})
-                  </option>))}
-              </select>
-              <select value={assignMentorId} onChange={(e) => setAssignMentorId(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
-                {mentors.map((mt) => (<option key={mt.id} value={mt.id}>
-                    {mt.name} ({mt.assignedCount} members)
-                  </option>))}
-              </select>
-              <input value={assignReason} onChange={(e) => setAssignReason(e.target.value)} placeholder="Reason for assignment" className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
-            </div>
-            <button type="submit" className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500">
-              Update Assignment (Preserve History)
-            </button>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-semibold text-white">
+                    Assign / Reassign Member to Mentor
+                  </h2>
+                  <p className="text-xs text-zinc-400">
+                    Type to search or use the dropdown to assign any 1st-year mentee or member to any available mentor.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 p-1 text-xs">
+                  {[
+                    { key: 'all', label: 'All Members' },
+                    { key: '1st-year', label: '1st Year Mentees' },
+                    { key: 'unassigned', label: 'Unassigned' },
+                  ].map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => {
+                        setMemberFilter(f.key);
+                        const nextList = f.key === '1st-year'
+                          ? members.filter((m) => (m.academicYear ?? '').toLowerCase().includes('1st') || m.id.startsWith('fy-'))
+                          : f.key === 'unassigned'
+                            ? members.filter((m) => !m.mentorId)
+                            : members;
+                        if (nextList.length > 0 && !nextList.some((m) => m.id === assignMemberId)) {
+                          setAssignMemberId(nextList[0].id);
+                        }
+                      }}
+                      className={`rounded-md px-2.5 py-1 transition ${
+                        memberFilter === f.key
+                          ? 'bg-cyan-500/20 text-cyan-200'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <SearchableSelect
+                  options={assignMemberOptions}
+                  value={assignMemberId}
+                  onChange={setAssignMemberId}
+                  placeholder="Search member / 1st-year mentee..."
+                  emptyMessage="No matching members"
+                />
+                <SearchableSelect
+                  options={mentorOptions}
+                  value={assignMentorId}
+                  onChange={setAssignMentorId}
+                  placeholder="Search available mentor..."
+                  emptyMessage="No matching mentors"
+                />
+                <input
+                  value={assignReason}
+                  onChange={(e) => setAssignReason(e.target.value)}
+                  placeholder="Reason for assignment"
+                  className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-cyan-500/60 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={!assignMemberId || !assignMentorId}
+                className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50"
+              >
+                Update Assignment (Preserve History)
+              </button>
             </form>
           </GlimpseCard>
 
+          <GlimpseCard delayMs={150} className="p-5">
+            <h2 className="mb-1 text-base font-semibold text-white">
+              Role Management (Member ↔ Mentor)
+            </h2>
+            <p className="mb-4 text-xs text-zinc-400">
+              Promote any member to Mentor, or demote a Mentor back to Member (assigned mentees will become unassigned).
+            </p>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4">
+                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                  <UserCheck className="h-4 w-4" />
+                  Promote Member → Mentor
+                </div>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <SearchableSelect
+                    className="flex-1"
+                    options={allMemberOptions}
+                    value={rolePromoteMemberId}
+                    onChange={setRolePromoteMemberId}
+                    placeholder="Search member to promote..."
+                  />
+                  <button
+                    type="button"
+                    disabled={!rolePromoteMemberId}
+                    onClick={() => void handlePromote(rolePromoteMemberId)}
+                    className="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                  >
+                    Promote to Mentor
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4">
+                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-amber-300">
+                  <UserMinus className="h-4 w-4" />
+                  Demote Mentor → Member
+                </div>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <SearchableSelect
+                    className="flex-1"
+                    options={mentorOptions}
+                    value={roleDemoteMentorId}
+                    onChange={setRoleDemoteMentorId}
+                    placeholder="Search mentor to demote..."
+                  />
+                  <button
+                    type="button"
+                    disabled={!roleDemoteMentorId}
+                    onClick={() => void handleDemote(roleDemoteMentorId)}
+                    className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-50"
+                  >
+                    Demote to Member
+                  </button>
+                </div>
+              </div>
+            </div>
+          </GlimpseCard>
+
           {rotation && (<GlimpseCard delayMs={300} className="p-5">
-              <h2 className="mb-2 text-base font-semibold text-white">
-                Daily Mentor POTD Turn Rotation
-              </h2>
-              <p className="mb-3 text-xs text-zinc-400">
-                Mentors rotate daily starting from anchor date{' '}
-                <span className="font-num text-zinc-200">
-                  {rotation.anchorDate}
-                </span>{' '}
-                to post one shared POTD for all members.
-              </p>
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-white">
+                    Daily Mentor POTD Turn Rotation
+                  </h2>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    Drag cards or use arrows to reorder the rotation sequence. Mentors rotate daily from the anchor date to post one shared POTD.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-2 text-xs text-zinc-400">
+                    <span>Anchor Date:</span>
+                    <input
+                      type="date"
+                      value={draftAnchorDate}
+                      onChange={(e) => setDraftAnchorDate(e.target.value)}
+                      className="rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-num text-xs text-zinc-100 focus:border-cyan-500/60 focus:outline-none"
+                    />
+                  </label>
+                  {rotationDirty && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftMentorOrder(rotation.mentorOrder ?? []);
+                        setDraftAnchorDate(rotation.anchorDate ?? '');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reset
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveRotation()}
+                    disabled={!rotationDirty}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-40"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    Save Sequence
+                  </button>
+                </div>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
-                {rotation.mentorOrder.map((mId, idx) => {
+                {draftMentorOrder.map((mId, idx) => {
                     const mName = mentors.find((m) => m.id === mId)?.name ?? mId;
-                    return (<span key={mId} className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-medium text-cyan-300">
-                      Day {idx + 1}: {mName}
-                    </span>);
+                    const isDragging = draggedMentorIndex === idx;
+                    const isDropTarget = dragOverIndex === idx && draggedMentorIndex !== null && draggedMentorIndex !== idx;
+                    return (<div
+                      key={mId}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', mId);
+                        setDraggedMentorIndex(idx);
+                        setDragOverIndex(idx);
+                      }}
+                      onDragEnter={(e) => {
+                        e.preventDefault();
+                        if (draggedMentorIndex !== null && dragOverIndex !== idx) {
+                          setDragOverIndex(idx);
+                        }
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (draggedMentorIndex !== null && draggedMentorIndex !== idx) {
+                          moveRotationItem(draggedMentorIndex, idx);
+                        }
+                        setDraggedMentorIndex(null);
+                        setDragOverIndex(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedMentorIndex(null);
+                        setDragOverIndex(null);
+                      }}
+                      className={`inline-flex cursor-grab select-none items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition active:cursor-grabbing ${
+                        isDropTarget
+                          ? 'scale-105 border-cyan-400 bg-cyan-500/25 text-white ring-2 ring-cyan-400/60'
+                          : isDragging
+                            ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200 opacity-40'
+                            : 'border-cyan-500/30 bg-cyan-500/10 text-cyan-200'
+                      }`}
+                    >
+                      <GripVertical className="h-3.5 w-3.5 shrink-0 text-cyan-400/70" />
+                      <span className="text-cyan-400">Day {idx + 1}:</span>
+                      <span>{mName}</span>
+                      <div className="ml-1 inline-flex items-center gap-0.5 border-l border-cyan-500/20 pl-1.5">
+                        <button
+                          type="button"
+                          title="Move earlier"
+                          disabled={idx === 0}
+                          onClick={() => moveRotationItem(idx, idx - 1)}
+                          className="rounded p-0.5 text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-30"
+                        >
+                          <ArrowLeft className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Move later"
+                          disabled={idx === draftMentorOrder.length - 1}
+                          onClick={() => moveRotationItem(idx, idx + 1)}
+                          className="rounded p-0.5 text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-30"
+                        >
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Remove from rotation"
+                          disabled={draftMentorOrder.length <= 1}
+                          onClick={() => setDraftMentorOrder((prev) => prev.filter((id) => id !== mId))}
+                          className="rounded p-0.5 text-zinc-400 hover:bg-rose-500/20 hover:text-rose-300 disabled:opacity-30"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>);
                 })}
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {mentors.map((mt) => {
-                    const included = rotation.mentorOrder.includes(mt.id);
-                    return (<button key={mt.id} type="button" onClick={async () => {
+                    const included = draftMentorOrder.includes(mt.id);
+                    return (<button key={mt.id} type="button" onClick={() => {
                             const nextOrder = included
-                                ? rotation.mentorOrder.filter((id) => id !== mt.id)
-                                : [...rotation.mentorOrder, mt.id];
+                                ? draftMentorOrder.filter((id) => id !== mt.id)
+                                : [...draftMentorOrder, mt.id];
                             if (nextOrder.length === 0)
                                 return;
-                            const res = await apiRequest('/potd/rotation', {
-                                method: 'PUT',
-                                body: JSON.stringify({
-                                    anchorDate: rotation.anchorDate,
-                                    mentorOrder: nextOrder,
-                                }),
-                            });
-                            setRotation(res.rotation);
-                            setMessage('Mentor POTD rotation updated.');
+                            setDraftMentorOrder(nextOrder);
                         }} className={`rounded-md border px-2.5 py-1 text-xs ${included
                             ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                            : 'border-zinc-700 bg-zinc-950 text-zinc-400'}`}>
+                            : 'border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200'}`}>
                       {included ? `✓ ${mt.name}` : `+ Add ${mt.name}`}
                     </button>);
                 })}
+              </div>
+
+              <div className="mt-5 border-t border-zinc-800/80 pt-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Sequence Change History
+                </h3>
+                {rotationHistory.length === 0 ? (
+                  <p className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-3 text-center text-xs text-zinc-500">
+                    No rotation sequence changes recorded yet.
+                  </p>
+                ) : (
+                  <div className="max-h-52 space-y-2 overflow-y-auto text-xs">
+                    {rotationHistory.map((rh) => {
+                      const newOrderNames = (rh.newOrder ?? []).map(
+                        (id, i) => `${i + 1}. ${mentors.find((m) => m.id === id)?.name ?? id}`,
+                      );
+                      return (
+                        <div key={rh.id} className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-zinc-200">
+                              Updated by{' '}
+                              <span className="font-medium text-cyan-300">
+                                {rh.changedByName ?? rh.changedBy}
+                              </span>
+                              {rh.previousAnchorDate !== rh.newAnchorDate && (
+                                <span className="ml-2 text-zinc-400">
+                                  (Anchor: {rh.previousAnchorDate} → {rh.newAnchorDate})
+                                </span>
+                              )}
+                            </span>
+                            <span className="font-num text-zinc-500">
+                              {(rh.changedAt ?? '').slice(0, 16).replace('T', ' ')}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[11px] text-zinc-400">
+                            {newOrderNames.join(' → ')}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </GlimpseCard>)}
 
@@ -397,22 +764,40 @@ export function CoreDashboardPage({ tab }) {
             <h2 className="mb-3 text-base font-semibold text-white">
               Assignment History Log
             </h2>
-            <div className="space-y-2 text-xs">
-              {history.map((h) => (<div key={h.id} className="flex flex-wrap items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
-                  <span>
-                    <span className="font-mono text-cyan-300">{h.memberId}</span>{' '}
-                    moved from{' '}
-                    <span className="text-zinc-400">
-                      {h.previousMentorId ?? 'unassigned'}
-                    </span>{' '}
-                    → <span className="text-emerald-300">{h.newMentorId}</span>{' '}
-                    ({h.reason})
-                  </span>
-                  <span className="font-num text-zinc-500">
-                    {h.changedAt.slice(0, 10)}
-                  </span>
-                </div>))}
-            </div>
+            {history.length === 0 ? (
+              <p className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-4 text-center text-xs text-zinc-500">
+                No assignment changes recorded yet.
+              </p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {history.map((h) => {
+                  const memberName =
+                    members.find((m) => m.id === h.memberId)?.name ??
+                    mentors.find((mt) => mt.id === h.memberId)?.name ??
+                    h.memberId;
+                  const prevName = h.previousMentorId
+                    ? (mentors.find((mt) => mt.id === h.previousMentorId)?.name ?? h.previousMentorId)
+                    : 'unassigned';
+                  const nextName = h.newMentorId
+                    ? (mentors.find((mt) => mt.id === h.newMentorId)?.name ?? h.newMentorId)
+                    : 'unassigned';
+                  return (
+                    <div key={h.id} className="flex flex-wrap items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
+                      <span>
+                        <span className="font-mono text-cyan-300">{memberName}</span>{' '}
+                        moved from{' '}
+                        <span className="text-zinc-400">{prevName}</span>{' '}
+                        → <span className="text-emerald-300">{nextName}</span>{' '}
+                        ({h.reason})
+                      </span>
+                      <span className="font-num text-zinc-500">
+                        {h.changedAt.slice(0, 10)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </GlimpseCard>
         </div>)}
 

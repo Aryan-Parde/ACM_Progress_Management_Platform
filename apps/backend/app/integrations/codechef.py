@@ -104,6 +104,7 @@ def parse_codechef_recent_submissions(
             "lang": lang,
         }
         if sol_match:
+            item["submissionId"] = sol_match.group(1)
             item["url"] = f"https://www.codechef.com/viewsolution/{sol_match.group(1)}"
         results.append(item)
 

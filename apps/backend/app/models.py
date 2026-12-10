@@ -8,7 +8,7 @@ UserStatus = Literal["active", "inactive", "invited"]
 PlatformName = Literal["LeetCode", "Codeforces", "CodeChef", "Other"]
 DifficultyLevel = Literal["Easy", "Medium", "Hard"]
 PotdStatus = Literal["scheduled", "published", "cancelled"]
-SubmissionStatus = Literal["Not Started", "Submitted", "Verified", "Rejected", "Late"]
+SubmissionStatus = Literal["Not Started", "Submitted", "Submitted Manually", "Verified", "Rejected", "Late"]
 LeaderboardType = Literal[
     "acm-overall",
     "leetcode",
@@ -183,7 +183,7 @@ class CreatePotdRequest(JsonModel):
     title: str = Field(min_length=2)
     platform: PlatformName
     url: str = Field(pattern=r"^https?://.+")
-    difficulty: DifficultyLevel
+    difficulty: str = Field(min_length=1)
     topics: List[str] = Field(min_length=1)
     description: Optional[str] = None
     hints: List[str] = Field(default_factory=list)
@@ -195,7 +195,7 @@ class PatchPotdRequest(JsonModel):
     status: Optional[PotdStatus] = None
     title: Optional[str] = Field(default=None, min_length=2)
     url: Optional[str] = Field(default=None, pattern=r"^https?://.+")
-    difficulty: Optional[DifficultyLevel] = None
+    difficulty: Optional[str] = Field(default=None, min_length=1)
     topics: Optional[List[str]] = None
     description: Optional[str] = None
     hints: Optional[List[str]] = None
@@ -220,6 +220,12 @@ class VerifyPotdRequest(JsonModel):
     submissionId: str = Field(min_length=1)
     decision: Literal["Verified", "Rejected"]
     comment: Optional[str] = None
+
+
+class PotdFeedbackRequest(JsonModel):
+    memberId: str = Field(min_length=1)
+    submissionId: str = Field(min_length=1)
+    feedback: str = Field(min_length=1)
 
 
 class AnnounceRequest(JsonModel):
