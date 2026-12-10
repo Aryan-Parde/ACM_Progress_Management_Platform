@@ -55,4 +55,22 @@ describe('CodingActivityOverview', () => {
         const visible = { leetcode: { ...cpProfile.leetcode, recentSubmissions: [{ titleSlug: 'x' }] } };
         expect(hiddenSolvedSources(activity, solvedOnDay(date, visible, []), visible).size).toBe(0);
     });
+
+    it('lists questions for profiles synced before solvedByDate existed', () => {
+        const ts = String(Date.UTC(2026, 11, 10, 11, 23) / 1000);
+        const cpProfile = {
+            leetcode: {
+                submissionCalendar: { '2026-12-10': 1 },
+                recentSubmissions: [{ title: 'Replace Elements in an Array', titleSlug: 'replace-elements-in-an-array', timestamp: ts }],
+            },
+            codeforces: { recentAccepted: [{ contestId: 1775, index: 'B', title: 'Gardener and the Array', timestamp: Number(ts) }] },
+        };
+        const solved = solvedOnDay('2026-12-10', cpProfile, []);
+        expect(solved.lc.map((q) => q.title)).toEqual(['Replace Elements in an Array']);
+        expect(solved.cf.map((q) => q.id)).toEqual(['1775-B']);
+        expect(solvedOnDay('2026-12-09', cpProfile, []).lc).toEqual([]);
+        // Not duplicated when solvedByDate already has the same question.
+        cpProfile.leetcode.solvedByDate = { '2026-12-10': [{ id: 'replace-elements-in-an-array', title: 'Replace Elements in an Array', difficulty: 'Easy' }] };
+        expect(solvedOnDay('2026-12-10', cpProfile, []).lc).toHaveLength(1);
+    });
 });

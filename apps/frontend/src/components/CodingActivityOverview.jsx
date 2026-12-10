@@ -54,12 +54,69 @@ function SolvedCount({ solvedTotal, hidden }) {
       {solvedTotal === 1 && hidden.size === 0 ? '' : 's'} solved
     </>);
 }
+function utcDateOf(ts) {
+    const n = Number(ts);
+    if (!Number.isFinite(n) || n <= 0)
+        return null;
+    return new Date(n > 1e12 ? n : n * 1000).toISOString().slice(0, 10);
+}
+/** Solved-question entries rebuilt from a platform's stored recent-solves list. */
+function recentSolvedEntries(key, platform) {
+    if (!platform)
+        return [];
+    if (key === 'lc') {
+        return (platform.recentSubmissions ?? [])
+            .filter((r) => r.titleSlug)
+            .map((r) => ({
+            id: r.titleSlug,
+            title: r.title || r.titleSlug,
+            url: `https://leetcode.com/problems/${r.titleSlug}/`,
+            lang: r.lang,
+            timestamp: r.timestamp,
+        }));
+    }
+    if (key === 'cf') {
+        return (platform.recentAccepted ?? [])
+            .filter((r) => r.contestId && r.index)
+            .map((r) => ({
+            id: `${r.contestId}-${r.index}`,
+            title: r.title || `${r.contestId}${r.index}`,
+            url: `https://codeforces.com/${r.contestId >= 100000 ? 'gym' : 'contest'}/${r.contestId}/problem/${r.index}`,
+            lang: r.lang,
+            timestamp: r.timestamp,
+        }));
+    }
+    if (key === 'cc') {
+        return (platform.recentAccepted ?? [])
+            .filter((r) => r.problemCode)
+            .map((r) => ({
+            id: r.problemCode,
+            title: r.problemCode,
+            url: `https://www.codechef.com/problems/${r.problemCode}`,
+            lang: r.lang,
+            timestamp: r.timestamp,
+        }));
+    }
+    return [];
+}
 /** Problems solved on `date`, per platform, from the synced history + POTD submissions. */
 export function solvedOnDay(date, cpProfile, submissions) {
     const out = {};
     for (const src of SOURCES) {
-        if (src.profileKey)
-            out[src.key] = cpProfile?.[src.profileKey]?.solvedByDate?.[date] ?? [];
+        if (!src.profileKey)
+            continue;
+        const platform = cpProfile?.[src.profileKey];
+        // `solvedByDate` only exists for profiles synced by the newer backend; the
+        // recent-solves list has been stored all along, so merge it in as well.
+        const merged = [...(platform?.solvedByDate?.[date] ?? [])];
+        const seen = new Set(merged.map((e) => String(e.id)));
+        for (const e of recentSolvedEntries(src.key, platform)) {
+            if (utcDateOf(e.timestamp) === date && !seen.has(String(e.id))) {
+                seen.add(String(e.id));
+                merged.push(e);
+            }
+        }
+        out[src.key] = merged;
     }
     out.acm = (submissions ?? [])
         .filter((s) => !s.autoDetected &&
