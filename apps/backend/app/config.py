@@ -38,6 +38,7 @@ class AppConfig:
     database_url: str = ""
     upstash_redis_rest_url: str = ""
     upstash_redis_rest_token: str = ""
+    enable_cache: bool = True
 
 
 def load_config(overrides: Optional[dict] = None) -> AppConfig:
@@ -110,6 +111,7 @@ def load_config(overrides: Optional[dict] = None) -> AppConfig:
             or os.getenv("KV_REST_API_TOKEN")
             or ""
         ).strip(),
+        enable_cache=os.getenv("ENABLE_CACHE", "true").strip().lower() != "false",
     )
     if overrides:
         for k, v in overrides.items():

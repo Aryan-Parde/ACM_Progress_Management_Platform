@@ -561,15 +561,30 @@ class SqlAlchemyAuthStore(BaseAuthStore):
         return await asyncio.to_thread(_write)
 
     async def revoke_token(self, jti: str) -> None:
+        now = datetime.now(timezone.utc)
+
         def _write() -> None:
             with Session(self.engine) as session:
                 with session.begin():
-                    if session.get(RevokedTokenRow, jti) is None:
-                        session.add(
-                            RevokedTokenRow(
-                                jti=jti, revoked_at=datetime.now(timezone.utc)
-                            )
+                    dialect = self.engine.dialect.name
+                    if dialect == "postgresql":
+                        from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+                        session.execute(
+                            pg_insert(RevokedTokenRow)
+                            .values(jti=jti, revoked_at=now)
+                            .on_conflict_do_nothing(index_elements=["jti"])
                         )
+                    elif dialect == "sqlite":
+                        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+                        session.execute(
+                            sqlite_insert(RevokedTokenRow)
+                            .values(jti=jti, revoked_at=now)
+                            .on_conflict_do_nothing(index_elements=["jti"])
+                        )
+                    elif session.get(RevokedTokenRow, jti) is None:
+                        session.add(RevokedTokenRow(jti=jti, revoked_at=now))
                     # Prune oldest beyond 500
                     keep_sub = (
                         select(RevokedTokenRow.jti)

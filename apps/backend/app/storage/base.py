@@ -51,6 +51,8 @@ class MemoryCache:
         self._ttl_sec = ttl_ms / 1000.0
 
     def get(self, key: str) -> Any:
+        if self._ttl_sec <= 0:
+            return None
         entry = self._store.get(key)
         if not entry:
             return None
@@ -62,6 +64,8 @@ class MemoryCache:
 
     def set(self, key: str, value: Any, ttl_ms: Optional[int] = None) -> None:
         ttl = (ttl_ms / 1000.0) if ttl_ms is not None else self._ttl_sec
+        if ttl <= 0:
+            return
         self._store[key] = (value, time.monotonic() + ttl)
 
     def invalidate(self, key: str) -> None:

@@ -73,4 +73,6 @@ class TestSqlAlchemyStorageAndAuth(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(payload)
         assert payload is not None
         await self.auth_store.revoke_token(payload["jti"])
+        # Repeating revocation (e.g. concurrent logout calls) must be idempotent
+        await self.auth_store.revoke_token(payload["jti"])
         self.assertIsNone(await self.auth_store.verify_token(tok))

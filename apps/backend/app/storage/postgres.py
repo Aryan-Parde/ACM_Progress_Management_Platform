@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import Engine, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..db import DocumentRecord, init_db
@@ -32,15 +33,21 @@ class SqlAlchemyStorageService(StorageService):
         create_tables: bool = True,
         redis_client: Optional[Any] = None,
         redis_ttl_seconds: int = 30,
+        enable_cache: bool = True,
     ) -> None:
         self.engine = engine
         self.write_queue = WriteQueue()
-        self.cache = MemoryCache(cache_ttl_ms)
+        self.cache = MemoryCache(cache_ttl_ms if enable_cache else 0)
         self.redis = redis_client
         self.redis_ttl_seconds = redis_ttl_seconds
+        self.enable_cache = enable_cache
         self._dialect = engine.dialect.name
         if create_tables:
             init_db(self.engine)
+
+    @property
+    def _redis_cache_active(self) -> bool:
+        return bool(self.enable_cache and self.redis and self.redis.enabled)
 
     def _invalidation_keys(self, normalized: str) -> List[str]:
         if not self.redis or not self.redis.enabled:
@@ -70,7 +77,7 @@ class SqlAlchemyStorageService(StorageService):
         if cached is not None:
             return cached
 
-        if self.redis and self.redis.enabled:
+        if self._redis_cache_active:
             l2 = await self.redis.get_json(self.redis.key("doc", normalized))
             if isinstance(l2, dict) and "data" in l2 and "sha" in l2:
                 res = StorageReadResult(data=l2["data"], sha=l2["sha"])
@@ -80,7 +87,7 @@ class SqlAlchemyStorageService(StorageService):
         result = await asyncio.to_thread(self._read_raw_sync, normalized)
         if result is not None:
             self.cache.set(f"file:{normalized}", result)
-            if self.redis and self.redis.enabled:
+            if self._redis_cache_active:
                 await self.redis.set_json(
                     self.redis.key("doc", normalized),
                     {"data": result.data, "sha": result.sha},
@@ -110,43 +117,48 @@ class SqlAlchemyStorageService(StorageService):
     ) -> str:
         collection = normalized.split("/", 1)[0]
         now = datetime.now(timezone.utc)
-        with Session(self.engine) as session:
-            with session.begin():
-                stmt = select(DocumentRecord).where(DocumentRecord.path == normalized)
-                if self._dialect == "postgresql":
-                    stmt = stmt.with_for_update()
-                existing = session.execute(stmt).scalar_one_or_none()
-                current_sha = existing.sha if existing is not None else None
+        try:
+            with Session(self.engine) as session:
+                with session.begin():
+                    stmt = select(DocumentRecord).where(DocumentRecord.path == normalized)
+                    if self._dialect == "postgresql":
+                        stmt = stmt.with_for_update()
+                    existing = session.execute(stmt).scalar_one_or_none()
+                    current_sha = existing.sha if existing is not None else None
 
-                if expected_sha is not None:
-                    if current_sha is None:
-                        raise NotFoundError(
-                            f"Cannot update missing file {normalized} with expectedSha={expected_sha}"
-                        )
-                    if current_sha != expected_sha:
+                    if expected_sha is not None:
+                        if current_sha is None:
+                            raise NotFoundError(
+                                f"Cannot update missing file {normalized} with expectedSha={expected_sha}"
+                            )
+                        if current_sha != expected_sha:
+                            raise ConflictError(
+                                f"SHA conflict writing {normalized}: expected {expected_sha}, actual {current_sha}"
+                            )
+                    elif current_sha is not None:
                         raise ConflictError(
-                            f"SHA conflict writing {normalized}: expected {expected_sha}, actual {current_sha}"
+                            f"File {normalized} already exists; provide expectedSha to update"
                         )
-                elif current_sha is not None:
-                    raise ConflictError(
-                        f"File {normalized} already exists; provide expectedSha to update"
-                    )
 
-                if existing is None:
-                    session.add(
-                        DocumentRecord(
-                            path=normalized,
-                            collection=collection,
-                            content=serialized,
-                            sha=new_sha,
-                            updated_at=now,
+                    if existing is None:
+                        session.add(
+                            DocumentRecord(
+                                path=normalized,
+                                collection=collection,
+                                content=serialized,
+                                sha=new_sha,
+                                updated_at=now,
+                            )
                         )
-                    )
-                else:
-                    existing.collection = collection
-                    existing.content = serialized
-                    existing.sha = new_sha
-                    existing.updated_at = now
+                    else:
+                        existing.collection = collection
+                        existing.content = serialized
+                        existing.sha = new_sha
+                        existing.updated_at = now
+        except IntegrityError as exc:
+            raise ConflictError(
+                f"Concurrent write conflict for {normalized}; retry with latest SHA"
+            ) from exc
 
         return new_sha
 
@@ -222,7 +234,7 @@ class SqlAlchemyStorageService(StorageService):
         if cached is not None:
             return list(cached)
 
-        if self.redis and self.redis.enabled:
+        if self._redis_cache_active:
             l2 = await self.redis.get_json(self.redis.key("list", normalized))
             if isinstance(l2, list):
                 self.cache.set(cache_key, l2)
@@ -230,7 +242,7 @@ class SqlAlchemyStorageService(StorageService):
 
         files = await asyncio.to_thread(self._list_sync, normalized)
         self.cache.set(cache_key, files)
-        if self.redis and self.redis.enabled:
+        if self._redis_cache_active:
             await self.redis.set_json(
                 self.redis.key("list", normalized),
                 files,
@@ -254,7 +266,7 @@ class SqlAlchemyStorageService(StorageService):
         normalized = normalize_storage_path(dir_path) if dir_path else ""
         rows: Optional[List[Any]] = None
         from_redis = False
-        if self.redis and self.redis.enabled:
+        if self._redis_cache_active:
             l2 = await self.redis.get_json(self.redis.key("prefix", normalized))
             if isinstance(l2, list):
                 rows = l2
@@ -273,7 +285,7 @@ class SqlAlchemyStorageService(StorageService):
             if path.endswith(".json"):
                 out.append((path, json.loads(content)))
         self.cache.set(f"list:{normalized}", file_paths)
-        if not from_redis and self.redis and self.redis.enabled:
+        if not from_redis and self._redis_cache_active:
             await self.redis.set_json(
                 self.redis.key("prefix", normalized),
                 bundle,

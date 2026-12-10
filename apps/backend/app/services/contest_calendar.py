@@ -299,14 +299,25 @@ def _build_historical_events(contests: List[Dict[str, Any]]) -> List[Dict[str, A
 
 
 class ContestCalendarService:
-    def __init__(self, repo: DataRepository, allow_live_fetch: bool) -> None:
+    def __init__(
+        self,
+        repo: DataRepository,
+        allow_live_fetch: bool,
+        enable_cache: bool = True,
+    ) -> None:
         self.repo = repo
         self.allow_live_fetch = allow_live_fetch
+        self.enable_cache = enable_cache
         self._cached: Optional[Dict[str, Any]] = None
 
     async def get_calendar_events(self, force_refresh: bool = False) -> Dict[str, Any]:
         now_ms = time.time() * 1000.0
-        if not force_refresh and self._cached and self._cached["expiresAt"] > now_ms:
+        if (
+            self.enable_cache
+            and not force_refresh
+            and self._cached
+            and self._cached["expiresAt"] > now_ms
+        ):
             return {
                 "events": self._cached["events"],
                 "liveEnabled": self.allow_live_fetch,
@@ -339,7 +350,8 @@ class ContestCalendarService:
             historical + live_events + scheduled,
             key=lambda e: _iso_to_ms(e["startTime"]),
         )
-        self._cached = {"expiresAt": now_ms + CACHE_TTL_MS, "events": combined}
+        if self.enable_cache:
+            self._cached = {"expiresAt": now_ms + CACHE_TTL_MS, "events": combined}
         return {
             "events": combined,
             "liveEnabled": self.allow_live_fetch,
