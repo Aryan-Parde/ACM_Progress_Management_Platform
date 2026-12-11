@@ -49,10 +49,6 @@ def _parse_ist_date_ms(value: str) -> Optional[float]:
 def find_matching_submission_for_potd(
     potd: Dict[str, Any], profile: Dict[str, Any]
 ) -> Optional[Dict[str, Any]]:
-    window_start_ms = (
-        datetime.fromisoformat(f"{potd['date']}T00:00:00+05:30").timestamp() * 1000.0
-        - 6 * 3600_000.0
-    )
     deadline_ms = _parse_ist_date_ms(potd["deadline"])
     norm_potd_title = _normalize_title(potd["title"])
 
@@ -63,18 +59,24 @@ def find_matching_submission_for_potd(
         matches: List[Tuple[float, Dict[str, Any]]] = []
         for sub in lc_recent:
             ms = float(sub["timestamp"]) * 1000.0
-            if not math.isfinite(ms) or ms < window_start_ms:
+            if not math.isfinite(ms):
                 continue
             if (lc_slug and sub.get("titleSlug", "").lower() == lc_slug) or (
                 _normalize_title(sub.get("title", "")) == norm_potd_title
             ):
                 matches.append((ms, sub))
-        matches.sort(key=lambda pair: pair[0])
+        matches.sort(key=lambda pair: pair[0], reverse=True)
         if matches:
             ms, sub = matches[0]
+            sub_id = str(sub["id"]) if sub.get("id") else None
             return {
                 "platform": "LeetCode",
-                "proofUrl": f"https://leetcode.com/problems/{sub['titleSlug']}/",
+                "submissionId": sub_id,
+                "proofUrl": (
+                    f"https://leetcode.com/submissions/detail/{sub_id}/"
+                    if sub_id
+                    else f"https://leetcode.com/problems/{sub['titleSlug']}/"
+                ),
                 "submittedAt": datetime.fromtimestamp(
                     ms / 1000.0, tz=timezone.utc
                 )
@@ -91,7 +93,7 @@ def find_matching_submission_for_potd(
         matches_cf: List[Tuple[float, Dict[str, Any]]] = []
         for sub in cf_recent:
             ms = float(sub["timestamp"]) * 1000.0
-            if not math.isfinite(ms) or ms < window_start_ms:
+            if not math.isfinite(ms):
                 continue
             if (
                 cf_key
@@ -99,11 +101,13 @@ def find_matching_submission_for_potd(
                 and str(sub.get("index", "")).upper() == cf_key[1]
             ) or _normalize_title(sub.get("title", "")) == norm_potd_title:
                 matches_cf.append((ms, sub))
-        matches_cf.sort(key=lambda pair: pair[0])
+        matches_cf.sort(key=lambda pair: pair[0], reverse=True)
         if matches_cf:
             ms, sub = matches_cf[0]
+            sub_id = str(sub["id"]) if sub.get("id") else None
             return {
                 "platform": "Codeforces",
+                "submissionId": sub_id,
                 "proofUrl": sub.get("url") or potd["url"],
                 "submittedAt": datetime.fromtimestamp(
                     ms / 1000.0, tz=timezone.utc
@@ -124,15 +128,21 @@ def find_matching_submission_for_potd(
                 (float(sub["timestamp"]) * 1000.0, sub)
                 for sub in cc_recent
                 if math.isfinite(float(sub["timestamp"]) * 1000.0)
-                and float(sub["timestamp"]) * 1000.0 >= window_start_ms
                 and str(sub.get("problemCode", "")).upper() == cc_code
             ]
-            matches_cc.sort(key=lambda pair: pair[0])
+            matches_cc.sort(key=lambda pair: pair[0], reverse=True)
             if matches_cc:
                 ms, sub = matches_cc[0]
+                cc_url = sub.get("url") or potd["url"]
+                sub_id = str(sub["submissionId"]) if sub.get("submissionId") else None
+                if not sub_id and cc_url:
+                    m_cc = re.search(r"/viewsolution/(\d+)", cc_url, re.I)
+                    if m_cc:
+                        sub_id = m_cc.group(1)
                 return {
                     "platform": "CodeChef",
-                    "proofUrl": sub.get("url") or potd["url"],
+                    "submissionId": sub_id,
+                    "proofUrl": cc_url,
                     "submittedAt": datetime.fromtimestamp(
                         ms / 1000.0, tz=timezone.utc
                     )
@@ -141,16 +151,6 @@ def find_matching_submission_for_potd(
                     "lang": sub.get("lang"),
                     "isLate": deadline_ms is not None and ms > deadline_ms,
                 }
-        elif cc_code in (cc_prof.get("solvedProblemCodes") or []):
-            now_ms = time.time() * 1000.0
-            return {
-                "platform": "CodeChef",
-                "proofUrl": potd["url"],
-                "submittedAt": datetime.now(timezone.utc)
-                .isoformat()
-                .replace("+00:00", "Z"),
-                "isLate": deadline_ms is not None and now_ms > deadline_ms,
-            }
 
     return None
 
@@ -181,19 +181,20 @@ class PotdAutoDetectService:
         candidates = [
             p
             for p in potd_history
-            if p.get("status") == "published"
-            and (
-                p.get("date") == target_date
+            if (
+                p.get("date") == target_date and p.get("status") != "scheduled"
                 if target_date
-                else min_window_date <= str(p.get("date", "")) <= today_str
+                else p.get("status") == "published"
+                and min_window_date <= str(p.get("date", "")) <= today_str
             )
         ]
         if not candidates:
-            return {"detected": [], "alreadyVerified": [], "checkedPotds": 0}
+            return {"detected": [], "alreadyVerified": [], "alreadyPending": [], "checkedPotds": 0}
 
         sub_by_potd = {s["potdId"]: s for s in existing_subs}
         detected: List[Dict[str, Any]] = []
         already_verified: List[Dict[str, Any]] = []
+        already_pending: List[Dict[str, Any]] = []
         updated_subs = list(existing_subs)
 
         for potd in candidates:
@@ -201,12 +202,20 @@ class PotdAutoDetectService:
             if prev and prev.get("status") == "Verified":
                 already_verified.append(prev)
                 continue
+            if (
+                prev
+                and prev.get("status") in ("Submitted", "Late")
+                and prev.get("autoDetected")
+                and prev.get("submissionId")
+                and prev.get("detectedPlatform") == potd.get("platform")
+            ):
+                already_pending.append(prev)
+                continue
 
             match = find_matching_submission_for_potd(potd, profile)
             if not match:
                 continue
 
-            now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
             lang_suffix = f" ({match['lang']})" if match.get("lang") else ""
             next_sub = {
                 "id": prev["id"] if prev else f"sub-{uuid.uuid4().hex[:8]}",
@@ -214,19 +223,17 @@ class PotdAutoDetectService:
                 "date": potd["date"],
                 "memberId": member_id,
                 "potdTitle": potd["title"],
-                "status": "Late" if match["isLate"] else "Verified",
+                "status": "Late" if match["isLate"] else "Submitted",
+                "submissionId": match.get("submissionId"),
                 "proofUrl": match["proofUrl"],
                 "notes": (
                     (prev.get("notes") if prev else None)
                     or f"Auto-detected from {match['platform']}{lang_suffix}"
                 ),
                 "submittedAt": match["submittedAt"],
-                "verifiedBy": "system:auto-detect",
-                "verifiedAt": now_iso,
-                "verifierComment": (
-                    f"Auto-detected accepted submission on {match['platform']}"
-                    f"{' (after deadline)' if match['isLate'] else ''}"
-                ),
+                "verifiedBy": None,
+                "verifiedAt": None,
+                "verifierComment": None,
                 "isLate": match["isLate"],
                 "autoDetected": True,
                 "detectedPlatform": match["platform"],
@@ -240,15 +247,29 @@ class PotdAutoDetectService:
             await self.repo.create_notification(
                 {
                     "recipientId": member_id,
-                    "type": "potd_verified",
+                    "type": "potd_submitted",
                     "title": f"POTD Auto-Detected: {potd['title']}",
                     "message": (
                         f"Your accepted {match['platform']} submission for "
-                        f"{potd['date']} was automatically detected and recorded."
+                        f"{potd['date']} was automatically detected and marked as Submitted."
                     ),
                     "link": "/potd",
                 }
             )
+            if member and member.get("mentorId"):
+                await self.repo.create_notification(
+                    {
+                        "recipientId": member["mentorId"],
+                        "type": "potd_submitted",
+                        "title": f"POTD Verification Needed: {member.get('name', member_id)}",
+                        "message": (
+                            f"{member.get('name', member_id)}'s accepted {match['platform']} "
+                            f"submission for {potd['title']} ({potd['date']}) was auto-detected "
+                            "and is awaiting your verification."
+                        ),
+                        "link": "/potd",
+                    }
+                )
             if self.audit and member:
                 await self.audit.log(
                     member,
@@ -268,5 +289,6 @@ class PotdAutoDetectService:
         return {
             "detected": detected,
             "alreadyVerified": already_verified,
+            "alreadyPending": already_pending,
             "checkedPotds": len(candidates),
         }

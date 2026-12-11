@@ -154,6 +154,7 @@ class LeetCodeClient:
               contest { title startTime }
             }
             recentAcSubmissionList(username: $username, limit: 20) {
+              id
               title
               titleSlug
               timestamp

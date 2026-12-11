@@ -328,12 +328,16 @@ export function MentorDashboardPage({ view = 'overview', }) {
             </h3>
             <ActivityHeatmap cpProfile={menteeAnalytics.cpProfile} contests={menteeAnalytics.contests} submissions={menteeAnalytics.submissions}/>
             <div className="mt-4 space-y-2">
-              {menteeAnalytics.submissions.slice(0, 4).map((s) => (<div key={s.id} className="flex items-center justify-between rounded border border-zinc-800 px-3 py-1.5 text-xs">
+              {menteeAnalytics.submissions.slice(0, 4).map((s) => {
+                const subId = s.submissionId || s.proofUrl?.match(/(?:submissions\/detail|submission|viewsolution)\/(\d+)/i)?.[1];
+                return (<div key={s.id} className="flex items-center justify-between gap-2 rounded border border-zinc-800 px-3 py-1.5 text-xs">
                   <span className="text-zinc-200">
                     {s.date} · {s.potdTitle ?? s.potdId}
+                    {subId && <span className="ml-2 font-mono text-cyan-300">#{subId}</span>}
                   </span>
                   <StatusBadge status={s.status}/>
-                </div>))}
+                </div>);
+              })}
             </div>
           </div>
         </GlimpseCard>)}

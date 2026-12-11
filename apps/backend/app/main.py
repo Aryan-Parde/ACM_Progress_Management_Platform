@@ -234,6 +234,9 @@ def create_app(
             "status": "ok",
             "storageDriver": cfg.storage_driver,
             "cacheEnabled": cfg.enable_cache,
+            # Whether platform stats are fetched live; when false, syncs can't
+            # load new LeetCode/Codeforces/CodeChef data.
+            "liveCpFetch": cfg.allow_live_cp_fetch,
             "redis": redis_status,
             "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
