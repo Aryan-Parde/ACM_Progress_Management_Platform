@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CodingActivityOverview, DayDetails, hiddenSolvedSources, solvedOnDay } from './CodingActivityOverview';
+import { activityTotals, CodingActivityOverview, DayDetails, formatSolvedAt, hiddenSolvedSources, solvedOnDay } from './CodingActivityOverview';
 
 const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -72,6 +72,27 @@ describe('CodingActivityOverview', () => {
         // Not duplicated when solvedByDate already has the same question.
         cpProfile.leetcode.solvedByDate = { '2026-12-10': [{ id: 'replace-elements-in-an-array', title: 'Replace Elements in an Array', difficulty: 'Easy' }] };
         expect(solvedOnDay('2026-12-10', cpProfile, []).lc).toHaveLength(1);
+    });
+});
+
+describe('activityTotals', () => {
+    it('adds up solved questions, active days and the longest streak', () => {
+        const cpProfile = {
+            leetcode: { totalSolved: 100, submissionCalendar: { '2026-03-01': 2, '2026-03-02': 1 } },
+            codeforces: { solvedCount: 40, submissionCalendar: { '2026-03-02': 4, '2026-03-03': 1 } },
+            codechef: { solvedCount: 10, submissionCalendar: { '2026-05-01': 1 } },
+        };
+        expect(activityTotals(cpProfile, [])).toEqual({ solved: 150, activeDays: 4, maxStreak: 3 });
+        expect(activityTotals({}, undefined)).toEqual({ solved: 0, activeDays: 0, maxStreak: 0 });
+    });
+});
+
+describe('formatSolvedAt', () => {
+    it('accepts seconds or milliseconds and ignores missing times', () => {
+        const ms = Date.UTC(2026, 11, 10, 11, 23);
+        expect(formatSolvedAt(ms / 1000)).toBe(formatSolvedAt(ms));
+        expect(formatSolvedAt(String(ms / 1000))).toMatch(/\d:\d{2}/);
+        expect(formatSolvedAt(undefined)).toBeNull();
     });
 });
 

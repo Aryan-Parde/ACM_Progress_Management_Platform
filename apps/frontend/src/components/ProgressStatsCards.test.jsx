@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AwardsCard, collectBadges, contestCounts, contestRankings, ProblemsSolvedCard, topicTotals } from './ProgressStatsCards';
+import { AwardsCard, collectBadges, contestCounts, contestRankings, mergeTopics, ProblemsSolvedCard, topicTotals } from './ProgressStatsCards';
 
 const cpProfile = {
     leetcode: {
@@ -16,6 +16,14 @@ const contests = [
     { platform: 'CodeChef', ratingAfter: 1400 }, { platform: 'Codeforces', ratingAfter: 1123 },
 ];
 const all = new Set(['leetcode', 'codechef', 'codeforces']);
+
+describe('mergeTopics', () => {
+    it('joins LeetCode and Codeforces names and drops special tags', () => {
+        expect(mergeTopics([['math', 260], ['Math', 140], ['Array', 500], ['*special', 1]])).toEqual([
+            { name: 'Arrays', count: 500 }, { name: 'Math', count: 400 },
+        ]);
+    });
+});
 
 describe('Progress stats cards', () => {
     it('counts contests per linked platform', () => {

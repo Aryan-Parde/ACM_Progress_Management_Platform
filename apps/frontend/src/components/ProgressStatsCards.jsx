@@ -31,7 +31,7 @@ export function contestCounts(contests, linkedKeys) {
     return { rows, total: rows.reduce((n, r) => n + r.count, 0) };
 }
 
-export function ContestsAttendedCard({ contests, linkedKeys, delayMs = 0 }) {
+export function ContestsAttendedCard({ contests, linkedKeys, delayMs = 0, menteeView = false }) {
     const { rows, total } = contestCounts(contests, linkedKeys);
     return (<GlimpseCard delayMs={delayMs} className="p-5">
       <div className="flex items-center gap-5">
@@ -40,7 +40,7 @@ export function ContestsAttendedCard({ contests, linkedKeys, delayMs = 0 }) {
           <p className="font-num mt-1 text-5xl font-black text-white">{total}</p>
         </div>
         <ul className="flex-1 space-y-1.5">
-          {rows.length === 0 && (<li className="text-xs text-zinc-500">Link a contest platform in My Profiles.</li>)}
+          {rows.length === 0 && (<li className="text-xs text-zinc-500">{menteeView ? 'No contest platform linked.' : 'Link a contest platform in My Profiles.'}</li>)}
           {rows.map((r) => (<li key={r.key} className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-1.5">
               <PlatformLogo platform={PLATFORM_BY_KEY[r.key]} size="sm"/>
               <span className="flex-1 text-sm font-semibold text-zinc-100">{r.name}</span>
@@ -91,7 +91,7 @@ function StatRow({ label, value, className }) {
     </li>);
 }
 
-export function ProblemsSolvedCard({ cpProfile, linkedKeys, delayMs = 0 }) {
+export function ProblemsSolvedCard({ cpProfile, linkedKeys, delayMs = 0, menteeView = false }) {
     const lc = linkedKeys.has('leetcode') ? cpProfile?.leetcode : null;
     const cp = [
         { key: 'codechef', label: 'CodeChef', className: 'text-emerald-300', value: cpProfile?.codechef?.solvedCount },
@@ -112,7 +112,7 @@ export function ProblemsSolvedCard({ cpProfile, linkedKeys, delayMs = 0 }) {
             <ul className="flex-1 space-y-1.5">
               {DIFFICULTY.map((d) => (<StatRow key={d.key} label={d.label} value={lc[d.key] ?? 0} className={d.text}/>))}
             </ul>
-          </div>) : (<p className="text-center text-xs text-zinc-500">Link LeetCode in My Profiles.</p>)}
+          </div>) : (<p className="text-center text-xs text-zinc-500">{menteeView ? 'LeetCode is not linked or synced yet.' : 'Link LeetCode in My Profiles.'}</p>)}
       </section>
 
       <section className="mt-5 border-t border-zinc-800 pt-4">
@@ -122,7 +122,7 @@ export function ProblemsSolvedCard({ cpProfile, linkedKeys, delayMs = 0 }) {
             <ul className="flex-1 space-y-1.5">
               {cp.map((p) => (<StatRow key={p.key} label={p.label} value={p.value} className={p.className}/>))}
             </ul>
-          </div>) : (<p className="text-center text-xs text-zinc-500">Link CodeChef or Codeforces in My Profiles.</p>)}
+          </div>) : (<p className="text-center text-xs text-zinc-500">{menteeView ? 'CodeChef and Codeforces are not linked or synced yet.' : 'Link CodeChef or Codeforces in My Profiles.'}</p>)}
       </section>
     </GlimpseCard>);
 }
@@ -183,11 +183,11 @@ function RankBadge({ row }) {
     return <span className={`text-lg font-bold capitalize ${cls}`}>{row.rank ?? 'Unrated'}</span>;
 }
 
-export function ContestRankingsCard({ cpProfile, contests, linkedKeys, delayMs = 0 }) {
+export function ContestRankingsCard({ cpProfile, contests, linkedKeys, delayMs = 0, menteeView = false }) {
     const rows = contestRankings(cpProfile, contests, linkedKeys);
     return (<GlimpseCard delayMs={delayMs} className="p-5">
       <CardTitle>Contest Rankings</CardTitle>
-      {rows.length === 0 && (<p className="text-xs text-zinc-500">Link a rated platform in My Profiles.</p>)}
+      {rows.length === 0 && (<p className="text-xs text-zinc-500">{menteeView ? 'No rated platform linked.' : 'Link a rated platform in My Profiles.'}</p>)}
       <ul className="divide-y divide-zinc-800">
         {rows.map((r) => (<li key={r.key} className="py-3 first:pt-0 last:pb-0">
             <p className="text-center text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{r.name}</p>
@@ -231,20 +231,26 @@ const TOPIC_ALIASES = {
     'data structures': 'Data Structures', combinatorics: 'Combinatorics',
 };
 
-export function topicTotals(cpProfile, linkedKeys) {
+/** Merge [tag, count] pairs under one name per topic, most solved first. */
+export function mergeTopics(entries) {
     const totals = {};
-    for (const key of ['leetcode', 'codeforces']) {
-        if (!linkedKeys.has(key))
+    for (const [tag, count] of entries) {
+        // Codeforces marks special contests with tags like "*special".
+        if (tag.startsWith('*'))
             continue;
-        for (const [tag, count] of Object.entries(cpProfile?.[key]?.topics ?? {})) {
-            const name = TOPIC_ALIASES[tag.toLowerCase()] ?? tag.replace(/\b\w/g, (c) => c.toUpperCase());
-            totals[name] = (totals[name] ?? 0) + (Number(count) || 0);
-        }
+        const name = TOPIC_ALIASES[tag.toLowerCase()] ?? tag.replace(/\b\w/g, (c) => c.toUpperCase());
+        totals[name] = (totals[name] ?? 0) + (Number(count) || 0);
     }
     return Object.entries(totals)
         .filter(([, n]) => n > 0)
         .sort((a, b) => b[1] - a[1])
         .map(([name, count]) => ({ name, count }));
+}
+
+export function topicTotals(cpProfile, linkedKeys) {
+    return mergeTopics(['leetcode', 'codeforces']
+        .filter((key) => linkedKeys.has(key))
+        .flatMap((key) => Object.entries(cpProfile?.[key]?.topics ?? {})));
 }
 
 const BAR_SHADES = ['bg-blue-600', 'bg-blue-500', 'bg-blue-400/90'];

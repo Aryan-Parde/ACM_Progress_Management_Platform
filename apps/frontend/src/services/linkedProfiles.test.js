@@ -35,8 +35,14 @@ describe('menteesToSync', () => {
     it('includes every mentee with a handle that has stats', () => {
         expect(menteesToSync(mentees).map((m) => m.memberId)).toEqual(['a', 'b']);
     });
-    it('can be limited to newly linked handles', () => {
-        expect(menteesToSync(mentees, { onlyNew: true }).map((m) => m.memberId)).toEqual(['b']);
+    it('can be limited to new handles and stats over a day old', () => {
+        const now = Date.parse('2026-12-11T12:00:00Z');
+        const due = [
+            ...mentees,
+            { memberId: 'old', platforms: { leetcode: 'x' }, needsSync: [], lastSyncedAt: '2026-12-10T11:00:00Z' },
+            { memberId: 'fresh', platforms: { leetcode: 'y' }, needsSync: [], lastSyncedAt: '2026-12-11T09:00:00Z' },
+        ];
+        expect(menteesToSync(due, { onlyDue: true, now }).map((m) => m.memberId)).toEqual(['b', 'old']);
         expect(menteesToSync(undefined)).toEqual([]);
     });
 });

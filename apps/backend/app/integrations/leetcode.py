@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+from ..streaks import streak_ending_now
 from .live_fetch import LIVE_FETCH_OFF_MSG
 
 from .solved_history import merge_solved_history
@@ -14,18 +15,6 @@ from .solved_history import merge_solved_history
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
-def _current_streak(calendar: Dict[str, int]) -> int:
-    """Consecutive active days ending today or yesterday (UTC)."""
-    day = datetime.now(timezone.utc).date()
-    if day.isoformat() not in calendar:
-        day = day.fromordinal(day.toordinal() - 1)
-    streak = 0
-    while calendar.get(day.isoformat(), 0) > 0:
-        streak += 1
-        day = day.fromordinal(day.toordinal() - 1)
-    return streak
 
 
 def _parse_badges(raw: Any) -> List[Dict[str, Any]]:
@@ -186,7 +175,7 @@ class LeetCodeClient:
                 raise RuntimeError(f"LeetCode error for \"{username}\": {detail}")
             raise RuntimeError(f'LeetCode user "{username}" not found')
 
-        # userCalendar (streak / active days) is refused for users whose
+        # userCalendar (active days) is refused for users whose
         # calendar is private, so fetch it separately and tolerate failure.
         cal_info: Dict[str, Any] = {}
         try:
@@ -198,7 +187,7 @@ class LeetCodeClient:
                         "User-Agent": "acm-codehub-sync/1.0",
                     },
                     json={
-                        "query": "query($username: String!) { matchedUser(username: $username) { userCalendar { streak totalActiveDays } } }",
+                        "query": "query($username: String!) { matchedUser(username: $username) { userCalendar { totalActiveDays } } }",
                         "variables": {"username": username},
                     },
                 )
@@ -260,7 +249,6 @@ class LeetCodeClient:
         profile_info = user.get("profile") or {}
         if not cal_info and submission_calendar:
             cal_info = {
-                "streak": _current_streak(submission_calendar),
                 "totalActiveDays": len(submission_calendar),
             }
 
@@ -283,7 +271,10 @@ class LeetCodeClient:
             "contestsAttended": contest_info.get(
                 "attendedContestsCount", ex.get("contestsAttended", 0)
             ),
-            "currentStreak": cal_info.get("streak", ex.get("currentStreak", 0)),
+            # LeetCode's own "streak" is the longest one, so work it out instead.
+            "currentStreak": streak_ending_now(
+                d for d, count in submission_calendar.items() if count > 0
+            ),
             "activeDays": cal_info.get("totalActiveDays", ex.get("activeDays", 0)),
             "languages": languages,
             "topics": topics,

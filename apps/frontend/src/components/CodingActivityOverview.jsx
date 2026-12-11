@@ -119,7 +119,17 @@ export function solvedOnDay(date, cpProfile, submissions) {
     }
     return out;
 }
+/** When a question was solved, in the viewer's local time. */
+export function formatSolvedAt(ts) {
+    const n = Number(ts);
+    if (!Number.isFinite(n) || n <= 0)
+        return null;
+    return new Date(n > 1e12 ? n : n * 1000).toLocaleString(undefined, {
+        day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+    });
+}
 function ProblemRow({ item }) {
+    const solvedAt = formatSolvedAt(item.timestamp);
     const badge = item.difficulty
         ? { text: item.difficulty, cls: DIFFICULTY_STYLE[item.difficulty] ?? DIFFICULTY_STYLE.Medium }
         : item.rating
@@ -138,10 +148,12 @@ function ProblemRow({ item }) {
       {(item.tags ?? []).slice(0, 3).map((t) => (<span key={t} className="rounded bg-zinc-800 px-1.5 py-px text-[10px] text-zinc-400">
           {t}
         </span>))}
-      {item.lang && <span className="ml-auto text-[10px] text-zinc-500">{item.lang}</span>}
+      {(item.lang || solvedAt) && (<span className="ml-auto text-[10px] text-zinc-500">
+          {[item.lang, solvedAt && `Solved ${solvedAt}`].filter(Boolean).join(' · ')}
+        </span>)}
     </li>);
 }
-function DetailsModal({ date, activity, solved, hidden, rows, solvedTotal, onClose }) {
+function DetailsModal({ date, activity, solved, hidden, rows, solvedTotal, onClose, menteeView }) {
     // Close on Escape.
     useEffect(() => {
         const onKey = (e) => {
@@ -180,21 +192,24 @@ function DetailsModal({ date, activity, solved, hidden, rows, solvedTotal, onClo
               {solved[s.key].length > 0 ? (<ul className="mt-1 divide-y divide-zinc-800/70 rounded-md border border-zinc-800 bg-zinc-900/40 px-3">
                   {solved[s.key].map((item) => (<ProblemRow key={item.id} item={item}/>))}
                 </ul>) : hidden.has(s.key) ? (<p className="mt-1 text-[11px] text-amber-300/80">
-                  LeetCode isn't sharing which questions these were. Turn on "Show recent
-                  submissions" in your LeetCode privacy settings, then sync again.
+                  LeetCode isn't sharing which questions these were.{' '}
+                  {menteeView
+                    ? 'Ask the mentee to turn on "Show recent submissions" in their LeetCode privacy settings, then sync again.'
+                    : 'Turn on "Show recent submissions" in your LeetCode privacy settings, then sync again.'}
                 </p>) : (<p className="mt-1 text-[11px] text-zinc-500">No solved questions recorded for this day.</p>)}
             </section>))}
         </div>
       </div>
     </div>, document.body);
 }
-export function DayDetails({ date, activity, cpProfile, submissions, onClose, panelRef }) {
-    const [open, setOpen] = useState(false);
+export function DayDetails({ date, activity, cpProfile, submissions, onClose, panelRef, menteeView = false }) {
+    // Mentors go straight to the question list; members see the summary first.
+    const [open, setOpen] = useState(menteeView);
     const solved = solvedOnDay(date, cpProfile, submissions);
     const rows = SOURCES.filter((s) => activity[s.key] > 0 || solved[s.key].length > 0);
     const solvedTotal = rows.reduce((n, s) => n + solved[s.key].length, 0);
     const hidden = hiddenSolvedSources(activity, solved, cpProfile);
-    useEffect(() => setOpen(false), [date]);
+    useEffect(() => setOpen(menteeView), [date, menteeView]);
     return (<div ref={panelRef} className="mt-2 rounded-lg border border-blue-500/30 bg-blue-500/[0.07] px-3 py-2.5 text-xs">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="text-sm font-semibold text-blue-100">{formatLongDate(date)}</span>
@@ -214,7 +229,7 @@ export function DayDetails({ date, activity, cpProfile, submissions, onClose, pa
           </button>
         </div>
       </div>
-      {open && typeof document !== 'undefined' && (<DetailsModal date={date} activity={activity} solved={solved} hidden={hidden} rows={rows} solvedTotal={solvedTotal} onClose={() => setOpen(false)}/>)}
+      {open && rows.length > 0 && typeof document !== 'undefined' && (<DetailsModal date={date} activity={activity} solved={solved} hidden={hidden} rows={rows} solvedTotal={solvedTotal} menteeView={menteeView} onClose={() => setOpen(false)}/>)}
     </div>);
 }
 // Blue scale, darkest = fewest submissions.
@@ -274,6 +289,22 @@ export function platformActivity(cpProfile, contests) {
     }
     return out;
 }
+const activeDayIndices = (byDate) => Object.entries(byDate)
+    .filter(([, a]) => a.total > 0)
+    .map(([d]) => dayIndex(d))
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
+/** All-time totals across LeetCode, CodeChef and Codeforces. */
+export function activityTotals(cpProfile, contests) {
+    const days = activeDayIndices(platformActivity(cpProfile, contests));
+    return {
+        solved: (cpProfile?.leetcode?.totalSolved ?? 0) +
+            (cpProfile?.codeforces?.solvedCount ?? 0) +
+            (cpProfile?.codechef?.solvedCount ?? 0),
+        activeDays: days.length,
+        maxStreak: longestRun(days),
+    };
+}
 /** Shown under the heatmap so it's clear what each platform contributed. */
 function PlatformTotals({ cpProfile, totals }) {
     return (<div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-500">
@@ -289,14 +320,10 @@ function PlatformTotals({ cpProfile, totals }) {
         })}
     </div>);
 }
-export function CodingActivityOverview({ cpProfile, contests, submissions }) {
+export function CodingActivityOverview({ cpProfile, contests, submissions, menteeView = false }) {
     const merged = useMemo(() => platformActivity(cpProfile, contests), [cpProfile, contests]);
     const todayIdx = dayIndex(new Date().toISOString().slice(0, 10));
-    const activeIdx = useMemo(() => Object.entries(merged)
-        .filter(([, a]) => a.total > 0)
-        .map(([d]) => dayIndex(d))
-        .filter(Number.isFinite)
-        .sort((a, b) => a - b), [merged]);
+    const activeIdx = useMemo(() => activeDayIndices(merged), [merged]);
     const activeSet = useMemo(() => new Set(activeIdx), [activeIdx]);
     const years = useMemo(() => {
         const ys = new Set(activeIdx.map((i) => Number(dateFromIndex(i).slice(0, 4))));
@@ -357,7 +384,9 @@ export function CodingActivityOverview({ cpProfile, contests, submissions }) {
         (cpProfile?.codeforces?.solvedCount ?? 0) +
         (cpProfile?.codechef?.solvedCount ?? 0);
     const selectedActivity = selected ? merged[selected] ?? EMPTY_DAY : null;
-    return (<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,3fr)]">
+    // Mentee Analytics shows the totals in its own summary row.
+    return (<div className={menteeView ? undefined : 'grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,3fr)]'}>
+      {!menteeView && (<>
       {/* Questions Solved */}
       <GlimpseCard wrapperClassName="h-full" className="flex h-full flex-col p-4">
         <div className="flex justify-end">
@@ -384,6 +413,7 @@ export function CodingActivityOverview({ cpProfile, contests, submissions }) {
           <p className="mt-2 text-[11px] text-zinc-500">across all platforms</p>
         </div>
       </GlimpseCard>
+      </>)}
 
       {/* Combined heatmap */}
       <GlimpseCard wrapperClassName="h-full md:col-span-2 xl:col-span-1" className="h-full p-4">
@@ -432,7 +462,10 @@ export function CodingActivityOverview({ cpProfile, contests, submissions }) {
             {months.map((m) => (<div key={m.ym} className="flex flex-col items-center">
                 <div className="grid grid-flow-col grid-rows-7 gap-[3px]">
                   {Array.from({ length: m.lead }).map((_, i) => (<span key={`pad-${i}`} aria-hidden="true" className="h-3 w-3"/>))}
-                  {m.days.map((d) => (<button key={d.date} type="button" data-heat-cell="" onClick={() => setSelected((prev) => (prev === d.date ? null : d.date))} onMouseEnter={(e) => {
+                  {m.days.map((d) => (<button key={d.date} type="button" data-heat-cell="" onClick={() => {
+                setHover(null);
+                setSelected((prev) => (prev === d.date ? null : d.date));
+            }} onMouseEnter={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
                 setHover({ date: d.date, total: d.activity.total, x: r.left + r.width / 2, y: r.top });
             }} onMouseLeave={() => setHover(null)} aria-label={`${formatLongDate(d.date)}: ${d.activity.total} submissions`} className={`h-3 w-3 rounded-[3px] transition focus:outline-none ${swatchFor(d.activity.total)} ${selected === d.date
@@ -444,7 +477,7 @@ export function CodingActivityOverview({ cpProfile, contests, submissions }) {
           </div>
         </div>
 
-        {selectedActivity ? (<DayDetails date={selected} activity={selectedActivity} cpProfile={cpProfile} submissions={submissions} onClose={() => setSelected(null)} panelRef={detailsRef}/>) : (<div className="mt-2 flex items-center justify-end gap-1.5 text-[11px] text-zinc-500">
+        {selectedActivity ? (<DayDetails date={selected} activity={selectedActivity} cpProfile={cpProfile} submissions={submissions} onClose={() => setSelected(null)} panelRef={detailsRef} menteeView={menteeView}/>) : (<div className="mt-2 flex items-center justify-end gap-1.5 text-[11px] text-zinc-500">
             <span>Less</span>
             {SWATCHES.map((s) => (<span key={s} className={`h-[10px] w-[10px] rounded-[2.5px] ${s}`}/>))}
             <span>More</span>

@@ -4,6 +4,7 @@ import math
 from typing import Any, Dict, List, Optional
 
 from .models import DEFAULT_SCORING_WEIGHTS
+from .streaks import current_streak as profile_streak
 
 
 def _clamp_100(value: float) -> float:
@@ -88,7 +89,7 @@ def compute_club_scores(
         contest_raw = peak_norm * 0.75 + min(25.0, contests_attended * 1.5)
 
         active_days = int(lc.get("activeDays") or 0)
-        current_streak = int(lc.get("currentStreak") or 0)
+        current_streak = profile_streak(profile)
         consistency_raw = min(100.0, current_streak * 2.5 + active_days * 0.45)
 
         submissions = item.get("submissions") or []

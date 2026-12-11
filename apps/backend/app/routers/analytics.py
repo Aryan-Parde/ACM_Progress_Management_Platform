@@ -14,6 +14,7 @@ from ..dependencies import (
     get_state,
     require_roles,
 )
+from ..streaks import active_dates, current_streak
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -120,9 +121,7 @@ async def get_member_analytics(
                 if published_count > 0
                 else 0
             ),
-            "currentStreak": ((cp_profile or {}).get("leetcode") or {}).get(
-                "currentStreak", 0
-            ),
+            "currentStreak": current_streak(linked_stats(member, cp_profile)["stats"]),
         },
         "submissions": submissions,
     }
@@ -173,8 +172,8 @@ async def get_mentor_analytics(
         total_group_solved += solved
         verified = sum(1 for s in subs if s.get("status") == "Verified")
         total_verified_potds += verified
-        streak = int(lc.get("currentStreak") or 0)
-        if streak == 0 and len(subs) == 0:
+        streak = current_streak(linked["stats"])
+        if streak == 0 and not active_dates(linked["stats"]) and len(subs) == 0:
             inactive_count += 1
 
         for topic, cnt in (lc.get("topics") or {}).items():
@@ -208,7 +207,6 @@ async def get_mentor_analytics(
         key=lambda t: t["count"],
         reverse=True,
     )
-    weak_topics = sorted(topic_breakdown, key=lambda t: t["count"])[:4]
     published_count = max(
         1, sum(1 for p in potd_history if p.get("status") == "published")
     )
@@ -229,7 +227,6 @@ async def get_mentor_analytics(
             "totalGroupSolved": total_group_solved,
         },
         "topicBreakdown": topic_breakdown,
-        "weakTopics": weak_topics,
         "memberSummaries": member_summaries,
         "leaderboard": leaderboard["entries"],
     }

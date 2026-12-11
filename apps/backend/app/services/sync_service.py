@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from ..integrations import CodeChefClient, CodeforcesClient, LeetCodeClient
 from ..scoring import compute_club_scores
+from ..streaks import current_streak
 from .audit_service import AuditService
 from .data_repository import DataRepository
 from .leaderboard_service import LeaderboardService
@@ -295,7 +296,7 @@ class SyncService:
             + int(cf.get("solvedCount") or 0)
             + int(cc.get("solvedCount") or 0)
         )
-        streak = int(lc.get("currentStreak") or 0)
+        streak = current_streak(profile)
         best_rating = max(
             float(lc.get("contestRating") or 0),
             float(cf.get("rating") or 0),

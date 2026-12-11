@@ -1,22 +1,3 @@
-const CELL_SIZE_CLASS = {
-    sm: 'h-2 w-2',
-    md: 'h-[10px] w-[10px]',
-    lg: 'h-3 w-3',
-};
-const MONTH_LABELS = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-];
 function toUtcDateKey(raw) {
     if (raw === undefined || raw === null || raw === '')
         return null;
@@ -134,20 +115,6 @@ export function buildCombinedActivity({ calendar, cpProfile, contests, submissio
     }
     return byDate;
 }
-function formatDayTooltip(date, activity) {
-    const count = activity.total;
-    const base = `${date}: ${count} ${count === 1 ? 'submission' : 'submissions'}`;
-    const parts = [];
-    if (activity.lc > 0)
-        parts.push(`LC ${activity.lc}`);
-    if (activity.cf > 0)
-        parts.push(`CF ${activity.cf}`);
-    if (activity.cc > 0)
-        parts.push(`CC ${activity.cc}`);
-    if (activity.acm > 0)
-        parts.push(`ACM ${activity.acm}`);
-    return parts.length > 0 ? `${base} (${parts.join(' · ')})` : base;
-}
 export function computeCombinedActivityStats(input, precomputedMerged) {
     const merged = precomputedMerged ?? buildCombinedActivity(input);
     const todayUtc = new Date().toISOString().slice(0, 10);
@@ -187,100 +154,4 @@ export function computeCombinedActivityStats(input, precomputedMerged) {
         prev = idx;
     }
     return { currentStreak, maxStreak, totalActiveDays };
-}
-export function ActivityHeatmap({ calendar, cpProfile, contests, submissions, cellSize = 'md', }) {
-    const merged = buildCombinedActivity({
-        calendar,
-        cpProfile,
-        contests,
-        submissions,
-    });
-    // Show rolling 365 days ending today (UTC date), grouped by calendar month
-    const todayUtc = new Date().toISOString().slice(0, 10);
-    const anchor = new Date(`${todayUtc}T00:00:00Z`);
-    const days = [];
-    for (let i = 364; i >= 0; i--) {
-        const d = new Date(anchor.getTime() - i * 86400_000);
-        const date = d.toISOString().slice(0, 10);
-        days.push({
-            date,
-            ym: date.slice(0, 7),
-            monthLabel: MONTH_LABELS[d.getUTCMonth()],
-            dow: d.getUTCDay(),
-            activity: merged[date] ?? { total: 0, lc: 0, cf: 0, cc: 0, acm: 0 },
-        });
-    }
-    const months = [];
-    for (const day of days) {
-        const last = months[months.length - 1];
-        if (!last || last.ym !== day.ym) {
-            months.push({
-                ym: day.ym,
-                label: day.monthLabel,
-                leadingEmpty: day.dow,
-                days: [day],
-            });
-        }
-        else {
-            last.days.push(day);
-        }
-    }
-    const { totalActiveDays, maxStreak } = computeCombinedActivityStats({ calendar, cpProfile, contests, submissions }, merged);
-    const HEATMAP_SWATCHES = [
-        'bg-[#2c2c30]',
-        'bg-[#1e3a8a]',
-        'bg-[#1d4ed8]',
-        'bg-[#3b82f6]',
-        'bg-[#93c5fd]',
-    ];
-    function colorFor(count) {
-        if (count === 0)
-            return HEATMAP_SWATCHES[0];
-        if (count === 1)
-            return HEATMAP_SWATCHES[1];
-        if (count <= 3)
-            return HEATMAP_SWATCHES[2];
-        if (count <= 5)
-            return HEATMAP_SWATCHES[3];
-        return HEATMAP_SWATCHES[4];
-    }
-    return (<div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-zinc-400">
-        <span>
-          Total active days:{' '}
-          <strong className="font-num font-semibold text-zinc-100">
-            {totalActiveDays}
-          </strong>
-        </span>
-        <span>
-          All-time max streak:{' '}
-          <strong className="font-num font-semibold text-zinc-100">
-            {maxStreak}
-          </strong>
-        </span>
-      </div>
-
-      <div className="overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="inline-flex min-w-max items-start gap-2">
-          {months.map((m) => {
-            const colCount = Math.ceil((m.leadingEmpty + m.days.length) / 7);
-            return (<div key={m.ym} className="flex flex-col items-center">
-                <div className="grid grid-flow-col grid-rows-7 gap-[3px]">
-                  {Array.from({ length: m.leadingEmpty }).map((_, idx) => (<span key={`pad-${m.ym}-${idx}`} aria-hidden="true" className={CELL_SIZE_CLASS[cellSize]}/>))}
-                  {m.days.map((d) => (<div key={d.date} title={formatDayTooltip(d.date, d.activity)} className={`${CELL_SIZE_CLASS[cellSize]} rounded-[2.5px] transition-colors hover:ring-1 hover:ring-white/45 ${colorFor(d.activity.total)}`}/>))}
-                </div>
-                {colCount >= 2 && (<span className="mt-1.5 text-[11px] leading-none text-zinc-400">
-                    {m.label}
-                  </span>)}
-              </div>);
-        })}
-        </div>
-      </div>
-
-      <div className="flex items-center justify-end gap-1.5 text-[11px] text-zinc-500">
-        <span>Less</span>
-        {HEATMAP_SWATCHES.map((bg) => (<span key={bg} className={`h-[10px] w-[10px] rounded-[2.5px] ${bg}`}/>))}
-        <span>More</span>
-      </div>
-    </div>);
 }

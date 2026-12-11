@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bell, Calendar, CalendarDays, CheckCheck, Code2, Flame, GraduationCap, LayoutDashboard, LogOut, Menu, ScrollText, Settings, Shield, Sliders, Trophy, UserCheck, Users, X, } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
@@ -41,6 +41,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     const { user, logout, refreshUser } = useAuth();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
+    const notifRef = useRef(null);
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [currentPw, setCurrentPw] = useState('');
@@ -60,6 +61,25 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     useEffect(() => {
         void loadNotifications();
     }, [activeNav]);
+    // Close the notifications panel on a click outside it, or on Escape.
+    useEffect(() => {
+        if (!notifOpen)
+            return;
+        const onPointerDown = (e) => {
+            if (!notifRef.current?.contains(e.target))
+                setNotifOpen(false);
+        };
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape')
+                setNotifOpen(false);
+        };
+        document.addEventListener('pointerdown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [notifOpen]);
     const markAllRead = async () => {
         await apiRequest('/notifications/read-all', { method: 'POST' });
         await loadNotifications();
@@ -161,8 +181,8 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="relative">
-              <button onClick={() => setNotifOpen((v) => !v)} className="relative rounded-lg border border-zinc-800/80 bg-zinc-950/90 p-2 text-zinc-300 transition hover:border-zinc-700 hover:text-white">
+            <div ref={notifRef} className="relative">
+              <button aria-label="Notifications" aria-expanded={notifOpen} onClick={() => setNotifOpen((v) => !v)} className="relative rounded-lg border border-zinc-800/80 bg-zinc-950/90 p-2 text-zinc-300 transition hover:border-zinc-700 hover:text-white">
                 <Bell className="h-4 w-4"/>
                 {unreadCount > 0 && (<span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-500 px-1 text-[10px] font-bold text-zinc-950">
                     {unreadCount}

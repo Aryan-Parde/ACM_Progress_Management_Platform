@@ -33,12 +33,13 @@ export function hasSyncableProfile(platforms) {
     return SYNCED.some(({ key }) => norm(platforms?.[key]));
 }
 
+const STALE_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Mentees whose stats can be synced, i.e. with a LeetCode/CodeChef/Codeforces handle.
- * `onlyNew` keeps just those with a linked handle that was never synced.
+ * `onlyDue` keeps just those with a newly linked handle or stats over a day old.
  */
-export function menteesToSync(summaries, { onlyNew = false } = {}) {
-    return (summaries ?? []).filter((m) => onlyNew
-        ? (m.needsSync ?? []).length > 0
-        : hasSyncableProfile(m.platforms));
+export function menteesToSync(summaries, { onlyDue = false, now = Date.now() } = {}) {
+    return (summaries ?? []).filter((m) => hasSyncableProfile(m.platforms) &&
+        (!onlyDue || (m.needsSync ?? []).length > 0 || now - Date.parse(m.lastSyncedAt) > STALE_MS));
 }
