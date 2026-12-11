@@ -9,24 +9,195 @@ const LEADERBOARD_TABS = [
     { type: 'codechef', label: 'CodeChef' },
     { type: 'acm-potd', label: 'ACM POTD' },
     { type: 'most-improved', label: 'Most Improved' },
-    { type: 'most-consistent', label: 'Most Consistent' },
-    { type: 'mentor-group', label: 'Mentor Group' },
 ];
+const fmtNum = (val) => (val != null ? Math.round(val) : '—');
+const RANK_AND_MEMBER_COLS = [
+    {
+        key: 'rank',
+        label: 'Rank',
+        className: 'font-num py-3 pr-4 text-xs font-bold text-cyan-400',
+        render: (row) => (row.rank <= 3 ? (<span className="inline-flex items-center gap-1">
+            <Trophy className={`h-3.5 w-3.5 ${row.rank === 1
+                ? 'text-amber-400'
+                : row.rank === 2
+                    ? 'text-zinc-300'
+                    : 'text-amber-600'}`}/>
+            #{row.rank}
+          </span>) : (`#${row.rank}`)),
+    },
+    {
+        key: 'member',
+        label: 'Member',
+        className: 'py-3 pr-4',
+        render: (row) => (<>
+            <p className="font-medium text-zinc-100">{row.name}</p>
+            <p className="text-xs text-zinc-500">
+              {row.branch} · {row.academicYear}
+            </p>
+          </>),
+    },
+];
+const PLATFORM_COLUMNS = {
+    leetcode: [
+        ...RANK_AND_MEMBER_COLS,
+        {
+            key: 'handle',
+            label: 'Handle',
+            className: 'py-3 pr-4 text-xs text-zinc-300',
+            render: (row) => row.leetcodeHandle || '—',
+        },
+        {
+            key: 'rating',
+            label: 'Contest Rating',
+            className: 'font-num py-3 pr-4 text-xs font-semibold text-amber-300',
+            render: (row) => fmtNum(row.leetcodeRating),
+        },
+        {
+            key: 'solved',
+            label: 'Solved',
+            className: 'font-num py-3 pr-4 text-xs text-zinc-100',
+            render: (row) => row.leetcodeSolved ?? 0,
+        },
+        {
+            key: 'split',
+            label: 'Easy / Med / Hard',
+            className: 'font-num py-3 pr-4 text-xs text-zinc-300',
+            render: (row) => `${row.leetcodeEasy ?? 0} / ${row.leetcodeMedium ?? 0} / ${row.leetcodeHard ?? 0}`,
+        },
+        {
+            key: 'contests',
+            label: 'Contests',
+            alignRight: true,
+            className: 'font-num py-3 text-right text-xs text-zinc-300',
+            render: (row) => row.leetcodeContests ?? 0,
+        },
+    ],
+    codeforces: [
+        ...RANK_AND_MEMBER_COLS,
+        {
+            key: 'handle',
+            label: 'Handle',
+            className: 'py-3 pr-4 text-xs text-zinc-300',
+            render: (row) => row.codeforcesHandle || '—',
+        },
+        {
+            key: 'rating',
+            label: 'Rating',
+            className: 'font-num py-3 pr-4 text-xs font-semibold text-cyan-300',
+            render: (row) => fmtNum(row.codeforcesRating),
+        },
+        {
+            key: 'maxRating',
+            label: 'Max Rating',
+            className: 'font-num py-3 pr-4 text-xs text-zinc-300',
+            render: (row) => fmtNum(row.codeforcesMaxRating),
+        },
+        {
+            key: 'title',
+            label: 'Rank Title',
+            className: 'py-3 pr-4 text-xs capitalize text-zinc-300',
+            render: (row) => row.codeforcesRank || '—',
+        },
+        {
+            key: 'solved',
+            label: 'Solved',
+            alignRight: true,
+            className: 'font-num py-3 text-right text-xs text-zinc-100',
+            render: (row) => row.codeforcesSolved ?? 0,
+        },
+    ],
+    codechef: [
+        ...RANK_AND_MEMBER_COLS,
+        {
+            key: 'handle',
+            label: 'Handle',
+            className: 'py-3 pr-4 text-xs text-zinc-300',
+            render: (row) => row.codechefHandle || '—',
+        },
+        {
+            key: 'rating',
+            label: 'Rating',
+            className: 'font-num py-3 pr-4 text-xs font-semibold text-emerald-300',
+            render: (row) => fmtNum(row.codechefRating),
+        },
+        {
+            key: 'highest',
+            label: 'Highest Rating',
+            className: 'font-num py-3 pr-4 text-xs text-zinc-300',
+            render: (row) => fmtNum(row.codechefHighestRating),
+        },
+        {
+            key: 'stars',
+            label: 'Stars',
+            className: 'py-3 pr-4 text-xs text-amber-300',
+            render: (row) => row.codechefStars || '—',
+        },
+        {
+            key: 'solved',
+            label: 'Solved',
+            alignRight: true,
+            className: 'font-num py-3 text-right text-xs text-zinc-100',
+            render: (row) => row.codechefSolved ?? 0,
+        },
+    ],
+};
+const OVERALL_COLUMNS = [
+    ...RANK_AND_MEMBER_COLS,
+    {
+        key: 'mentor',
+        label: 'Mentor',
+        className: 'py-3 pr-4 text-xs text-zinc-400',
+        render: (row) => row.mentorName ?? 'Unassigned',
+    },
+    {
+        key: 'acmScore',
+        label: 'ACM Score',
+        className: 'font-num py-3 pr-4 text-sm font-bold text-emerald-400',
+        render: (row) => row.acmScore.toFixed(1),
+    },
+    {
+        key: 'components',
+        label: 'P / C / D / A',
+        className: 'font-num py-3 pr-4 text-[11px] text-zinc-400',
+        render: (row) => `${Math.round(row.components.P)}/${Math.round(row.components.C)}/${Math.round(row.components.D)}/${Math.round(row.components.A)}`,
+    },
+    {
+        key: 'lc',
+        label: 'LC',
+        className: 'font-num py-3 pr-4 text-xs text-amber-300',
+        render: (row) => `${fmtNum(row.leetcodeRating)} (${row.leetcodeSolved})`,
+    },
+    {
+        key: 'cf',
+        label: 'CF',
+        className: 'font-num py-3 pr-4 text-xs text-cyan-300',
+        render: (row) => `${fmtNum(row.codeforcesRating)} (${row.codeforcesSolved})`,
+    },
+    {
+        key: 'potds',
+        label: 'POTDs',
+        className: 'font-num py-3 pr-4 text-xs text-zinc-200',
+        render: (row) => row.potdsVerified,
+    },
+    {
+        key: 'streak',
+        label: 'Streak',
+        alignRight: true,
+        className: 'font-num py-3 text-right text-xs text-amber-400',
+        render: (row) => `${row.currentStreak}d`,
+    },
+];
+export function getColumnsForLeaderboardType(type) {
+    return PLATFORM_COLUMNS[type] ?? OVERALL_COLUMNS;
+}
 export function LeaderboardPage() {
     const [activeType, setActiveType] = useState('acm-overall');
     const [entries, setEntries] = useState([]);
-    const [mentors, setMentors] = useState([]);
-    const [mentorFilter, setMentorFilter] = useState('');
-    useEffect(() => {
-        apiRequest('/mentors').then((r) => setMentors(r.mentors));
-    }, []);
     useEffect(() => {
         const params = new URLSearchParams({ type: activeType });
-        if (activeType === 'mentor-group' && mentorFilter) {
-            params.set('mentorId', mentorFilter);
-        }
         apiRequest(`/leaderboard?${params.toString()}`).then((res) => setEntries(res.entries));
-    }, [activeType, mentorFilter]);
+    }, [activeType]);
+    const columns = getColumnsForLeaderboardType(activeType);
     return (<div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -36,12 +207,6 @@ export function LeaderboardPage() {
             ACM Core).
           </p>
         </div>
-        {activeType === 'mentor-group' && (<select value={mentorFilter} onChange={(e) => setMentorFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-200">
-            <option value="">All Mentor Groups</option>
-            {mentors.map((m) => (<option key={m.id} value={m.id}>
-                {m.name}
-              </option>))}
-          </select>)}
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -57,57 +222,16 @@ export function LeaderboardPage() {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
               <tr>
-                <th className="pb-2.5 pr-4">Rank</th>
-                <th className="pb-2.5 pr-4">Member</th>
-                <th className="pb-2.5 pr-4">Mentor</th>
-                <th className="pb-2.5 pr-4">ACM Score</th>
-                <th className="pb-2.5 pr-4">P / C / D / A</th>
-                <th className="pb-2.5 pr-4">LC</th>
-                <th className="pb-2.5 pr-4">CF</th>
-                <th className="pb-2.5 pr-4">POTDs</th>
-                <th className="pb-2.5 text-right">Streak</th>
+                {columns.map((col) => (<th key={col.key} className={col.alignRight ? 'pb-2.5 text-right' : 'pb-2.5 pr-4'}>
+                    {col.label}
+                  </th>))}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/70">
               {entries.map((row) => (<tr key={row.memberId} className="hover:bg-zinc-900/50">
-                  <td className="font-num py-3 pr-4 text-xs font-bold text-cyan-400">
-                    {row.rank <= 3 ? (<span className="inline-flex items-center gap-1">
-                        <Trophy className={`h-3.5 w-3.5 ${row.rank === 1
-                    ? 'text-amber-400'
-                    : row.rank === 2
-                        ? 'text-zinc-300'
-                        : 'text-amber-600'}`}/>
-                        #{row.rank}
-                      </span>) : (`#${row.rank}`)}
-                  </td>
-                  <td className="py-3 pr-4">
-                    <p className="font-medium text-zinc-100">{row.name}</p>
-                    <p className="text-xs text-zinc-500">
-                      {row.branch} · {row.academicYear}
-                    </p>
-                  </td>
-                  <td className="py-3 pr-4 text-xs text-zinc-400">
-                    {row.mentorName ?? 'Unassigned'}
-                  </td>
-                  <td className="font-num py-3 pr-4 text-sm font-bold text-emerald-400">
-                    {row.acmScore.toFixed(1)}
-                  </td>
-                  <td className="font-num py-3 pr-4 text-[11px] text-zinc-400">
-                    {Math.round(row.components.P)}/{Math.round(row.components.C)}/
-                    {Math.round(row.components.D)}/{Math.round(row.components.A)}
-                  </td>
-                  <td className="font-num py-3 pr-4 text-xs text-amber-300">
-                    {row.leetcodeRating ?? '—'} ({row.leetcodeSolved})
-                  </td>
-                  <td className="font-num py-3 pr-4 text-xs text-cyan-300">
-                    {row.codeforcesRating ?? '—'} ({row.codeforcesSolved})
-                  </td>
-                  <td className="font-num py-3 pr-4 text-xs text-zinc-200">
-                    {row.potdsVerified}
-                  </td>
-                  <td className="font-num py-3 text-right text-xs text-amber-400">
-                    {row.currentStreak}d
-                  </td>
+                  {columns.map((col) => (<td key={col.key} className={col.className}>
+                      {col.render(row)}
+                    </td>))}
                 </tr>))}
             </tbody>
           </table>
