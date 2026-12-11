@@ -1,11 +1,199 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from ..scoring import compute_club_scores
 from .data_repository import DataRepository
+
+
+PLATFORM_SORT_FIELDS = {
+    "leetcode": ("leetcodeRating", "leetcodeSolved"),
+    "codeforces": ("codeforcesRating", "codeforcesSolved"),
+    "codechef": ("codechefRating", "codechefSolved"),
+}
+
+_YEAR_ALIASES = {
+    "1": "1st",
+    "1st": "1st",
+    "1st year": "1st",
+    "first": "1st",
+    "first year": "1st",
+    "fe": "1st",
+    "fy": "1st",
+    "2": "2nd",
+    "2nd": "2nd",
+    "2nd year": "2nd",
+    "second": "2nd",
+    "second year": "2nd",
+    "se": "2nd",
+    "sy": "2nd",
+    "3": "3rd",
+    "3rd": "3rd",
+    "3rd year": "3rd",
+    "third": "3rd",
+    "third year": "3rd",
+    "te": "3rd",
+    "ty": "3rd",
+}
+
+
+def normalize_year_filter(raw: Optional[str]) -> Optional[str]:
+    if not raw:
+        return None
+    cleaned = raw.strip().lower()
+    if cleaned in ("", "all", "all years"):
+        return None
+    return _YEAR_ALIASES.get(cleaned)
+
+
+def _matches_year(academic_year: Any, member_id: str, target: str) -> bool:
+    raw = str(academic_year or "").strip().lower()
+    if raw in _YEAR_ALIASES:
+        return _YEAR_ALIASES[raw] == target
+    if target == "1st":
+        return "1st" in raw or "first" in raw or member_id.startswith("fy-")
+    if target == "2nd":
+        return "2nd" in raw or "second" in raw or member_id.startswith("sy-")
+    if target == "3rd":
+        return "3rd" in raw or "third" in raw or member_id.startswith("ty-")
+    return False
+
+
+def _to_utc_date_str(raw: Any) -> Optional[str]:
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, (int, float)):
+        if raw <= 0:
+            return None
+        sec = raw / 1000.0 if raw > 1e12 else float(raw)
+        try:
+            return datetime.fromtimestamp(sec, tz=timezone.utc).strftime("%Y-%m-%d")
+        except (OSError, OverflowError, ValueError):
+            return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    if s.isdigit():
+        n = int(s)
+        if n <= 0:
+            return None
+        sec = n / 1000.0 if n > 1e12 else float(n)
+        try:
+            return datetime.fromtimestamp(sec, tz=timezone.utc).strftime("%Y-%m-%d")
+        except (OSError, OverflowError, ValueError):
+            return None
+    if len(s) >= 10 and s[4:5] == "-" and s[7:8] == "-":
+        return s[:10]
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+
+
+def _compute_overall_streak(
+    profile: Optional[Dict[str, Any]],
+    submissions: List[Dict[str, Any]],
+    fallback_streak: int = 0,
+) -> int:
+    """Computes consecutive active days across LC, CF, CC, and POTD submissions."""
+    prof = profile or {}
+    active_dates = set()
+
+    for key, recent_field in (
+        ("leetcode", "recentSubmissions"),
+        ("codeforces", "recentAccepted"),
+        ("codechef", "recentAccepted"),
+    ):
+        pdata = prof.get(key) or {}
+        for d, count in (pdata.get("submissionCalendar") or {}).items():
+            if int(count or 0) > 0:
+                parsed = _to_utc_date_str(d)
+                if parsed:
+                    active_dates.add(parsed)
+        for d, entries in (pdata.get("solvedByDate") or {}).items():
+            if entries:
+                parsed = _to_utc_date_str(d)
+                if parsed:
+                    active_dates.add(parsed)
+        for item in pdata.get(recent_field) or []:
+            parsed = _to_utc_date_str(item.get("timestamp"))
+            if parsed:
+                active_dates.add(parsed)
+
+    for s in submissions:
+        if s.get("status") in ("Rejected", "Not Started"):
+            continue
+        parsed = _to_utc_date_str(s.get("submittedAt") or s.get("date"))
+        if parsed:
+            active_dates.add(parsed)
+
+    if not active_dates:
+        return int(fallback_streak or 0)
+
+    today = datetime.now(timezone.utc).date()
+    cursor = today if today.strftime("%Y-%m-%d") in active_dates else (today - timedelta(days=1))
+    streak = 0
+    while cursor.strftime("%Y-%m-%d") in active_dates:
+        streak += 1
+        cursor -= timedelta(days=1)
+    return max(streak, int(fallback_streak or 0)) if streak == 0 and not active_dates else streak
+
+
+def _compute_potd_streak(
+    submissions: List[Dict[str, Any]],
+    potd_history: List[Dict[str, Any]],
+) -> int:
+    solved_subs = [
+        s for s in submissions if s.get("status") in ("Verified", "Late")
+    ]
+    if not solved_subs:
+        return 0
+
+    solved_ids = {str(s["potdId"]) for s in solved_subs if s.get("potdId")}
+    solved_dates = {str(s["date"])[:10] for s in solved_subs if s.get("date")}
+
+    published = sorted(
+        (p for p in potd_history if p.get("status") == "published"),
+        key=lambda p: (str(p.get("date", "")), str(p.get("id", ""))),
+        reverse=True,
+    )
+    if published:
+        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        start_idx = 0
+        first = published[0]
+        first_solved = (
+            str(first.get("id") or "") in solved_ids
+            or str(first.get("date") or "")[:10] in solved_dates
+        )
+        if not first_solved and str(first.get("date") or "")[:10] == today_str:
+            start_idx = 1
+
+        streak = 0
+        for p in published[start_idx:]:
+            pid = str(p.get("id") or "")
+            pdate = str(p.get("date") or "")[:10]
+            if pid in solved_ids or pdate in solved_dates:
+                streak += 1
+            else:
+                break
+        return streak
+
+    # Fallback when no published POTD history is present: count consecutive submission days.
+    parsed_dates = sorted(
+        {datetime.strptime(d, "%Y-%m-%d").date() for d in solved_dates if len(d) == 10},
+        reverse=True,
+    )
+    if not parsed_dates:
+        return 0
+    streak = 1
+    for prev_day, next_day in zip(parsed_dates, parsed_dates[1:]):
+        if (prev_day - next_day) == timedelta(days=1):
+            streak += 1
+        else:
+            break
+    return streak
 
 
 class LeaderboardService:
@@ -16,6 +204,8 @@ class LeaderboardService:
         self,
         lb_type: str = "acm-overall",
         mentor_id_filter: Optional[str] = None,
+        sort_by: str = "rating",
+        year_filter: Optional[str] = None,
     ) -> Dict[str, Any]:
         members, mentors, potd_history, settings = await asyncio.gather(
             self.repo.get_members(),
@@ -83,6 +273,12 @@ class LeaderboardService:
                     "codechefHighestRating": cc.get("highestRating"),
                     "codechefStars": cc.get("stars"),
                     "potdsVerified": s["potdsVerified"],
+                    "potdStreak": _compute_potd_streak(
+                        item.get("submissions") or [], potd_history
+                    ),
+                    "overallStreak": _compute_overall_streak(
+                        prof, item.get("submissions") or [], s["currentStreak"]
+                    ),
                     "currentStreak": s["currentStreak"],
                     "improvementDelta": s["improvementDelta"],
                 }
@@ -91,15 +287,32 @@ class LeaderboardService:
         if mentor_id_filter:
             entries = [e for e in entries if e.get("mentorId") == mentor_id_filter]
 
+        normalized_year = normalize_year_filter(year_filter)
+        if normalized_year:
+            entries = [
+                e
+                for e in entries
+                if _matches_year(e.get("academicYear"), e.get("memberId", ""), normalized_year)
+            ]
+
+        platform_sort = "solved" if sort_by == "solved" else "rating"
+
         def sort_key(e: Dict[str, Any]) -> Any:
-            if lb_type == "leetcode":
-                return (e.get("leetcodeRating") or 0, e.get("leetcodeSolved") or 0)
-            if lb_type == "codeforces":
-                return (e.get("codeforcesRating") or 0, e.get("codeforcesSolved") or 0)
-            if lb_type == "codechef":
-                return (e.get("codechefRating") or 0, e.get("codechefSolved") or 0)
+            if lb_type in PLATFORM_SORT_FIELDS:
+                rating_key, solved_key = PLATFORM_SORT_FIELDS[lb_type]
+                rating_val = e.get(rating_key) or 0
+                solved_val = e.get(solved_key) or 0
+                return (
+                    (solved_val, rating_val)
+                    if platform_sort == "solved"
+                    else (rating_val, solved_val)
+                )
             if lb_type == "acm-potd":
-                return (e.get("potdsVerified") or 0, e.get("acmScore") or 0)
+                return (
+                    e.get("potdsVerified") or 0,
+                    e.get("potdStreak") or 0,
+                    e.get("acmScore") or 0,
+                )
             if lb_type == "most-improved":
                 return (e.get("improvementDelta") or 0, e.get("acmScore") or 0)
             if lb_type == "most-consistent":
@@ -112,6 +325,8 @@ class LeaderboardService:
 
         return {
             "type": lb_type,
+            "sortBy": platform_sort if lb_type in PLATFORM_SORT_FIELDS else None,
+            "year": normalized_year,
             "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "entries": entries,
         }

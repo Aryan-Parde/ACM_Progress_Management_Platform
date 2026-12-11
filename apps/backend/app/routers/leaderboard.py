@@ -24,8 +24,13 @@ VALID_TYPES = {
 async def get_leaderboard(
     type: str = Query("acm-overall"),
     mentorId: Optional[str] = Query(None),
+    sortBy: Optional[str] = Query("rating"),
+    year: Optional[str] = Query(None),
     _auth: AuthContext = Depends(require_roles("core")),
     state: AppState = Depends(get_state),
 ):
     lb_type = type if type in VALID_TYPES else "acm-overall"
-    return await state.leaderboard_service.get_leaderboard(lb_type, mentorId)
+    sort_by = "solved" if sortBy == "solved" else "rating"
+    return await state.leaderboard_service.get_leaderboard(
+        lb_type, mentorId, sort_by=sort_by, year_filter=year
+    )

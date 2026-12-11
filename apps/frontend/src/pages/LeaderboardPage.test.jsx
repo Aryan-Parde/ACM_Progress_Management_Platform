@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getColumnsForLeaderboardType } from './LeaderboardPage';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+    getColumnsForLeaderboardType,
+    isPlatformLeaderboardType,
+    LeaderboardPage,
+    YEAR_FILTER_OPTIONS,
+} from './LeaderboardPage';
 
 const sampleRow = {
     rank: 1,
@@ -85,10 +91,51 @@ describe('Leaderboard platform columns', () => {
             'Mentor',
             'ACM Score',
             'P / C / D / A',
-            'LC',
-            'CF',
-            'POTDs',
-            'Streak',
+            'Overall Streak',
         ]);
+        expect(cols[5].render({ ...sampleRow, overallStreak: 15 })).toBe('15d');
+    });
+
+    it('enables Rating / Questions Solved toggle only for platform filters', () => {
+        expect(isPlatformLeaderboardType('leetcode')).toBe(true);
+        expect(isPlatformLeaderboardType('codeforces')).toBe(true);
+        expect(isPlatformLeaderboardType('codechef')).toBe(true);
+        expect(isPlatformLeaderboardType('acm-overall')).toBe(false);
+        expect(isPlatformLeaderboardType('acm-potd')).toBe(false);
+
+        for (const platform of ['leetcode', 'codeforces', 'codechef']) {
+            const metrics = getColumnsForLeaderboardType(platform)
+                .map((c) => c.metric)
+                .filter(Boolean);
+            expect(metrics).toEqual(['rating', 'solved']);
+        }
+    });
+
+    it('provides First, Second, Third, and All Years filter options', () => {
+        expect(YEAR_FILTER_OPTIONS).toEqual([
+            { value: 'all', label: 'All Years' },
+            { value: '1st', label: 'First Year' },
+            { value: '2nd', label: 'Second Year' },
+            { value: '3rd', label: 'Third Year' },
+        ]);
+    });
+
+    it('shows only Mentor, POTDs Solved, and POTD Streak for acm-potd filter', () => {
+        const cols = getColumnsForLeaderboardType('acm-potd');
+        expect(cols.map((c) => c.label)).toEqual([
+            'Rank',
+            'Member',
+            'Mentor',
+            'POTDs Solved',
+            'POTD Streak',
+        ]);
+        const values = cols.slice(2).map((c) => String(c.render({ ...sampleRow, potdStreak: 7 })));
+        expect(values).toEqual(['Vikram', '24', '7d']);
+    });
+
+    it('renders score info button instead of visible formula under heading on ACM Overall', () => {
+        const html = renderToStaticMarkup(<LeaderboardPage />);
+        expect(html).toContain('How ACM Score is calculated');
+        expect(html).not.toContain('Normalized scoring:');
     });
 });
