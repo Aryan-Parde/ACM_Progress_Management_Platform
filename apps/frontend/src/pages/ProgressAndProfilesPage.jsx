@@ -7,7 +7,7 @@ import { GlimpseCard } from '../components/GlimpseCard';
 import { RecentContestsPanel } from '../components/RecentContestsPanel';
 import { SyncButton } from '../components/SyncButton';
 import { PlatformHandlesPanel } from '../components/PlatformHandlesPanel';
-import { linkedCpProfile } from '../services/linkedProfiles';
+import { hasSyncableProfile, linkedCpProfile } from '../services/linkedProfiles';
 import { AwardsCard, ContestRankingsCard, ContestsAttendedCard, ProblemsSolvedCard, TopicAnalysisCard, } from '../components/ProgressStatsCards';
 // Rated platforms on this page, mapped to their handle key on My Profiles.
 const RATED_PLATFORM_KEYS = { LeetCode: 'leetcode', Codeforces: 'codeforces', CodeChef: 'codechef' };
@@ -308,7 +308,7 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
             : 'Rating progression, topic mastery, contest history, and daily sync.'}
           </p>
         </div>
-        {user && (<SyncButton userId={user.id} disabled={syncing} onSyncComplete={async (res) => {
+        {user && (<SyncButton userId={user.id} disabled={syncing || (user.role === 'mentor' && !hasSyncableProfile(data.member?.platforms))} onSyncComplete={async (res) => {
                 setError(null);
                 setSyncErrors(res.errors ?? []);
                 await load();

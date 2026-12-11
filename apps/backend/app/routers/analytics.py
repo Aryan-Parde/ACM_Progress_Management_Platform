@@ -17,6 +17,42 @@ from ..dependencies import (
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
+# Platforms whose stats are synced, with the field holding the handle they belong to.
+SYNCED_PLATFORMS = {"leetcode": "username", "codeforces": "handle", "codechef": "username"}
+
+
+def _norm(value: Any) -> str:
+    return str(value or "").strip().lower()
+
+
+def linked_stats(member: Dict[str, Any], cp: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Stats for the handles the member has linked now, and what still needs syncing.
+
+    `needsSync` lists linked handles no sync has been attempted for yet. `syncFailed`
+    lists those whose last sync failed, so callers don't retry them automatically.
+    """
+    platforms = member.get("platforms") or {}
+    cp = cp or {}
+    synced_handles = cp.get("handles") or {}
+    stats: Dict[str, Dict[str, Any]] = {}
+    needs_sync: List[str] = []
+    sync_failed: List[str] = []
+    for key, handle_field in SYNCED_PLATFORMS.items():
+        handle = _norm(platforms.get(key))
+        current = cp.get(key) or {}
+        matches = bool(handle) and _norm(current.get(handle_field)) == handle
+        stats[key] = current if matches else {}
+        if not handle:
+            continue
+        if matches:
+            if current.get("syncStatus") == "error":
+                sync_failed.append(key)
+        elif _norm(synced_handles.get(key)) == handle:
+            sync_failed.append(key)
+        else:
+            needs_sync.append(key)
+    return {"stats": stats, "needsSync": needs_sync, "syncFailed": sync_failed}
+
 
 @router.get("/member/{member_id}")
 async def get_member_analytics(
@@ -25,6 +61,9 @@ async def get_member_analytics(
     state: AppState = Depends(get_state),
 ):
     member = await state.repo.get_member_by_id(member_id)
+    if not member and auth.user_id == member_id:
+        # Mentors have no member record until their first profiles are approved.
+        member = await state.repo.get_user_by_id(member_id)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
     if auth.role == "member" and auth.user_id != member_id:
@@ -122,9 +161,10 @@ async def get_mentor_analytics(
             state.repo.get_cp_profile(m["id"]),
             state.repo.get_member_submissions(m["id"]),
         )
-        lc = (cp or {}).get("leetcode") or {}
-        cf = (cp or {}).get("codeforces") or {}
-        cc = (cp or {}).get("codechef") or {}
+        linked = linked_stats(m, cp)
+        lc = linked["stats"]["leetcode"]
+        cf = linked["stats"]["codeforces"]
+        cc = linked["stats"]["codechef"]
         solved = (
             int(lc.get("totalSolved") or 0)
             + int(cf.get("solvedCount") or 0)
@@ -156,6 +196,10 @@ async def get_mentor_analytics(
             "pendingSubmissions": sum(
                 1 for s in subs if s.get("status") in ("Submitted", "Late")
             ),
+            "platforms": {k: v for k, v in (m.get("platforms") or {}).items() if v},
+            "needsSync": linked["needsSync"],
+            "syncFailed": linked["syncFailed"],
+            "lastSyncedAt": (cp or {}).get("updatedAt"),
         }
 
     member_summaries = await asyncio.gather(*(summarize(m) for m in group_members))
@@ -180,6 +224,7 @@ async def get_mentor_analytics(
             "assignedCount": len(group_members),
             "activeMembers": len(group_members) - inactive_count,
             "inactiveMembers": inactive_count,
+            "linkedCount": sum(1 for s in member_summaries if s["platforms"]),
             "potdCompletionPercentage": completion_pct,
             "totalGroupSolved": total_group_solved,
         },
@@ -207,14 +252,15 @@ async def get_mentor_report(
             state.repo.get_cp_profile(m["id"]),
             state.repo.get_member_submissions(m["id"]),
         )
+        stats = linked_stats(m, cp)["stats"]
         return {
             "memberId": m["id"],
             "name": m["name"],
             "email": m["email"],
-            "leetcodeSolved": ((cp or {}).get("leetcode") or {}).get("totalSolved", 0),
-            "leetcodeRating": ((cp or {}).get("leetcode") or {}).get("contestRating") or "",
-            "codeforcesRating": ((cp or {}).get("codeforces") or {}).get("rating") or "",
-            "codechefRating": ((cp or {}).get("codechef") or {}).get("rating") or "",
+            "leetcodeSolved": stats["leetcode"].get("totalSolved", 0),
+            "leetcodeRating": stats["leetcode"].get("contestRating") or "",
+            "codeforcesRating": stats["codeforces"].get("rating") or "",
+            "codechefRating": stats["codechef"].get("rating") or "",
             "potdsVerified": sum(1 for s in subs if s.get("status") == "Verified"),
         }
 

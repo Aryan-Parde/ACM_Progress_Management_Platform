@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, BarChart3, CheckCircle2, Download, Megaphone, Users, } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, BarChart3, CheckCircle2, Download, Megaphone, RefreshCw, Users, } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, } from 'recharts';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +8,8 @@ import { StatusBadge } from '../components/StatusBadge';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { ProfileChangeRequestsPanel } from '../components/ProfileChangeRequestsPanel';
+import { MenteeProfileLinks } from '../components/MenteeProfileLinks';
+import { linkedCpProfile, menteesToSync } from '../services/linkedProfiles';
 export function MentorDashboardPage({ view = 'overview', }) {
     const { user } = useAuth();
     const [data, setData] = useState(null);
@@ -19,6 +21,11 @@ export function MentorDashboardPage({ view = 'overview', }) {
     const [noticeTarget, setNoticeTarget] = useState('all');
     const [notice, setNotice] = useState(null);
     const [pendingProfileRequests, setPendingProfileRequests] = useState([]);
+    const [syncProgress, setSyncProgress] = useState(null);
+    const autoSynced = useRef(new Set());
+    const syncRunning = useRef(false);
+    const selectedRef = useRef('');
+    selectedRef.current = selectedMemberId;
     const loadGroup = async () => {
         if (!user)
             return;
@@ -36,7 +43,9 @@ export function MentorDashboardPage({ view = 'overview', }) {
         if (!memberId)
             return;
         const res = await apiRequest(`/analytics/member/${memberId}`);
-        setMenteeAnalytics(res);
+        // Ignore a slow response for a mentee who is no longer selected.
+        if (selectedRef.current === memberId)
+            setMenteeAnalytics(res);
     };
     useEffect(() => {
         void loadGroup();
@@ -46,6 +55,48 @@ export function MentorDashboardPage({ view = 'overview', }) {
             void loadMentee(selectedMemberId);
         }
     }, [selectedMemberId]);
+    // One request per mentee keeps each call short and avoids platform rate limits.
+    const syncMentees = async (mentees) => {
+        if (syncRunning.current || mentees.length === 0)
+            return;
+        syncRunning.current = true;
+        const failed = [];
+        try {
+            for (const [i, m] of mentees.entries()) {
+                setSyncProgress({ done: i, total: mentees.length, name: m.name });
+                try {
+                    const res = await apiRequest(`/profiles/${m.memberId}/sync`, { method: 'POST' });
+                    if (!res.success)
+                        failed.push(m.name);
+                }
+                catch {
+                    failed.push(m.name);
+                }
+            }
+            await loadGroup();
+            if (selectedRef.current)
+                await loadMentee(selectedRef.current);
+            setNotice(failed.length > 0
+                ? `Synced ${mentees.length - failed.length} of ${mentees.length} mentees. Some platforms could not be refreshed for: ${failed.join(', ')}.`
+                : `Synced ${mentees.length} mentee${mentees.length === 1 ? '' : 's'} with linked profiles.`);
+        }
+        catch (err) {
+            setNotice(err instanceof Error ? err.message : 'Could not reload mentee analytics');
+        }
+        finally {
+            syncRunning.current = false;
+            setSyncProgress(null);
+        }
+    };
+    // Pick up handles linked since the last sync, once per mentee per visit.
+    useEffect(() => {
+        if (syncRunning.current)
+            return;
+        const fresh = menteesToSync(data?.memberSummaries, { onlyNew: true })
+            .filter((m) => !autoSynced.current.has(m.memberId));
+        fresh.forEach((m) => autoSynced.current.add(m.memberId));
+        void syncMentees(fresh);
+    }, [data]);
     const handlePostNotice = async (e) => {
         e.preventDefault();
         const recipientId = noticeTarget === 'selected' && selectedMemberId ? selectedMemberId : 'all';
@@ -79,7 +130,10 @@ export function MentorDashboardPage({ view = 'overview', }) {
         Loading mentor analytics...
       </div>);
     }
-    const menteeTopicData = Object.entries(menteeAnalytics?.cpProfile?.leetcode?.topics ?? {})
+    const syncable = menteesToSync(data.memberSummaries);
+    // Only show stats that belong to the handles the mentee has linked now.
+    const menteeCp = linkedCpProfile(menteeAnalytics?.member?.platforms, menteeAnalytics?.cpProfile).profile;
+    const menteeTopicData = Object.entries(menteeCp.leetcode?.topics ?? {})
         .map(([topic, solved]) => ({ topic, solved }))
         .sort((a, b) => b.solved - a.solved)
         .slice(0, 10);
@@ -100,6 +154,12 @@ export function MentorDashboardPage({ view = 'overview', }) {
           <button type="button" onClick={() => setNoticeComposerOpen((v) => !v)} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500">
             <Megaphone className="h-3.5 w-3.5"/>
             Post Notice
+          </button>
+          <button type="button" onClick={() => void syncMentees(syncable)} disabled={!!syncProgress || syncable.length === 0} title={syncable.length === 0 ? 'No mentee has linked LeetCode, Codeforces or CodeChef yet' : undefined} className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-50">
+            <RefreshCw className={`h-3.5 w-3.5 text-cyan-400 ${syncProgress ? 'animate-spin' : ''}`}/>
+            {syncProgress
+            ? `Syncing ${syncProgress.name} (${syncProgress.done + 1}/${syncProgress.total})`
+            : 'Sync Mentees'}
           </button>
           <button onClick={() => void handleExportCsv()} className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900">
             <Download className="h-3.5 w-3.5 text-cyan-400"/>
@@ -182,12 +242,16 @@ export function MentorDashboardPage({ view = 'overview', }) {
         <h2 className="mb-4 text-base font-semibold text-white">
           My Assigned Mentees (
           <span className="font-num">{data.memberSummaries.length}</span>)
+          <span className="ml-2 text-xs font-normal text-zinc-400">
+            <span className="font-num">{data.overview.linkedCount}</span> with linked profiles
+          </span>
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
               <tr>
                 <th className="pb-2.5 pr-4">Mentee</th>
+                <th className="pb-2.5 pr-4">Linked Profiles</th>
                 <th className="pb-2.5 pr-4">Total Solved</th>
                 <th className="pb-2.5 pr-4">LeetCode</th>
                 <th className="pb-2.5 pr-4">Codeforces</th>
@@ -206,6 +270,9 @@ export function MentorDashboardPage({ view = 'overview', }) {
                       <p className="text-xs text-zinc-500">
                         {m.branch} · {m.academicYear}
                       </p>
+                    </td>
+                    <td className="py-3 pr-4">
+                      <MenteeProfileLinks platforms={m.platforms} needsSync={m.needsSync} syncFailed={m.syncFailed} lastSyncedAt={m.lastSyncedAt}/>
                     </td>
                     <td className="font-num py-3 pr-4 text-zinc-200">
                       {m.totalSolved}
@@ -258,20 +325,20 @@ export function MentorDashboardPage({ view = 'overview', }) {
             <div className="font-num flex flex-wrap gap-3 text-xs">
               <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
                 <span className="text-amber-300">LC:</span>{' '}
-                {menteeAnalytics.cpProfile?.leetcode?.contestRating ?? '—'} (
-                {menteeAnalytics.cpProfile?.leetcode?.totalSolved ?? 0} solved)
+                {menteeCp.leetcode?.contestRating ?? '—'} (
+                {menteeCp.leetcode?.totalSolved ?? 0} solved)
               </div>
               <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
                 <span className="text-cyan-300">CF:</span>{' '}
-                {menteeAnalytics.cpProfile?.codeforces?.rating ?? '—'} (
-                {menteeAnalytics.cpProfile?.codeforces?.solvedCount ?? 0} solved)
+                {menteeCp.codeforces?.rating ?? '—'} (
+                {menteeCp.codeforces?.solvedCount ?? 0} solved)
               </div>
               <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
                 <span className="text-emerald-300">CC:</span>{' '}
-                {menteeAnalytics.cpProfile?.codechef?.rating ??
-                menteeAnalytics.cpProfile?.codechef?.highestRating ??
+                {menteeCp.codechef?.rating ??
+                menteeCp.codechef?.highestRating ??
                 '—'}{' '}
-                ({menteeAnalytics.cpProfile?.codechef?.solvedCount ?? 0} solved)
+                ({menteeCp.codechef?.solvedCount ?? 0} solved)
               </div>
             </div>
           </div>
@@ -326,7 +393,7 @@ export function MentorDashboardPage({ view = 'overview', }) {
             <h3 className="mb-3 text-sm font-semibold text-white">
               Activity Heatmap &amp; POTD History
             </h3>
-            <ActivityHeatmap cpProfile={menteeAnalytics.cpProfile} contests={menteeAnalytics.contests} submissions={menteeAnalytics.submissions}/>
+            <ActivityHeatmap cpProfile={menteeCp} contests={menteeAnalytics.contests} submissions={menteeAnalytics.submissions}/>
             <div className="mt-4 space-y-2">
               {menteeAnalytics.submissions.slice(0, 4).map((s) => {
                 const subId = s.submissionId || s.proofUrl?.match(/(?:submissions\/detail|submission|viewsolution)\/(\d+)/i)?.[1];

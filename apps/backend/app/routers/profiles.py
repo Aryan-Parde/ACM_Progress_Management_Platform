@@ -347,6 +347,9 @@ async def get_profile(
     state: AppState = Depends(get_state),
 ):
     member = await state.repo.get_member_by_id(target_id)
+    if not member and auth.user_id == target_id:
+        # Mentors have no member record until their first profiles are approved.
+        member = await state.repo.get_user_by_id(target_id)
     if not member:
         raise HTTPException(status_code=404, detail="Member profile not found")
 

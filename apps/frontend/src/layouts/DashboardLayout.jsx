@@ -12,10 +12,14 @@ const NAV_BY_ROLE = {
         { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4"/> },
     ],
     mentor: [
-        { key: 'dashboard', label: 'Group Overview', icon: <LayoutDashboard className="h-4 w-4"/> },
+        { key: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4"/> },
+        { key: 'group-overview', label: 'Group Overview', icon: <GraduationCap className="h-4 w-4"/> },
         { key: 'my-members', label: 'Mentee Analytics', icon: <Users className="h-4 w-4"/> },
         { key: 'potd-manage', label: 'POTD & Verification', icon: <Flame className="h-4 w-4"/> },
         { key: 'contest-calendar', label: 'Contest Calendar', icon: <Calendar className="h-4 w-4"/> },
+        { key: 'progress', label: 'My Progress', icon: <Code2 className="h-4 w-4"/> },
+        { key: 'profiles', label: 'My Profiles', icon: <UserCheck className="h-4 w-4"/> },
+        { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4"/> },
     ],
     core: [
         { key: 'dashboard', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4"/> },
@@ -82,14 +86,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     };
     if (!user)
         return null;
-    const navItems = user.role === 'mentor' && user.alsoMember
-        ? [
-            ...NAV_BY_ROLE.mentor,
-            { key: 'progress', label: 'My Progress', icon: <Code2 className="h-4 w-4"/> },
-            { key: 'profiles', label: 'My Profiles', icon: <UserCheck className="h-4 w-4"/> },
-            { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4"/> },
-        ]
-        : NAV_BY_ROLE[user.role];
+    const navItems = NAV_BY_ROLE[user.role];
     return (<div className="flex min-h-screen bg-black text-zinc-100">
       {/* Mobile backdrop */}
       {sidebarOpen && (<div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setSidebarOpen(false)}/>)}

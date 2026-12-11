@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkedCpProfile } from './linkedProfiles';
+import { linkedCpProfile, menteesToSync } from './linkedProfiles';
 
 describe('linkedCpProfile', () => {
     const cpProfile = {
@@ -22,5 +22,21 @@ describe('linkedCpProfile', () => {
     });
     it('asks for a sync when a linked handle has never synced', () => {
         expect(linkedCpProfile({ codeforces: 'tourist' }, null).needsSync).toEqual(['codeforces']);
+    });
+});
+
+describe('menteesToSync', () => {
+    const mentees = [
+        { memberId: 'a', platforms: { leetcode: 'a_lc' }, needsSync: [] },
+        { memberId: 'b', platforms: { codeforces: 'b_cf' }, needsSync: ['codeforces'] },
+        { memberId: 'c', platforms: { github: 'c_gh' }, needsSync: [] },
+        { memberId: 'd', platforms: {}, needsSync: [] },
+    ];
+    it('includes every mentee with a handle that has stats', () => {
+        expect(menteesToSync(mentees).map((m) => m.memberId)).toEqual(['a', 'b']);
+    });
+    it('can be limited to newly linked handles', () => {
+        expect(menteesToSync(mentees, { onlyNew: true }).map((m) => m.memberId)).toEqual(['b']);
+        expect(menteesToSync(undefined)).toEqual([]);
     });
 });

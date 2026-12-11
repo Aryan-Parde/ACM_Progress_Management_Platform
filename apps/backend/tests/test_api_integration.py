@@ -441,3 +441,60 @@ class TestApiIntegration(unittest.TestCase):
             core_app.json()["syncResult"]["profile"]["handles"]["codeforces"],
             "vikram_cf",
         )
+
+    def test_mentor_analytics_follow_linked_profiles(self) -> None:
+        async def seed() -> None:
+            # LeetCode stats match the linked handle; Codeforces ones are from an old handle.
+            await self.storage.write(
+                "profiles/member-001.json",
+                {
+                    "memberId": "member-001",
+                    "handles": {"leetcode": "aarav_lc", "codeforces": "old_cf"},
+                    "leetcode": {"username": "Aarav_LC", "totalSolved": 40, "contestRating": 1500},
+                    "codeforces": {"handle": "old_cf", "solvedCount": 99, "rating": 1900},
+                    "codechef": None,
+                    "updatedAt": "2026-09-01T00:00:00Z",
+                },
+            )
+
+        asyncio.run(seed())
+        mentor = {"Authorization": f"Bearer {self.login_as('mentor.a@acm.college.edu')}"}
+
+        def summary():
+            res = self.client.get("/api/analytics/mentor/mentor-001", headers=mentor)
+            self.assertEqual(res.status_code, 200, res.text)
+            self.assertEqual(res.json()["overview"]["linkedCount"], 1)
+            rows = res.json()["memberSummaries"]
+            self.assertEqual([r["memberId"] for r in rows], ["member-001"])
+            return rows[0]
+
+        row = summary()
+        self.assertEqual(row["platforms"], {"leetcode": "aarav_lc", "codeforces": "aarav_cf"})
+        self.assertEqual(row["totalSolved"], 40)
+        self.assertEqual(row["leetcodeRating"], 1500)
+        self.assertIsNone(row["codeforcesRating"])
+        self.assertEqual(row["needsSync"], ["codeforces"])
+        self.assertEqual(row["syncFailed"], [])
+
+        # A mentor can sync their mentee. Live fetching is off here, so the sync
+        # fails, which must be reported as failed instead of still waiting.
+        sync = self.client.post("/api/profiles/member-001/sync", headers=mentor)
+        self.assertEqual(sync.status_code, 200, sync.text)
+        row = summary()
+        self.assertEqual(row["needsSync"], [])
+        self.assertIn("codeforces", row["syncFailed"])
+
+        report = self.client.get("/api/analytics/mentor/mentor-001/report", headers=mentor)
+        self.assertEqual(report.json()["rows"][0]["codeforcesRating"], "")
+
+    def test_mentor_can_open_own_dashboard_without_member_record(self) -> None:
+        mentor = {"Authorization": f"Bearer {self.login_as('mentor.a@acm.college.edu')}"}
+        for path in ("/api/profiles/mentor-001", "/api/analytics/member/mentor-001"):
+            res = self.client.get(path, headers=mentor)
+            self.assertEqual(res.status_code, 200, res.text)
+            self.assertEqual(res.json()["member"]["name"], "Vikram Nair")
+            self.assertEqual(res.json()["member"]["platforms"], {})
+            self.assertIsNone(res.json()["cpProfile"])
+            # The fallback is only for a user's own account.
+            other = self.client.get(path.replace("001", "002"), headers=mentor)
+            self.assertEqual(other.status_code, 404)

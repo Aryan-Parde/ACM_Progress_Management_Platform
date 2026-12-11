@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, CalendarClock, ExternalLink, Flame, Megaphone, } from 'lucide-react';
+import { BadgeCheck, CalendarClock, ExternalLink, Flame, Megaphone, Users, } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { StatCard } from '../components/StatCard';
@@ -10,7 +10,7 @@ import { LinkedPlatformsCard } from '../components/LinkedPlatformsCard';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { PotdRevealControls } from '../components/PotdRevealControls';
 import { SyncButton } from '../components/SyncButton';
-import { linkedCpProfile } from '../services/linkedProfiles';
+import { hasSyncableProfile, linkedCpProfile } from '../services/linkedProfiles';
 function formatNextContestCountdown(startIso, endIso, nowMs) {
     const startMs = Date.parse(startIso);
     const endMs = Date.parse(endIso);
@@ -26,8 +26,11 @@ function formatNextContestCountdown(startIso, endIso, nowMs) {
         return `In ${hours}h ${mins}m`;
     return `In ${mins}m`;
 }
+/** Personal dashboard for members and mentors. Mentors run POTDs, so they don't submit them. */
 export function MemberDashboardPage({ onNavigate, }) {
     const { user } = useAuth();
+    const isMentor = user?.role === 'mentor';
+    const [menteeCount, setMenteeCount] = useState(null);
     const [profileData, setProfileData] = useState(null);
     const [todayPotd, setTodayPotd] = useState(null);
     const [calendarEvents, setCalendarEvents] = useState(null);
@@ -51,6 +54,11 @@ export function MemberDashboardPage({ onNavigate, }) {
             setUnreadNotices(notifRes.unreadCount ?? 0);
         })
             .catch(() => { });
+        if (isMentor) {
+            apiRequest('/mentors')
+                .then((res) => setMenteeCount(res.mentors.find((m) => m.id === user.id)?.assignedCount ?? 0))
+                .catch(() => { });
+        }
         const [p, potd] = await Promise.all([
             apiRequest(`/profiles/${user.id}`),
             apiRequest('/potd/today'),
@@ -144,7 +152,7 @@ export function MemberDashboardPage({ onNavigate, }) {
               </>)}
           </p>
         </div>
-        <SyncButton userId={profileData.member.id} onSyncComplete={async (res) => {
+        <SyncButton userId={profileData.member.id} disabled={isMentor && !hasSyncableProfile(profileData.member.platforms)} onSyncComplete={async (res) => {
             setSyncError(null);
             await loadDashboard();
             setSyncMessage(res.success
@@ -168,7 +176,9 @@ export function MemberDashboardPage({ onNavigate, }) {
 
       {/* Top KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Verified POTDs" value={profileData.acmStats.potdsVerified} sublabel={`${profileData.acmStats.potdsSubmitted} submitted total`} icon={<BadgeCheck className="h-5 w-5"/>} accent="emerald"/>
+        {isMentor
+            ? (<StatCard label="My Mentees" value={menteeCount ?? '—'} sublabel="View group overview" icon={<Users className="h-5 w-5"/>} accent="emerald" onClick={() => onNavigate('group-overview')}/>)
+            : (<StatCard label="Verified POTDs" value={profileData.acmStats.potdsVerified} sublabel={`${profileData.acmStats.potdsSubmitted} submitted total`} icon={<BadgeCheck className="h-5 w-5"/>} accent="emerald"/>)}
         <StatCard label="Current Streak" value={`${currentStreak}d`} sublabel={`Total active days: ${totalActiveDays}`} icon={<Flame className="h-5 w-5"/>} accent="amber"/>
         <StatCard label="Next Upcoming Contest" value={nextContest
             ? formatNextContestCountdown(nextContest.startTime, nextContest.endTime, nowMs)
@@ -189,7 +199,7 @@ export function MemberDashboardPage({ onNavigate, }) {
                 Problem of the Day
               </h2>
             </div>
-            {todayPotd?.mySubmission ? (<StatusBadge status={todayPotd.mySubmission.status}/>) : (<StatusBadge status="Not Started"/>)}
+            {isMentor ? null : todayPotd?.mySubmission ? (<StatusBadge status={todayPotd.mySubmission.status}/>) : (<StatusBadge status="Not Started"/>)}
           </div>
 
           {todayPotd?.potd ? (<div className="mt-4 space-y-3">
@@ -201,7 +211,9 @@ export function MemberDashboardPage({ onNavigate, }) {
               </div>
               <p className="text-sm text-zinc-400">
                 {todayPotd.potd.description ||
-                'Solve today’s challenge and submit your accepted submission URL for mentor verification.'}
+                (isMentor
+                    ? 'Today’s challenge for members. Review their submissions in POTD & Verification.'
+                    : 'Solve today’s challenge and submit your accepted submission URL for mentor verification.')}
               </p>
               <PotdRevealControls hints={todayPotd.potd.hints} topics={todayPotd.potd.topics}/>
               <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -209,8 +221,8 @@ export function MemberDashboardPage({ onNavigate, }) {
                   Open on {todayPotd.potd.platform}
                   <ExternalLink className="h-3.5 w-3.5"/>
                 </a>
-                <button onClick={() => onNavigate('potd')} className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500">
-                  {todayPotd.mySubmission
+                <button onClick={() => onNavigate(isMentor ? 'potd-manage' : 'potd')} className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500">
+                  {isMentor ? 'Review Submissions' : todayPotd.mySubmission
                 ? 'View / Update Submission'
                 : 'Submit Completion'}
                 </button>

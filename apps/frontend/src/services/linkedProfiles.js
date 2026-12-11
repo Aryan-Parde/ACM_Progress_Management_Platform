@@ -27,3 +27,18 @@ export function linkedCpProfile(platforms, cpProfile) {
     }
     return { profile, needsSync };
 }
+
+/** Whether any LeetCode/CodeChef/Codeforces handle is linked, i.e. there is something to sync. */
+export function hasSyncableProfile(platforms) {
+    return SYNCED.some(({ key }) => norm(platforms?.[key]));
+}
+
+/**
+ * Mentees whose stats can be synced, i.e. with a LeetCode/CodeChef/Codeforces handle.
+ * `onlyNew` keeps just those with a linked handle that was never synced.
+ */
+export function menteesToSync(summaries, { onlyNew = false } = {}) {
+    return (summaries ?? []).filter((m) => onlyNew
+        ? (m.needsSync ?? []).length > 0
+        : hasSyncableProfile(m.platforms));
+}
