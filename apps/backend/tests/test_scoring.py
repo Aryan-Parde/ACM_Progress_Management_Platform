@@ -81,6 +81,24 @@ class _FakeRepo:
     async def get_member_snapshots(self, _member_id: str):
         return []
 
+    async def get_all_cp_profiles_map(self):
+        return {
+            m["id"]: await self.get_cp_profile(m["id"])
+            for m in await self.get_members()
+        }
+
+    async def get_all_submissions_by_member(self):
+        return {
+            m["id"]: await self.get_member_submissions(m["id"])
+            for m in await self.get_members()
+        }
+
+    async def get_all_snapshots_by_member(self):
+        return {
+            m["id"]: await self.get_member_snapshots(m["id"])
+            for m in await self.get_members()
+        }
+
 
 class TestScoring(unittest.TestCase):
     def test_compute_club_scores_normalization(self) -> None:

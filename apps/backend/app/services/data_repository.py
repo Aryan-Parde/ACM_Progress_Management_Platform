@@ -246,16 +246,43 @@ class DataRepository:
             f"feat(submissions): update POTD submissions for {member_id}",
         )
 
+    async def get_all_submissions_by_member(self) -> Dict[str, List[Dict[str, Any]]]:
+        items = await self.storage.read_prefix_json("submissions")
+        by_member: Dict[str, List[Dict[str, Any]]] = {}
+        for path, rows in items:
+            if not isinstance(rows, list):
+                continue
+            parts = path.split("/")
+            member_id = parts[1] if len(parts) >= 3 else ""
+            if member_id:
+                by_member.setdefault(member_id, []).extend(rows)
+        return by_member
+
     async def get_all_submissions(self) -> List[Dict[str, Any]]:
-        members = await self.get_members()
-        lists = await asyncio.gather(
-            *(self.get_member_submissions(m["id"]) for m in members)
-        )
-        return [item for sub_list in lists for item in sub_list]
+        items = await self.storage.read_prefix_json("submissions")
+        out: List[Dict[str, Any]] = []
+        for _path, rows in items:
+            if isinstance(rows, list):
+                out.extend(rows)
+        return out
 
     async def get_cp_profile(self, member_id: str) -> Optional[Dict[str, Any]]:
         res = await self.storage.read_json(f"profiles/{member_id}.json")
         return res.data if res else None
+
+    async def get_all_cp_profiles_map(self) -> Dict[str, Dict[str, Any]]:
+        items = await self.storage.read_prefix_json("profiles")
+        out: Dict[str, Dict[str, Any]] = {}
+        for path, profile in items:
+            if not isinstance(profile, dict):
+                continue
+            member_id = profile.get("memberId")
+            if not member_id:
+                filename = path.rsplit("/", 1)[-1]
+                member_id = filename[:-5] if filename.endswith(".json") else filename
+            if member_id:
+                out[member_id] = profile
+        return out
 
     async def save_cp_profile(self, profile: Dict[str, Any]) -> None:
         await self.storage.update_json(
@@ -263,6 +290,18 @@ class DataRepository:
             lambda _curr: profile,
             f"chore(profiles): update CP profile for {profile['memberId']}",
         )
+
+    async def get_all_snapshots_by_member(self) -> Dict[str, List[Dict[str, Any]]]:
+        items = await self.storage.read_prefix_json("statistics/snapshots")
+        by_member: Dict[str, List[Dict[str, Any]]] = {}
+        for _path, rows in items:
+            for snap in rows or []:
+                mid = snap.get("memberId")
+                if mid:
+                    by_member.setdefault(mid, []).append(snap)
+        for snaps in by_member.values():
+            snaps.sort(key=lambda s: str(s.get("date", "")))
+        return by_member
 
     async def get_member_snapshots(self, member_id: str) -> List[Dict[str, Any]]:
         items = await self.storage.read_prefix_json("statistics/snapshots")

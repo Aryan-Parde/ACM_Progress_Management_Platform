@@ -52,16 +52,22 @@ async def get_mentor_members(
             status_code=403,
             detail="Mentors can only view their own assigned members",
         )
-    members = [m for m in await state.repo.get_members() if m.get("mentorId") == mentor_id]
-
-    async def enrich(m):
-        cp, subs = await asyncio.gather(
-            state.repo.get_cp_profile(m["id"]),
-            state.repo.get_member_submissions(m["id"]),
-        )
-        return {**m, "cpProfile": cp, "submissions": subs}
-
-    return {"members": await asyncio.gather(*(enrich(m) for m in members))}
+    all_members, profiles_map, subs_map = await asyncio.gather(
+        state.repo.get_members(),
+        state.repo.get_all_cp_profiles_map(),
+        state.repo.get_all_submissions_by_member(),
+    )
+    members = [m for m in all_members if m.get("mentorId") == mentor_id]
+    return {
+        "members": [
+            {
+                **m,
+                "cpProfile": profiles_map.get(m["id"]),
+                "submissions": subs_map.get(m["id"], []),
+            }
+            for m in members
+        ]
+    }
 
 
 @router.post("/assign")

@@ -138,10 +138,12 @@ async def get_mentor_analytics(
             status_code=403, detail="Mentors can only view their own group"
         )
 
-    members, potd_history, leaderboard = await asyncio.gather(
+    members, potd_history, leaderboard, profiles_map, subs_map = await asyncio.gather(
         state.repo.get_members(),
         state.repo.get_potd_history(),
         state.leaderboard_service.get_leaderboard("acm-overall", mentor_id),
+        state.repo.get_all_cp_profiles_map(),
+        state.repo.get_all_submissions_by_member(),
     )
 
     group_members = [
@@ -154,12 +156,10 @@ async def get_mentor_analytics(
     total_verified_potds = 0
     inactive_count = 0
 
-    async def summarize(m: Dict[str, Any]) -> Dict[str, Any]:
+    def summarize(m: Dict[str, Any]) -> Dict[str, Any]:
         nonlocal total_group_solved, total_verified_potds, inactive_count
-        cp, subs = await asyncio.gather(
-            state.repo.get_cp_profile(m["id"]),
-            state.repo.get_member_submissions(m["id"]),
-        )
+        cp = profiles_map.get(m["id"])
+        subs = subs_map.get(m["id"], [])
         linked = linked_stats(m, cp)
         lc = linked["stats"]["leetcode"]
         cf = linked["stats"]["codeforces"]
@@ -201,7 +201,7 @@ async def get_mentor_analytics(
             "lastSyncedAt": (cp or {}).get("updatedAt"),
         }
 
-    member_summaries = await asyncio.gather(*(summarize(m) for m in group_members))
+    member_summaries = [summarize(m) for m in group_members]
     topic_breakdown = sorted(
         [{"topic": k, "count": v} for k, v in topic_totals.items()],
         key=lambda t: t["count"],
@@ -242,13 +242,16 @@ async def get_mentor_report(
     if auth.role == "mentor" and auth.user_id != mentor_id:
         raise HTTPException(status_code=403, detail="Forbidden")
 
-    members = [m for m in await state.repo.get_members() if m.get("mentorId") == mentor_id]
+    all_members, profiles_map, subs_map = await asyncio.gather(
+        state.repo.get_members(),
+        state.repo.get_all_cp_profiles_map(),
+        state.repo.get_all_submissions_by_member(),
+    )
+    members = [m for m in all_members if m.get("mentorId") == mentor_id]
 
-    async def build_row(m: Dict[str, Any]) -> Dict[str, Any]:
-        cp, subs = await asyncio.gather(
-            state.repo.get_cp_profile(m["id"]),
-            state.repo.get_member_submissions(m["id"]),
-        )
+    def build_row(m: Dict[str, Any]) -> Dict[str, Any]:
+        cp = profiles_map.get(m["id"])
+        subs = subs_map.get(m["id"], [])
         stats = linked_stats(m, cp)["stats"]
         return {
             "memberId": m["id"],
@@ -261,7 +264,7 @@ async def get_mentor_report(
             "potdsVerified": sum(1 for s in subs if s.get("status") == "Verified"),
         }
 
-    rows = await asyncio.gather(*(build_row(m) for m in members))
+    rows = [build_row(m) for m in members]
     if format == "csv":
         header = (
             "memberId,name,email,leetcodeSolved,leetcodeRating,"

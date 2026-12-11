@@ -207,32 +207,38 @@ class LeaderboardService:
         sort_by: str = "rating",
         year_filter: Optional[str] = None,
     ) -> Dict[str, Any]:
-        members, mentors, potd_history, settings = await asyncio.gather(
+        (
+            members,
+            mentors,
+            potd_history,
+            settings,
+            profiles_map,
+            subs_map,
+            snaps_map,
+        ) = await asyncio.gather(
             self.repo.get_members(),
             self.repo.get_mentors(),
             self.repo.get_potd_history(),
             self.repo.get_platform_settings(),
+            self.repo.get_all_cp_profiles_map(),
+            self.repo.get_all_submissions_by_member(),
+            self.repo.get_all_snapshots_by_member(),
         )
 
         active_members = [m for m in members if m.get("status") == "active"]
         mentor_map = {m["id"]: m["name"] for m in mentors}
         published_count = sum(1 for p in potd_history if p.get("status") == "published")
 
-        async def load_input(user: Dict[str, Any]) -> Dict[str, Any]:
-            profile, submissions, snapshots = await asyncio.gather(
-                self.repo.get_cp_profile(user["id"]),
-                self.repo.get_member_submissions(user["id"]),
-                self.repo.get_member_snapshots(user["id"]),
-            )
-            return {
+        score_inputs = [
+            {
                 "user": user,
-                "profile": profile,
-                "submissions": submissions,
-                "snapshots": snapshots,
+                "profile": profiles_map.get(user["id"]),
+                "submissions": subs_map.get(user["id"], []),
+                "snapshots": snaps_map.get(user["id"], []),
                 "totalPublishedPotds": published_count,
             }
-
-        score_inputs = await asyncio.gather(*(load_input(u) for u in active_members))
+            for user in active_members
+        ]
         computed = compute_club_scores(score_inputs, settings.get("scoringWeights"))
 
         entries: List[Dict[str, Any]] = []

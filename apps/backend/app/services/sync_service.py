@@ -220,31 +220,35 @@ class SyncService:
     async def _refresh_snapshots_for_today(
         self, only_member_id: Optional[str] = None
     ) -> None:
-        members = [
-            m for m in await self.repo.get_members() if m.get("status") == "active"
-        ]
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        potd_history, settings = await asyncio.gather(
+        (
+            members_all,
+            potd_history,
+            settings,
+            profiles_map,
+            subs_map,
+            snaps_map,
+        ) = await asyncio.gather(
+            self.repo.get_members(),
             self.repo.get_potd_history(),
             self.repo.get_platform_settings(),
+            self.repo.get_all_cp_profiles_map(),
+            self.repo.get_all_submissions_by_member(),
+            self.repo.get_all_snapshots_by_member(),
         )
+        members = [m for m in members_all if m.get("status") == "active"]
         published_count = sum(1 for p in potd_history if p.get("status") == "published")
 
-        async def load_data(user: Dict[str, Any]) -> Dict[str, Any]:
-            profile, subs, snaps = await asyncio.gather(
-                self.repo.get_cp_profile(user["id"]),
-                self.repo.get_member_submissions(user["id"]),
-                self.repo.get_member_snapshots(user["id"]),
-            )
-            return {
+        member_data = [
+            {
                 "user": user,
-                "profile": profile,
-                "submissions": subs,
-                "snapshots": snaps,
+                "profile": profiles_map.get(user["id"]),
+                "submissions": subs_map.get(user["id"], []),
+                "snapshots": snaps_map.get(user["id"], []),
                 "totalPublishedPotds": published_count,
             }
-
-        member_data = await asyncio.gather(*(load_data(u) for u in members))
+            for user in members
+        ]
         scores = compute_club_scores(member_data, settings.get("scoringWeights"))
 
         targets = (
