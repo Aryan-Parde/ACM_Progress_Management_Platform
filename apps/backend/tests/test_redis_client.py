@@ -5,7 +5,7 @@ import os
 import shutil
 import tempfile
 import unittest
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from fastapi.testclient import TestClient
@@ -13,7 +13,11 @@ from fastapi.testclient import TestClient
 from app.config import AppConfig, GitHubConfig
 from app.db import create_db_engine
 from app.main import create_app
-from app.services.redis_client import UpstashRedisClient
+from app.services.redis_client import (
+    TcpRedisClient,
+    UpstashRedisClient,
+    create_redis_client,
+)
 from app.storage import LocalFileStorageService, SqlAlchemyStorageService
 
 
@@ -185,6 +189,7 @@ class TestRedisStorageAndApiIntegration(unittest.IsolatedAsyncioTestCase):
             res = client.get("/api/health")
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.json()["redis"], "connected")
+            self.assertEqual(res.json()["redisProvider"], "upstash-rest")
 
             # Simulate 300 prior hits in current window for testclient IP
             rl_keys = [k for k in self.transport.store if k.startswith("acm:rl:ip:")]
@@ -211,3 +216,175 @@ class TestRedisStorageAndApiIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(uncached.cache.get("file:users/members/m2.json"))
         self.assertNotIn("acm:doc:users/members/m2.json", self.transport.store)
         self.assertEqual(len(self.transport.calls), calls_before)
+
+
+class _FakeTcpPipeline:
+    """In-memory mock of redis.asyncio pipeline(transaction=False)."""
+
+    def __init__(self, client: "FakeTcpRedis") -> None:
+        self._client = client
+        self._ops: List[Tuple[str, Tuple[Any, ...]]] = []
+
+    def incr(self, key: str) -> "_FakeTcpPipeline":
+        self._ops.append(("incr", (key,)))
+        return self
+
+    def expire(self, key: str, seconds: int) -> "_FakeTcpPipeline":
+        self._ops.append(("expire", (key, seconds)))
+        return self
+
+    async def execute(self) -> List[Any]:
+        if self._client.fail:
+            raise ConnectionError("Redis Cloud connection error")
+        results: List[Any] = []
+        for op, args in self._ops:
+            if op == "incr":
+                k = str(args[0])
+                current = int(self._client.store.get(k, "0")) + 1
+                self._client.store[k] = str(current)
+                results.append(current)
+            elif op == "expire":
+                k, ttl = str(args[0]), int(args[1])
+                self._client.ttls[k] = ttl
+                results.append(True)
+        return results
+
+
+class FakeTcpRedis:
+    """In-memory mock of redis.asyncio.Redis for deterministic Redis Cloud tests."""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+        self.closed = False
+        self.store: Dict[str, str] = {}
+        self.ttls: Dict[str, int] = {}
+
+    async def ping(self) -> bool:
+        if self.fail:
+            raise ConnectionError("Redis Cloud unreachable")
+        return True
+
+    async def get(self, key: str) -> Optional[str]:
+        if self.fail:
+            raise ConnectionError("Redis Cloud unreachable")
+        return self.store.get(key)
+
+    async def set(self, key: str, value: str, ex: Optional[int] = None) -> bool:
+        if self.fail:
+            raise ConnectionError("Redis Cloud unreachable")
+        self.store[key] = value
+        if ex is not None:
+            self.ttls[key] = int(ex)
+        return True
+
+    async def unlink(self, *keys: str) -> int:
+        if self.fail:
+            raise ConnectionError("Redis Cloud unreachable")
+        removed = 0
+        for k in keys:
+            if k in self.store:
+                del self.store[k]
+                self.ttls.pop(k, None)
+                removed += 1
+        return removed
+
+    def pipeline(self, transaction: bool = False) -> _FakeTcpPipeline:
+        return _FakeTcpPipeline(self)
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+class TestTcpRedisClient(unittest.IsolatedAsyncioTestCase):
+    async def test_commands_pipeline_and_fail_open(self) -> None:
+        fake = FakeTcpRedis()
+        redis = TcpRedisClient(
+            "redis://default:secret@redis-12345.c1.us-east-1-2.ec2.cloud.redislabs.com:12345",
+            client_factory=lambda: fake,
+        )
+        try:
+            self.assertTrue(redis.enabled)
+            self.assertEqual(redis.mode, "redis-cloud")
+            self.assertTrue(await redis.ping())
+
+            k = redis.key("doc", "users/core.json")
+            self.assertEqual(k, "acm:doc:users/core.json")
+            self.assertTrue(await redis.set_json(k, {"ok": True}, ttl_seconds=30))
+            self.assertEqual(await redis.get_json(k), {"ok": True})
+            self.assertGreaterEqual(fake.ttls[k], 28)
+
+            self.assertFalse(await redis.set_json(k, {"big": "x" * 200}, max_bytes=50))
+            self.assertEqual(await redis.unlink([k, k, "acm:missing"]), 1)
+            self.assertIsNone(await redis.get_json(k))
+
+            for idx in range(3):
+                allowed, remaining, _ = await redis.check_rate_limit(
+                    "ip:127.0.0.1", limit=2, window_seconds=60
+                )
+                if idx < 2:
+                    self.assertTrue(allowed)
+                    self.assertEqual(remaining, 1 - idx)
+                else:
+                    self.assertFalse(allowed)
+                    self.assertEqual(remaining, 0)
+
+            # Fail-open behavior when Redis Cloud is unreachable
+            fake.fail = True
+            self.assertFalse(await redis.ping())
+            self.assertIsNone(await redis.get_json(k))
+            self.assertFalse(await redis.set_json(k, {"ok": True}, ttl_seconds=30))
+            self.assertEqual(await redis.unlink([k]), 0)
+            allowed, _, _ = await redis.check_rate_limit("ip:127.0.0.1", limit=2)
+            self.assertTrue(allowed)
+        finally:
+            await redis.aclose()
+        self.assertTrue(fake.closed)
+
+
+class TestCreateRedisClientSelection(unittest.TestCase):
+    def _base_config(self, **overrides: Any) -> AppConfig:
+        kwargs: Dict[str, Any] = dict(
+            port=4000,
+            node_env="test",
+            frontend_url="http://localhost:5173",
+            jwt_secret="test-secret",
+            storage_driver="local",
+            data_dir="/tmp/data",
+            auth_store_dir="/tmp/auth",
+            github=GitHubConfig(token="", owner="", repo="", branch="main"),
+            enable_cron=False,
+            allow_live_cp_fetch=False,
+        )
+        kwargs.update(overrides)
+        return AppConfig(**kwargs)
+
+    def test_prefers_redis_url_over_upstash_rest(self) -> None:
+        cfg = self._base_config(
+            redis_url="redis://default:pw@example.cloud.redislabs.com:12345",
+            upstash_redis_rest_url="https://mock.upstash.io",
+            upstash_redis_rest_token="token",
+        )
+        client = create_redis_client(cfg)
+        self.assertIsInstance(client, TcpRedisClient)
+        self.assertTrue(client.enabled)
+        self.assertEqual(client.mode, "redis-cloud")
+
+    def test_falls_back_to_upstash_when_redis_url_empty(self) -> None:
+        cfg = self._base_config(
+            redis_url="",
+            upstash_redis_rest_url="https://mock.upstash.io",
+            upstash_redis_rest_token="token",
+        )
+        client = create_redis_client(cfg)
+        self.assertIsInstance(client, UpstashRedisClient)
+        self.assertTrue(client.enabled)
+        self.assertEqual(client.mode, "upstash-rest")
+
+    def test_disabled_when_no_credentials(self) -> None:
+        cfg = self._base_config(
+            redis_url="",
+            upstash_redis_rest_url="",
+            upstash_redis_rest_token="",
+        )
+        client = create_redis_client(cfg)
+        self.assertFalse(client.enabled)

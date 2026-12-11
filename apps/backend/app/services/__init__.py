@@ -19,7 +19,12 @@ from .potd_auto_detect import (
     extract_leetcode_slug,
     find_matching_submission_for_potd,
 )
-from .redis_client import UpstashRedisClient
+from .redis_client import (
+    BaseRedisClient,
+    TcpRedisClient,
+    UpstashRedisClient,
+    create_redis_client,
+)
 from .sync_service import SyncService
 
 __all__ = [
@@ -41,5 +46,8 @@ __all__ = [
     "extract_codechef_code",
     "ContestCalendarService",
     "SyncService",
+    "BaseRedisClient",
+    "TcpRedisClient",
     "UpstashRedisClient",
+    "create_redis_client",
 ]

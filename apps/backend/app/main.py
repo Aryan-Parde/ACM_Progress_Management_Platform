@@ -29,13 +29,14 @@ from .routers import (
 from .services import (
     AuditService,
     BaseAuthStore,
+    BaseRedisClient,
     ContestCalendarService,
     DataRepository,
     LeaderboardService,
     PotdAutoDetectService,
     SyncService,
-    UpstashRedisClient,
     create_auth_store,
+    create_redis_client,
     ensure_seed_auth_credentials,
 )
 from .storage import ConflictError, NotFoundError, StorageService, create_storage_service
@@ -68,13 +69,10 @@ def create_app(
     config: Optional[AppConfig] = None,
     storage: Optional[StorageService] = None,
     auth_store: Optional[BaseAuthStore] = None,
-    redis_client: Optional[UpstashRedisClient] = None,
+    redis_client: Optional[BaseRedisClient] = None,
 ) -> FastAPI:
     cfg = config or load_config()
-    redis = redis_client or UpstashRedisClient(
-        cfg.upstash_redis_rest_url,
-        cfg.upstash_redis_rest_token,
-    )
+    redis = redis_client or create_redis_client(cfg)
     store = storage or create_storage_service(cfg, redis_client=redis)
     auth = auth_store or create_auth_store(cfg)
     repo = DataRepository(store)
@@ -238,6 +236,7 @@ def create_app(
             # load new LeetCode/Codeforces/CodeChef data.
             "liveCpFetch": cfg.allow_live_cp_fetch,
             "redis": redis_status,
+            "redisProvider": redis.mode if redis.enabled else "none",
             "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
 

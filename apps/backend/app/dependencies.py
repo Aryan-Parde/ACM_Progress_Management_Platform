@@ -9,12 +9,12 @@ from .config import AppConfig
 from .services import (
     AuditService,
     BaseAuthStore,
+    BaseRedisClient,
     ContestCalendarService,
     DataRepository,
     LeaderboardService,
     PotdAutoDetectService,
     SyncService,
-    UpstashRedisClient,
 )
 from .storage import StorageService
 
@@ -39,7 +39,7 @@ class AppState:
     sync_service: SyncService
     auto_detect: PotdAutoDetectService
     contest_calendar: ContestCalendarService
-    redis_client: Optional[UpstashRedisClient] = None
+    redis_client: Optional[BaseRedisClient] = None
     last_manual_sync_ms: Dict[str, float] = field(default_factory=dict)
 
 

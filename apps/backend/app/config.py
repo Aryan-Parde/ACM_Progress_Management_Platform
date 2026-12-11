@@ -38,6 +38,7 @@ class AppConfig:
     database_url: str = ""
     upstash_redis_rest_url: str = ""
     upstash_redis_rest_token: str = ""
+    redis_url: str = ""
     enable_cache: bool = True
 
 
@@ -111,6 +112,11 @@ def load_config(overrides: Optional[dict] = None) -> AppConfig:
         upstash_redis_rest_token=(
             os.getenv("UPSTASH_REDIS_REST_TOKEN")
             or os.getenv("KV_REST_API_TOKEN")
+            or ""
+        ).strip(),
+        redis_url=(
+            os.getenv("REDIS_URL")
+            or os.getenv("REDIS_CLOUD_URL")
             or ""
         ).strip(),
         enable_cache=os.getenv("ENABLE_CACHE", "true").strip().lower() != "false",
