@@ -371,24 +371,114 @@ async def get_club_analytics(
 async def get_daily_contests(
     date: Optional[str] = Query(None),
     platform: Optional[str] = Query(None),
+    scope: Optional[str] = Query("all"),
+    year: Optional[str] = Query("all"),
     format: Optional[str] = Query(None),
     _auth: AuthContext = Depends(require_roles("core")),
     state: AppState = Depends(get_state),
 ):
     target_date = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    members, mentors, all_contests = await asyncio.gather(
+    members, mentors, cores, all_contests = await asyncio.gather(
         state.repo.get_members(),
         state.repo.get_mentors(),
+        state.repo.get_core_users(),
         state.repo.get_contests(),
     )
 
-    active_members = [m for m in members if m.get("status") == "active"]
     mentor_map = {m["id"]: m["name"] for m in mentors}
+    mentor_ids = {m["id"] for m in mentors if m.get("status", "active") == "active"}
+
+    people_by_id: Dict[str, Dict[str, Any]] = {}
+    for m in members:
+        if m.get("status") != "active":
+            continue
+        is_mentoring = bool(m.get("alsoMember"))
+        is_mentor = m.get("role") == "mentor" or m["id"] in mentor_ids
+        role_label = "Mentor" if (is_mentoring or is_mentor) else "Member"
+        people_by_id[m["id"]] = {
+            "id": m["id"],
+            "name": m["name"],
+            "branch": m.get("branch", "—"),
+            "academicYear": m.get("academicYear", "—"),
+            "mentorId": m.get("mentorId"),
+            "platforms": m.get("platforms") or {},
+            "isMember": m.get("role") == "member",
+            "isMentoringMember": is_mentoring,
+            "isMentor": is_mentor,
+            "isCore": False,
+            "roleLabel": role_label,
+        }
+
+    for mt in mentors:
+        if mt.get("status", "active") != "active" or mt["id"] in people_by_id:
+            continue
+        people_by_id[mt["id"]] = {
+            "id": mt["id"],
+            "name": mt["name"],
+            "branch": mt.get("branch", "—"),
+            "academicYear": mt.get("academicYear", "—"),
+            "mentorId": None,
+            "platforms": mt.get("platforms") or {},
+            "isMember": False,
+            "isMentoringMember": False,
+            "isMentor": True,
+            "isCore": False,
+            "roleLabel": "Mentor",
+        }
+
+    for c_user in cores:
+        if c_user.get("status", "active") != "active" or c_user["id"] in people_by_id:
+            continue
+        people_by_id[c_user["id"]] = {
+            "id": c_user["id"],
+            "name": c_user["name"],
+            "branch": c_user.get("branch", "—"),
+            "academicYear": c_user.get("academicYear", "—"),
+            "mentorId": None,
+            "platforms": c_user.get("platforms") or {},
+            "isMember": False,
+            "isMentoringMember": False,
+            "isMentor": False,
+            "isCore": True,
+            "roleLabel": "Core",
+        }
+
+    norm_scope = (scope or "all").strip().lower()
+    norm_year = (year or "all").strip().lower()
+
+    def _matches_scope(p: Dict[str, Any]) -> bool:
+        if norm_scope == "members":
+            return p["isMember"]
+        if norm_scope in ("members-mentors", "mentoring-members"):
+            return p["isMentoringMember"]
+        if norm_scope == "mentors":
+            return p["isMentor"]
+        if norm_scope == "core":
+            return p["isCore"]
+        return True
+
+    def _matches_year(p: Dict[str, Any]) -> bool:
+        if norm_year == "all" or not norm_year:
+            return True
+        ay = str(p.get("academicYear") or "").lower()
+        if norm_year == "1st":
+            return "1st" in ay or "first" in ay
+        if norm_year == "2nd":
+            return "2nd" in ay or "second" in ay
+        if norm_year == "3rd":
+            return "3rd" in ay or "third" in ay
+        return norm_year in ay
+
+    active_members = [
+        p for p in people_by_id.values() if _matches_scope(p) and _matches_year(p)
+    ]
+    scoped_ids = {p["id"] for p in active_members}
 
     day_contests = [
         c
         for c in all_contests
         if c.get("date") == target_date
+        and c.get("memberId") in scoped_ids
         and (not platform or c.get("platform") == platform)
     ]
 
@@ -414,6 +504,7 @@ async def get_daily_contests(
             "name": m["name"],
             "branch": m["branch"],
             "academicYear": m["academicYear"],
+            "roleLabel": m["roleLabel"],
             "mentorName": mentor_map.get(m.get("mentorId")) if m.get("mentorId") else None,
             "contests": contests_by_member[m["id"]],
         }
@@ -426,6 +517,7 @@ async def get_daily_contests(
             "name": m["name"],
             "branch": m["branch"],
             "academicYear": m["academicYear"],
+            "roleLabel": m["roleLabel"],
             "mentorName": mentor_map.get(m.get("mentorId")) if m.get("mentorId") else None,
             "platforms": m.get("platforms") or {},
         }

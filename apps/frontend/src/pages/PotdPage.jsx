@@ -347,9 +347,7 @@ export function PotdPage({ mode = 'member', }) {
         </GlimpseCard>)}
 
       {/* Verification Queue for Mentors/Core */}
-      {(mode === 'verify' ||
-            (user?.role === 'mentor' && mode === 'manage') ||
-            (user?.role !== 'member' && pendingQueue.length > 0)) && (<GlimpseCard delayMs={300} className="p-5">
+      {(mode === 'verify' || (user?.role === 'mentor' && mode === 'manage')) && (<GlimpseCard delayMs={300} className="p-5">
           <h2 className="mb-4 text-base font-semibold text-white">
             Submission Verification Queue
           </h2>
