@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
     getColumnsForLeaderboardType,
+    getYearFilterOptionsForRole,
     isPlatformLeaderboardType,
     LeaderboardPage,
     YEAR_FILTER_OPTIONS,
@@ -137,5 +138,18 @@ describe('Leaderboard platform columns', () => {
         const html = renderToStaticMarkup(<LeaderboardPage />);
         expect(html).toContain('How ACM Score is calculated');
         expect(html).not.toContain('Normalized scoring:');
+    });
+
+    it('restricts mentor leaderboard view to First Year only', () => {
+        expect(getYearFilterOptionsForRole('mentor')).toEqual([
+            { value: '1st', label: 'First Year' },
+        ]);
+        expect(getYearFilterOptionsForRole('core')).toEqual(YEAR_FILTER_OPTIONS);
+
+        const mentorHtml = renderToStaticMarkup(<LeaderboardPage userRole="mentor"/>);
+        expect(mentorHtml).toContain('First Year only');
+        expect(mentorHtml).not.toContain('Second Year');
+        expect(mentorHtml).not.toContain('Third Year');
+        expect(mentorHtml).not.toContain('All Years');
     });
 });

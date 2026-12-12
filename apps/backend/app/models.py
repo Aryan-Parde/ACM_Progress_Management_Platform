@@ -78,6 +78,7 @@ ROLE_PERMISSIONS: Dict[str, List[str]] = {
         "potd:publish_on_turn",
         "analytics:mentor_own",
         "analytics:mentee_full",
+        "leaderboard:view_1st_year",
         "reports:mentor_own",
         "feedback:write",
         "announcements:send_group",

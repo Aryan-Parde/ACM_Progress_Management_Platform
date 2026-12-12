@@ -19,6 +19,12 @@ export const YEAR_FILTER_OPTIONS = [
     { value: '2nd', label: 'Second Year' },
     { value: '3rd', label: 'Third Year' },
 ];
+export function getYearFilterOptionsForRole(role) {
+    if (role === 'mentor') {
+        return YEAR_FILTER_OPTIONS.filter((opt) => opt.value === '1st');
+    }
+    return YEAR_FILTER_OPTIONS;
+}
 export function isPlatformLeaderboardType(type) {
     return type === 'leetcode' || type === 'codeforces' || type === 'codechef';
 }
@@ -230,14 +236,21 @@ const OVERALL_SCORE_BREAKDOWN = [
         detail: 'Share of published club POTDs solved (Verified = 1.0, Late = 0.5), capped at 100.',
     },
 ];
-export function LeaderboardPage() {
+export function LeaderboardPage({ userRole = 'core' }) {
+    const isMentor = userRole === 'mentor';
     const [activeType, setActiveType] = useState('acm-overall');
     const [rankBy, setRankBy] = useState('rating');
-    const [yearFilter, setYearFilter] = useState('all');
+    const [yearFilter, setYearFilter] = useState(isMentor ? '1st' : 'all');
     const [entries, setEntries] = useState([]);
     const [scoreInfoOpen, setScoreInfoOpen] = useState(false);
     const isPlatformTab = isPlatformLeaderboardType(activeType);
     const isOverallTab = activeType === 'acm-overall';
+    const effectiveYearFilter = isMentor ? '1st' : yearFilter;
+    useEffect(() => {
+        if (isMentor) {
+            setYearFilter('1st');
+        }
+    }, [isMentor]);
     useEffect(() => {
         if (!isOverallTab) {
             setScoreInfoOpen(false);
@@ -248,11 +261,11 @@ export function LeaderboardPage() {
         if (isPlatformTab) {
             params.set('sortBy', rankBy);
         }
-        if (yearFilter !== 'all') {
-            params.set('year', yearFilter);
+        if (effectiveYearFilter !== 'all') {
+            params.set('year', effectiveYearFilter);
         }
         apiRequest(`/leaderboard?${params.toString()}`).then((res) => setEntries(res.entries));
-    }, [activeType, rankBy, yearFilter, isPlatformTab]);
+    }, [activeType, rankBy, effectiveYearFilter, isPlatformTab]);
     const columns = getColumnsForLeaderboardType(activeType);
     return (<div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -313,14 +326,17 @@ export function LeaderboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex items-center gap-2 text-xs text-zinc-400">
-            <span>Year</span>
-            <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-1.5 text-xs font-medium text-zinc-200 focus:border-cyan-500 focus:outline-none">
-              {YEAR_FILTER_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>))}
-            </select>
-          </label>
+          {isMentor ? (<div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-1.5 text-xs text-zinc-400">
+              <span>Year</span>
+              <span className="font-medium text-cyan-300">First Year only</span>
+            </div>) : (<label className="flex items-center gap-2 text-xs text-zinc-400">
+              <span>Year</span>
+              <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-1.5 text-xs font-medium text-zinc-200 focus:border-cyan-500 focus:outline-none">
+                {getYearFilterOptionsForRole(userRole).map((opt) => (<option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>))}
+              </select>
+            </label>)}
 
           {isPlatformTab && (<label className="flex items-center gap-2 text-xs text-zinc-400">
               <span>Rank by</span>

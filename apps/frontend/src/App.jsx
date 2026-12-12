@@ -29,8 +29,8 @@ function AppShell() {
         if (activeNav === 'contest-calendar') {
             return <ContestCalendarPage />;
         }
-        if (activeNav === 'leaderboard' && user.role === 'core') {
-            return <LeaderboardPage />;
+        if (activeNav === 'leaderboard' && (user.role === 'core' || user.role === 'mentor')) {
+            return <LeaderboardPage userRole={user.role}/>;
         }
         if (activeNav === 'settings') {
             return <SettingsPage />;

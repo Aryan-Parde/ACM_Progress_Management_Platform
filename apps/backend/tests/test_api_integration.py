@@ -498,3 +498,93 @@ class TestApiIntegration(unittest.TestCase):
             # The fallback is only for a user's own account.
             other = self.client.get(path.replace("001", "002"), headers=mentor)
             self.assertEqual(other.status_code, 404)
+
+    def test_mentor_leaderboard_is_restricted_to_first_years(self) -> None:
+        async def seed_years() -> None:
+            await self.storage.write(
+                "users/members/fy-001.json",
+                {
+                    "id": "fy-001",
+                    "name": "First Year One",
+                    "email": "fy1@college.edu",
+                    "role": "member",
+                    "branch": "CSE",
+                    "academicYear": "1st Year",
+                    "semester": "Fall 2026",
+                    "mentorId": "mentor-001",
+                    "joinedAt": "2026-08-01",
+                    "platforms": {},
+                    "status": "active",
+                    "emailVerified": True,
+                },
+            )
+            await self.storage.write(
+                "users/members/sy-001.json",
+                {
+                    "id": "sy-001",
+                    "name": "Second Year One",
+                    "email": "sy1@college.edu",
+                    "role": "member",
+                    "branch": "IT",
+                    "academicYear": "2nd Year",
+                    "semester": "Fall 2026",
+                    "mentorId": "mentor-002",
+                    "joinedAt": "2025-08-01",
+                    "platforms": {},
+                    "status": "active",
+                    "emailVerified": True,
+                },
+            )
+            await self.storage.write(
+                "users/members/ty-001.json",
+                {
+                    "id": "ty-001",
+                    "name": "Third Year One",
+                    "email": "ty1@college.edu",
+                    "role": "member",
+                    "branch": "ENTC",
+                    "academicYear": "3rd Year",
+                    "semester": "Fall 2026",
+                    "mentorId": "mentor-002",
+                    "joinedAt": "2024-08-01",
+                    "platforms": {},
+                    "status": "active",
+                    "emailVerified": True,
+                },
+            )
+
+        asyncio.run(seed_years())
+        mentor_headers = {"Authorization": f"Bearer {self.login_as('mentor.a@acm.college.edu')}"}
+        core_headers = {"Authorization": f"Bearer {self.login_as('core@acm.college.edu')}"}
+        member_headers = {"Authorization": f"Bearer {self.login_as('aarav@college.edu')}"}
+
+        # Default and explicit 1st-year queries succeed and return only 1st years
+        for url in (
+            "/api/leaderboard?type=acm-overall",
+            "/api/leaderboard?type=leetcode&year=1st",
+            "/api/leaderboard?type=acm-potd&year=first",
+        ):
+            res = self.client.get(url, headers=mentor_headers)
+            self.assertEqual(res.status_code, 200, res.text)
+            self.assertEqual(res.json()["year"], "1st")
+            self.assertEqual([e["memberId"] for e in res.json()["entries"]], ["fy-001"])
+
+        # Any attempt by a mentor to query other years or all years is denied
+        for forbidden_url in (
+            "/api/leaderboard?type=acm-overall&year=2nd",
+            "/api/leaderboard?type=leetcode&year=3rd",
+            "/api/leaderboard?type=acm-overall&year=all",
+            "/api/leaderboard?type=codeforces&year=second",
+        ):
+            res = self.client.get(forbidden_url, headers=mentor_headers)
+            self.assertEqual(res.status_code, 403, f"Expected 403 for {forbidden_url}")
+
+        # Core keeps full access across years; members remain blocked
+        core_all = self.client.get("/api/leaderboard?type=acm-overall", headers=core_headers)
+        self.assertEqual(core_all.status_code, 200)
+        core_ids = {e["memberId"] for e in core_all.json()["entries"]}
+        self.assertTrue({"fy-001", "sy-001", "ty-001"} <= core_ids)
+        self.assertEqual(
+            self.client.get("/api/leaderboard?type=acm-overall", headers=member_headers).status_code,
+            403,
+        )
