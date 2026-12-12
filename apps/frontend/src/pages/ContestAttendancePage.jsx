@@ -3,14 +3,28 @@ import { Calendar, CheckCircle2, Download, RefreshCw, Trophy, UserX, Users, } fr
 import { apiRequest } from '../services/api';
 import { StatCard } from '../components/StatCard';
 import { GlimpseCard } from '../components/GlimpseCard';
+const ATTENDANCE_SCOPE_TABS = [
+    { key: 'all', label: 'ACM Overall' },
+    { key: 'members', label: 'Members' },
+    { key: 'mentors', label: 'Mentors' },
+    { key: 'core', label: 'Core' },
+];
+const YEAR_FILTER_OPTIONS = [
+    { value: 'all', label: 'All Years' },
+    { value: '1st', label: 'First Year' },
+    { value: '2nd', label: 'Second Year' },
+    { value: '3rd', label: 'Third Year' },
+];
 export function ContestAttendancePage() {
     const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
     const [platformFilter, setPlatformFilter] = useState('');
+    const [scopeFilter, setScopeFilter] = useState('all');
+    const [yearFilter, setYearFilter] = useState('all');
     const [data, setData] = useState(null);
     const [syncing, setSyncing] = useState(false);
     const [notice, setNotice] = useState(null);
-    const load = async (date = selectedDate, platform = platformFilter) => {
-        const params = new URLSearchParams({ date });
+    const load = async (date = selectedDate, platform = platformFilter, scope = scopeFilter, year = yearFilter) => {
+        const params = new URLSearchParams({ date, scope, year });
         if (platform)
             params.set('platform', platform);
         const res = await apiRequest(`/analytics/contests/daily?${params.toString()}`);
@@ -18,7 +32,7 @@ export function ContestAttendancePage() {
     };
     useEffect(() => {
         void load();
-    }, [selectedDate, platformFilter]);
+    }, [selectedDate, platformFilter, scopeFilter, yearFilter]);
     const handleSyncAll = async () => {
         setSyncing(true);
         setNotice(null);
@@ -32,7 +46,7 @@ export function ContestAttendancePage() {
         }
     };
     const handleExportCsv = async () => {
-        const params = new URLSearchParams({ date: selectedDate, format: 'csv' });
+        const params = new URLSearchParams({ date: selectedDate, scope: scopeFilter, year: yearFilter, format: 'csv' });
         if (platformFilter)
             params.set('platform', platformFilter);
         const csv = await apiRequest(`/analytics/contests/daily?${params.toString()}`);
@@ -78,18 +92,43 @@ export function ContestAttendancePage() {
 
       {/* Controls + Quick Date Jump */}
       <GlimpseCard delayMs={0} className="space-y-3 p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-cyan-400"/>
-            <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="font-num rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"/>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2">
+            {ATTENDANCE_SCOPE_TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setScopeFilter(t.key)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  scopeFilter === t.key
+                    ? 'bg-cyan-500 text-zinc-950'
+                    : 'border border-zinc-800 bg-zinc-950/90 text-zinc-300 hover:border-zinc-700'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
-          <select value={platformFilter} onChange={(e) => setPlatformFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200">
-            <option value="">All Platforms</option>
-            <option value="LeetCode">LeetCode</option>
-            <option value="Codeforces">Codeforces</option>
-            <option value="CodeChef">CodeChef</option>
-            <option value="ACM">ACM</option>
-          </select>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-cyan-400"/>
+              <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="font-num rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"/>
+            </div>
+            <select aria-label="Filter by platform" value={platformFilter} onChange={(e) => setPlatformFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200">
+              <option value="">All Platforms</option>
+              <option value="LeetCode">LeetCode</option>
+              <option value="Codeforces">Codeforces</option>
+              <option value="CodeChef">CodeChef</option>
+              <option value="ACM">ACM</option>
+            </select>
+            <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200">
+              {YEAR_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {data.recentContestDates.length > 0 && (<div className="flex flex-wrap items-center gap-2 pt-1">
@@ -150,6 +189,7 @@ export function ContestAttendancePage() {
                         <p className="font-medium text-zinc-100">{p.name}</p>
                         <p className="text-xs text-zinc-500">
                           {p.branch} · {p.academicYear}
+                          {p.roleLabel ? ` · ${p.roleLabel}` : ''}
                         </p>
                       </td>
                       <td className="py-3 pr-4 text-xs text-zinc-400">
@@ -201,7 +241,10 @@ export function ContestAttendancePage() {
             <tbody className="divide-y divide-zinc-800/70">
               {data.nonParticipants.map((m) => (<tr key={m.memberId}>
                   <td className="py-2.5 pr-4 font-medium text-zinc-200">
-                    {m.name}
+                    <div>{m.name}</div>
+                    {m.roleLabel && (
+                      <div className="text-[11px] font-normal text-cyan-400/80">{m.roleLabel}</div>
+                    )}
                   </td>
                   <td className="py-2.5 pr-4 text-xs text-zinc-400">
                     {m.branch} · {m.academicYear}
