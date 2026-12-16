@@ -71,8 +71,8 @@ export function ContestAttendancePage() {
             else {
                 await load(targetDate, platformFilter, scopeFilter, yearFilter);
             }
-            const label = payload.contestId
-                ? `${platformFilter || 'Contest'} #${payload.contestId}`
+            const label = res.contestId
+                ? `${res.platform || platformFilter || 'Contest'} (${res.contestId})`
                 : `${platformFilter || 'All Platforms'} on ${selectedDate}`;
             const warnings = res.errors?.length ? ` (${res.errors.length} warning(s))` : '';
             setNotice(`Synced ${res.syncedContestsCount} contest(s) · ${res.participantsRecorded} participant record(s) for ${label}${warnings}.`);
@@ -119,7 +119,7 @@ export function ContestAttendancePage() {
             {syncing
                 ? 'Syncing Contests...'
                 : contestIdInput.trim()
-                    ? `Sync Contest #${contestIdInput.trim()}`
+                    ? 'Sync Specific Contest'
                     : `Sync ${platformFilter || 'Club'} Contests`}
           </button>
           <button onClick={() => void handleExportCsv()} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900">
@@ -164,7 +164,7 @@ export function ContestAttendancePage() {
               <option value="CodeChef">CodeChef</option>
               <option value="ACM">ACM</option>
             </select>
-            {platformFilter !== 'ACM' && (<input type="text" aria-label="Optional contest ID" value={contestIdInput} onChange={(e) => setContestIdInput(e.target.value)} placeholder="Contest ID (opt.)" title="Optional: target a specific Codeforces contest ID (e.g. 2050) or CodeChef code" className="font-num w-36 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-500 focus:outline-none"/>)}
+            {platformFilter !== 'ACM' && (<input type="text" aria-label="Optional contest ID or URL" value={contestIdInput} onChange={(e) => setContestIdInput(e.target.value)} placeholder="Contest ID or link (opt.)" title="Optional: paste a contest URL (Codeforces / LeetCode / CodeChef) or enter an ID/code (e.g. 2050, weekly-contest-428, START164)" className="font-num w-48 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-500 focus:outline-none"/>)}
             <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200">
               {YEAR_FILTER_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>

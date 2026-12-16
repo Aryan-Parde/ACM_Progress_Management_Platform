@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import re
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
 
 from ..integrations import CodeChefClient, CodeforcesClient, LeetCodeClient
 from ..scoring import compute_club_scores
@@ -35,6 +36,40 @@ async def _fetch_with_retry(call: Any, retries: int = 1, delay_s: float = 1.5) -
             if attempt >= retries or not _is_transient(err):
                 raise
             await asyncio.sleep(delay_s)
+
+
+def parse_contest_identifier(
+    raw: Optional[str],
+) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """Extract (inferred_platform, contest_id, contest_slug) from a raw ID, slug, or URL."""
+    text = (raw or "").strip()
+    if not text:
+        return None, None, None
+
+    cf_match = re.search(
+        r"codeforces\.com/(?:contest|contests|gym)/(\d+)", text, re.I
+    )
+    if cf_match:
+        return "Codeforces", cf_match.group(1), None
+
+    lc_match = re.search(r"leetcode\.com/contest/([A-Za-z0-9-]+)", text, re.I)
+    if lc_match:
+        return "LeetCode", None, lc_match.group(1).lower()
+
+    cc_match = re.search(
+        r"codechef\.com/(?:contests?/)?([A-Za-z0-9_-]+)", text, re.I
+    )
+    if cc_match:
+        return "CodeChef", cc_match.group(1), None
+
+    if re.match(r"^(?:bi)?weekly[-\s]+contest[-\s]+\d+$", text, re.I):
+        return "LeetCode", None, text.lower()
+
+    return None, text, None
+
+
+def _normalize_contest_text(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
 
 
 class SyncService:
@@ -339,12 +374,13 @@ class SyncService:
         platform: Optional[str] = None,
         contest_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Lightweight contest-only sync targeting a specific date, platform, or contestId."""
-        clean_contest_id = contest_id.strip() if contest_id and contest_id.strip() else None
+        """Lightweight contest-only sync targeting a specific date, platform, or contestId/URL."""
+        inferred_platform, parsed_id, parsed_slug = parse_contest_identifier(contest_id)
+        has_specific_contest = bool(parsed_id or parsed_slug)
         target_date = (
             date_str.strip()
             if date_str and date_str.strip()
-            else (None if clean_contest_id else datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+            else (None if has_specific_contest else datetime.now(timezone.utc).strftime("%Y-%m-%d"))
         )
 
         raw_plat = (platform or "").strip().lower()
@@ -359,6 +395,9 @@ class SyncService:
         elif raw_plat == "acm":
             platforms_to_sync = []
             norm_platform = "ACM"
+        elif inferred_platform:
+            platforms_to_sync = [inferred_platform]
+            norm_platform = inferred_platform
         else:
             platforms_to_sync = ["Codeforces", "LeetCode", "CodeChef"]
             norm_platform = None
@@ -380,10 +419,25 @@ class SyncService:
         all_records: List[Dict[str, Any]] = []
         errors: List[str] = []
 
+        normalized_slug = _normalize_contest_text(parsed_slug) if parsed_slug else None
+
         def _matches_target(rec: Dict[str, Any]) -> bool:
-            if clean_contest_id and str(rec.get("contestId", "")).lower() != clean_contest_id.lower():
+            if normalized_slug:
+                return _normalize_contest_text(str(rec.get("contestName", ""))) == normalized_slug
+            if parsed_id:
+                rec_cid = str(rec.get("contestId", ""))
+                if rec_cid.lower() == parsed_id.lower():
+                    return True
+                if (
+                    rec.get("platform") == "CodeChef"
+                    and len(parsed_id) >= 4
+                    and rec_cid.lower().startswith(parsed_id.lower())
+                    and len(rec_cid) == len(parsed_id) + 1
+                    and rec_cid[-1].isalpha()
+                ):
+                    return True
                 return False
-            if target_date and not clean_contest_id and rec.get("date") != target_date:
+            if target_date and rec.get("date") != target_date:
                 return False
             return True
 
@@ -401,7 +455,7 @@ class SyncService:
                             cf_handles,
                             self.allow_live_cp_fetch,
                             date_str=target_date,
-                            contest_id=clean_contest_id,
+                            contest_id=parsed_id,
                         )
                     )
                     all_records.extend(cf_res.get("contests") or [])
@@ -463,7 +517,7 @@ class SyncService:
             "success": len(errors) == 0,
             "date": target_date,
             "platform": norm_platform,
-            "contestId": clean_contest_id,
+            "contestId": parsed_id or parsed_slug,
             "liveEnabled": self.allow_live_cp_fetch,
             "platformsSynced": platforms_to_sync,
             "syncedContestsCount": unique_contests,

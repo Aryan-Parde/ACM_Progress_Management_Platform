@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from app.config import AppConfig, GitHubConfig
 from app.main import create_app
 from app.services import DataRepository, LeaderboardService, SyncService
+from app.services.sync_service import parse_contest_identifier
 from app.storage import LocalFileStorageService
 
 
@@ -314,3 +315,106 @@ class TestTargetedContestSync(unittest.TestCase):
             self.assertTrue(body["success"])
             self.assertEqual(body["platform"], "Codeforces")
             self.assertEqual(body["contestId"], "2050")
+
+    def test_parse_contest_identifier_urls_and_slugs(self) -> None:
+        self.assertEqual(
+            parse_contest_identifier("https://codeforces.com/contest/2050/standings"),
+            ("Codeforces", "2050", None),
+        )
+        self.assertEqual(
+            parse_contest_identifier("https://leetcode.com/contest/weekly-contest-428/"),
+            ("LeetCode", None, "weekly-contest-428"),
+        )
+        self.assertEqual(
+            parse_contest_identifier("weekly-contest-428"),
+            ("LeetCode", None, "weekly-contest-428"),
+        )
+        self.assertEqual(
+            parse_contest_identifier("https://www.codechef.com/START164?itm=1"),
+            ("CodeChef", "START164", None),
+        )
+        self.assertEqual(
+            parse_contest_identifier("2050"),
+            (None, "2050", None),
+        )
+
+    def test_leetcode_sync_by_url_and_codechef_by_url_with_division(self) -> None:
+        sync_svc = SyncService(self.repo, LeaderboardService(self.repo), allow_live_cp_fetch=True)
+        ts_401 = int(datetime(2026, 12, 15, 2, 30, tzinfo=timezone.utc).timestamp())
+        ts_400 = int(datetime(2026, 12, 8, 2, 30, tzinfo=timezone.utc).timestamp())
+
+        async def mock_lc_post(_client: httpx.AsyncClient, _url: str, json: dict, **_kwargs):
+            if json["variables"]["username"] == "aarav_lc":
+                return _json_response(
+                    200,
+                    {
+                        "data": {
+                            "userContestRankingHistory": [
+                                {
+                                    "attended": True,
+                                    "rating": 1740,
+                                    "ranking": 200,
+                                    "problemsSolved": 3,
+                                    "contest": {"title": "Weekly Contest 400", "startTime": ts_400},
+                                },
+                                {
+                                    "attended": True,
+                                    "rating": 1805,
+                                    "ranking": 150,
+                                    "problemsSolved": 4,
+                                    "contest": {"title": "Weekly Contest 401", "startTime": ts_401},
+                                },
+                            ]
+                        }
+                    },
+                )
+            return _json_response(200, {"data": {"userContestRankingHistory": []}})
+
+        with patch.object(httpx.AsyncClient, "post", new=mock_lc_post):
+            summary = asyncio.run(
+                sync_svc.sync_contests(
+                    contest_id="https://leetcode.com/contest/weekly-contest-401/"
+                )
+            )
+
+        self.assertTrue(summary["success"])
+        self.assertEqual(summary["platform"], "LeetCode")
+        self.assertEqual(summary["platformsSynced"], ["LeetCode"])
+        self.assertEqual(summary["contestId"], "weekly-contest-401")
+        self.assertEqual(summary["participantsRecorded"], 1)
+
+        # Also check CodeChef URL matching division suffix (START164 -> START164D)
+        async def add_cc_handle() -> None:
+            m = await self.repo.get_member_by_id("member-001")
+            assert m is not None
+            await self.repo.save_member(
+                {**m, "platforms": {**m["platforms"], "codechef": "aarav_cc"}}
+            )
+
+        asyncio.run(add_cc_handle())
+
+        async def mock_cc_get(_client: httpx.AsyncClient, _url: str, **_kwargs):
+            html = (
+                '<script>var all_rating = ['
+                '{"code":"START163D","name":"Starters 163","rating":"1400","rank":"210","end_date":"2026-12-04 22:00:00"},'
+                '{"code":"START164D","name":"Starters 164","rating":"1465","rank":"120","end_date":"2026-12-11 22:00:00"}'
+                '];</script>'
+            )
+            return httpx.Response(
+                200,
+                text=html,
+                request=httpx.Request("GET", "https://www.codechef.com/users/aarav_cc"),
+            )
+
+        with patch.object(httpx.AsyncClient, "get", new=mock_cc_get):
+            cc_summary = asyncio.run(
+                sync_svc.sync_contests(contest_id="https://www.codechef.com/START164")
+            )
+
+        self.assertTrue(cc_summary["success"])
+        self.assertEqual(cc_summary["platform"], "CodeChef")
+        self.assertEqual(cc_summary["contestId"], "START164")
+        self.assertEqual(cc_summary["participantsRecorded"], 1)
+        cc_ids = {c["id"] for c in asyncio.run(self.repo.get_contests("member-001"))}
+        self.assertIn("cc-member-001-START164D", cc_ids)
+        self.assertNotIn("cc-member-001-START163D", cc_ids)
