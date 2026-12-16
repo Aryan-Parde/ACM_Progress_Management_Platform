@@ -15,9 +15,18 @@ const YEAR_FILTER_OPTIONS = [
     { value: '2nd', label: 'Second Year' },
     { value: '3rd', label: 'Third Year' },
 ];
+export function buildContestSyncPayload({ date, platform, contestId }) {
+    const cleanContestId = (contestId ?? '').trim();
+    return {
+        date: cleanContestId ? undefined : date,
+        platform: platform || undefined,
+        contestId: cleanContestId || undefined,
+    };
+}
 export function ContestAttendancePage() {
     const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
     const [platformFilter, setPlatformFilter] = useState('');
+    const [contestIdInput, setContestIdInput] = useState('');
     const [scopeFilter, setScopeFilter] = useState('all');
     const [yearFilter, setYearFilter] = useState('all');
     const [data, setData] = useState(null);
@@ -33,13 +42,43 @@ export function ContestAttendancePage() {
     useEffect(() => {
         void load();
     }, [selectedDate, platformFilter, scopeFilter, yearFilter]);
-    const handleSyncAll = async () => {
+    const handleSyncContests = async () => {
+        if (platformFilter === 'ACM') {
+            setNotice('Select Codeforces, LeetCode, CodeChef, or All Platforms to sync external contests.');
+            return;
+        }
         setSyncing(true);
         setNotice(null);
         try {
-            const res = await apiRequest('/admin/sync-all', { method: 'POST' });
-            await load();
-            setNotice(`Club contest sync complete (${res.syncedCount} synced, ${res.failedCount} warnings).`);
+            const payload = buildContestSyncPayload({
+                date: selectedDate,
+                platform: platformFilter,
+                contestId: contestIdInput,
+            });
+            const res = await apiRequest('/admin/sync-contests', {
+                method: 'POST',
+                body: JSON.stringify(payload),
+            });
+            const targetDate = payload.contestId &&
+                Array.isArray(res.matchedDates) &&
+                res.matchedDates.length > 0 &&
+                !res.matchedDates.includes(selectedDate)
+                ? res.matchedDates[0]
+                : selectedDate;
+            if (targetDate !== selectedDate) {
+                setSelectedDate(targetDate);
+            }
+            else {
+                await load(targetDate, platformFilter, scopeFilter, yearFilter);
+            }
+            const label = payload.contestId
+                ? `${platformFilter || 'Contest'} #${payload.contestId}`
+                : `${platformFilter || 'All Platforms'} on ${selectedDate}`;
+            const warnings = res.errors?.length ? ` (${res.errors.length} warning(s))` : '';
+            setNotice(`Synced ${res.syncedContestsCount} contest(s) · ${res.participantsRecorded} participant record(s) for ${label}${warnings}.`);
+        }
+        catch (err) {
+            setNotice(err instanceof Error ? err.message : 'Contest sync failed');
         }
         finally {
             setSyncing(false);
@@ -75,9 +114,13 @@ export function ContestAttendancePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={() => void handleSyncAll()} disabled={syncing} className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50">
+          <button onClick={() => void handleSyncContests()} disabled={syncing} className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`}/>
-            {syncing ? 'Syncing Club...' : 'Sync Club Contests'}
+            {syncing
+                ? 'Syncing Contests...'
+                : contestIdInput.trim()
+                    ? `Sync Contest #${contestIdInput.trim()}`
+                    : `Sync ${platformFilter || 'Club'} Contests`}
           </button>
           <button onClick={() => void handleExportCsv()} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900">
             <Download className="h-3.5 w-3.5 text-cyan-400"/>
@@ -121,6 +164,7 @@ export function ContestAttendancePage() {
               <option value="CodeChef">CodeChef</option>
               <option value="ACM">ACM</option>
             </select>
+            {platformFilter !== 'ACM' && (<input type="text" aria-label="Optional contest ID" value={contestIdInput} onChange={(e) => setContestIdInput(e.target.value)} placeholder="Contest ID (opt.)" title="Optional: target a specific Codeforces contest ID (e.g. 2050) or CodeChef code" className="font-num w-36 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-500 focus:outline-none"/>)}
             <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200">
               {YEAR_FILTER_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>

@@ -8,7 +8,12 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, Response
 
 from ..dependencies import AppState, AuthContext, get_state, require_roles
-from ..models import AssignMentorRequest, BatchRequest, SettingsPatchRequest
+from ..models import (
+    AssignMentorRequest,
+    BatchRequest,
+    SettingsPatchRequest,
+    SyncContestsRequest,
+)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -161,6 +166,34 @@ async def sync_all(
         {
             "syncedCount": summary["syncedCount"],
             "failedCount": summary["failedCount"],
+        },
+    )
+    return summary
+
+
+@router.post("/sync-contests")
+async def sync_contests(
+    body: Optional[SyncContestsRequest] = None,
+    auth: AuthContext = Depends(require_roles("core")),
+    state: AppState = Depends(get_state),
+):
+    req = body or SyncContestsRequest()
+    summary = await state.sync_service.sync_contests(
+        date_str=req.date,
+        platform=req.platform,
+        contest_id=req.contestId,
+    )
+    await state.audit.log(
+        auth.user,
+        "admin.sync_contests",
+        "sync",
+        "contests",
+        {
+            "date": summary["date"],
+            "platform": summary["platform"],
+            "contestId": summary["contestId"],
+            "participantsRecorded": summary["participantsRecorded"],
+            "errorCount": len(summary["errors"]),
         },
     )
     return summary

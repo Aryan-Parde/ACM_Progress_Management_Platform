@@ -194,3 +194,177 @@ class CodeforcesClient:
             },
             "contests": contests,
         }
+
+    async def fetch_club_contests(
+        self,
+        handles_by_member: Dict[str, str],
+        allow_live_fetch: bool,
+        *,
+        date_str: Optional[str] = None,
+        contest_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Fetch participation for all linked Codeforces handles in 1-2 API calls per contest."""
+        if not allow_live_fetch or not handles_by_member:
+            return {"contests": [], "errors": []}
+
+        handle_to_members: Dict[str, List[str]] = {}
+        unique_handles: List[str] = []
+        seen_lower = set()
+        for mid, raw_handle in handles_by_member.items():
+            cleaned = (raw_handle or "").strip()
+            if not cleaned:
+                continue
+            key = cleaned.lower()
+            handle_to_members.setdefault(key, []).append(mid)
+            if key not in seen_lower:
+                seen_lower.add(key)
+                unique_handles.append(cleaned)
+
+        if not unique_handles:
+            return {"contests": [], "errors": []}
+
+        errors: List[str] = []
+        target_cids: List[int] = []
+
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            if contest_id:
+                try:
+                    target_cids = [int(str(contest_id).strip())]
+                except ValueError:
+                    return {
+                        "contests": [],
+                        "errors": [f'Codeforces: invalid contest ID "{contest_id}"'],
+                    }
+            elif date_str:
+                list_res = await client.get(f"{self.base_url}/contest.list?gym=false")
+                if list_res.status_code >= 400:
+                    return {
+                        "contests": [],
+                        "errors": [f"Codeforces contest.list HTTP {list_res.status_code}"],
+                    }
+                rows = (list_res.json().get("result") or [])
+                for c in rows:
+                    if c.get("phase") != "FINISHED":
+                        continue
+                    start_ts = c.get("startTimeSeconds")
+                    if not isinstance(start_ts, (int, float)):
+                        continue
+                    end_ts = start_ts + (c.get("durationSeconds") or 0)
+                    start_d = datetime.fromtimestamp(start_ts, tz=timezone.utc).strftime("%Y-%m-%d")
+                    end_d = datetime.fromtimestamp(end_ts, tz=timezone.utc).strftime("%Y-%m-%d")
+                    if date_str in (start_d, end_d):
+                        target_cids.append(int(c["id"]))
+                        if len(target_cids) >= 5:
+                            break
+            else:
+                return {"contests": [], "errors": []}
+
+            if not target_cids:
+                return {"contests": [], "errors": []}
+
+            all_records: List[Dict[str, Any]] = []
+            for cid in target_cids:
+                handle_chunks = [
+                    ";".join(unique_handles[i : i + 100])
+                    for i in range(0, len(unique_handles), 100)
+                ]
+                rating_coro = client.get(f"{self.base_url}/contest.ratingChanges?contestId={cid}")
+                standings_coros = [
+                    client.get(
+                        f"{self.base_url}/contest.standings?contestId={cid}"
+                        f"&handles={quote(chunk, safe=';')}&showUnofficial=false"
+                    )
+                    for chunk in handle_chunks
+                ]
+                responses = await asyncio.gather(
+                    rating_coro, *standings_coros, return_exceptions=True
+                )
+                rating_res = responses[0]
+                standings_responses = responses[1:]
+
+                standings_by_handle: Dict[str, Dict[str, Any]] = {}
+                contest_name = f"Codeforces Contest #{cid}"
+                contest_date = date_str or _utc_now_iso()[:10]
+                standings_ok = False
+
+                for st_res in standings_responses:
+                    if isinstance(st_res, Exception) or st_res.status_code >= 400:
+                        continue
+                    payload = st_res.json()
+                    if payload.get("status") != "OK":
+                        continue
+                    standings_ok = True
+                    result = payload.get("result") or {}
+                    c_meta = result.get("contest") or {}
+                    if c_meta.get("name"):
+                        contest_name = c_meta["name"]
+                    if isinstance(c_meta.get("startTimeSeconds"), (int, float)):
+                        contest_date = datetime.fromtimestamp(
+                            c_meta["startTimeSeconds"], tz=timezone.utc
+                        ).strftime("%Y-%m-%d")
+                    for row in result.get("rows") or []:
+                        solved = sum(
+                            1
+                            for pr in (row.get("problemResults") or [])
+                            if float(pr.get("points") or 0) > 0
+                        )
+                        rank = row.get("rank")
+                        for p_member in (row.get("party") or {}).get("members") or []:
+                            h_lower = (p_member.get("handle") or "").lower()
+                            if h_lower in handle_to_members:
+                                standings_by_handle[h_lower] = {
+                                    "rank": rank,
+                                    "problemsSolved": solved,
+                                }
+
+                rating_by_handle: Dict[str, Dict[str, Any]] = {}
+                if not isinstance(rating_res, Exception) and rating_res.status_code < 400:
+                    r_payload = rating_res.json()
+                    if r_payload.get("status") == "OK":
+                        for r in r_payload.get("result") or []:
+                            h_lower = (r.get("handle") or "").lower()
+                            if r.get("contestName"):
+                                contest_name = r["contestName"]
+                            if h_lower in handle_to_members:
+                                r_date = contest_date
+                                if isinstance(r.get("ratingUpdateTimeSeconds"), (int, float)):
+                                    r_date = datetime.fromtimestamp(
+                                        r["ratingUpdateTimeSeconds"], tz=timezone.utc
+                                    ).strftime("%Y-%m-%d")
+                                rating_by_handle[h_lower] = {
+                                    "rank": r.get("rank"),
+                                    "ratingBefore": r.get("oldRating"),
+                                    "ratingAfter": r.get("newRating"),
+                                    "ratingDelta": r["newRating"] - r["oldRating"],
+                                    "date": r_date,
+                                }
+
+                if not standings_ok and not rating_by_handle:
+                    errors.append(f"Codeforces: could not fetch contest #{cid}")
+                    continue
+
+                seen_handles = set(rating_by_handle.keys()) | set(standings_by_handle.keys())
+                for h_lower in seen_handles:
+                    r_info = rating_by_handle.get(h_lower)
+                    s_info = standings_by_handle.get(h_lower)
+                    rec_date = (r_info or {}).get("date") or contest_date
+                    rank = (r_info or {}).get("rank") or (s_info or {}).get("rank")
+                    solved = (s_info or {}).get("problemsSolved", 0)
+                    for mid in handle_to_members[h_lower]:
+                        all_records.append(
+                            {
+                                "id": f"cf-{mid}-{cid}",
+                                "memberId": mid,
+                                "platform": "Codeforces",
+                                "contestId": str(cid),
+                                "contestName": contest_name,
+                                "date": rec_date,
+                                "rank": rank,
+                                "ratingBefore": r_info.get("ratingBefore") if r_info else None,
+                                "ratingAfter": r_info.get("ratingAfter") if r_info else None,
+                                "ratingDelta": r_info.get("ratingDelta") if r_info else None,
+                                "problemsSolved": solved,
+                            }
+                        )
+
+            return {"contests": all_records, "errors": errors}

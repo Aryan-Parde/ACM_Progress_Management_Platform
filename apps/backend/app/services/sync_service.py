@@ -331,3 +331,143 @@ class SyncService:
                             "link": "/achievements",
                         }
                     )
+
+    async def sync_contests(
+        self,
+        *,
+        date_str: Optional[str] = None,
+        platform: Optional[str] = None,
+        contest_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Lightweight contest-only sync targeting a specific date, platform, or contestId."""
+        clean_contest_id = contest_id.strip() if contest_id and contest_id.strip() else None
+        target_date = (
+            date_str.strip()
+            if date_str and date_str.strip()
+            else (None if clean_contest_id else datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+        )
+
+        raw_plat = (platform or "").strip().lower()
+        platform_map = {
+            "leetcode": "LeetCode",
+            "codeforces": "Codeforces",
+            "codechef": "CodeChef",
+        }
+        if raw_plat in platform_map:
+            platforms_to_sync = [platform_map[raw_plat]]
+            norm_platform: Optional[str] = platform_map[raw_plat]
+        elif raw_plat == "acm":
+            platforms_to_sync = []
+            norm_platform = "ACM"
+        else:
+            platforms_to_sync = ["Codeforces", "LeetCode", "CodeChef"]
+            norm_platform = None
+
+        members, mentors, cores, settings = await asyncio.gather(
+            self.repo.get_members(),
+            self.repo.get_mentors(),
+            self.repo.get_core_users(),
+            self.repo.get_platform_settings(),
+        )
+        integrations = settings.get("integrationsEnabled") or {}
+
+        users_by_id: Dict[str, Dict[str, Any]] = {}
+        for group in (members, mentors, cores):
+            for u in group:
+                if u.get("status", "active") == "active" and u.get("id") not in users_by_id:
+                    users_by_id[u["id"]] = u
+
+        all_records: List[Dict[str, Any]] = []
+        errors: List[str] = []
+
+        def _matches_target(rec: Dict[str, Any]) -> bool:
+            if clean_contest_id and str(rec.get("contestId", "")).lower() != clean_contest_id.lower():
+                return False
+            if target_date and not clean_contest_id and rec.get("date") != target_date:
+                return False
+            return True
+
+        # 1. Codeforces: 1-2 API calls for the entire club
+        if "Codeforces" in platforms_to_sync and bool(integrations.get("codeforces", True)):
+            cf_handles = {
+                uid: (u.get("platforms") or {}).get("codeforces", "").strip()
+                for uid, u in users_by_id.items()
+                if (u.get("platforms") or {}).get("codeforces")
+            }
+            if cf_handles:
+                try:
+                    cf_res = await _fetch_with_retry(
+                        lambda: self.codeforces.fetch_club_contests(
+                            cf_handles,
+                            self.allow_live_cp_fetch,
+                            date_str=target_date,
+                            contest_id=clean_contest_id,
+                        )
+                    )
+                    all_records.extend(cf_res.get("contests") or [])
+                    errors.extend(cf_res.get("errors") or [])
+                except Exception as err:
+                    errors.append(f"Codeforces: {err}")
+
+        # 2. LeetCode: tiny userContestRankingHistory-only query with bounded concurrency
+        if "LeetCode" in platforms_to_sync and bool(integrations.get("leetcode", True)):
+            lc_targets = [
+                (uid, (u.get("platforms") or {}).get("leetcode", "").strip())
+                for uid, u in users_by_id.items()
+                if (u.get("platforms") or {}).get("leetcode")
+            ]
+            sem = asyncio.Semaphore(5)
+
+            async def _fetch_lc(uid: str, handle: str) -> None:
+                async with sem:
+                    try:
+                        rows = await _fetch_with_retry(
+                            lambda: self.leetcode.fetch_contest_history(
+                                handle, uid, self.allow_live_cp_fetch
+                            )
+                        )
+                        all_records.extend(r for r in rows if _matches_target(r))
+                    except Exception as err:
+                        errors.append(f"LeetCode ({handle}): {err}")
+
+            if lc_targets:
+                await asyncio.gather(*(_fetch_lc(uid, h) for uid, h in lc_targets))
+
+        # 3. CodeChef: profile-only HTML fetch (all_rating) spaced gently
+        if "CodeChef" in platforms_to_sync and bool(integrations.get("codechef", True)):
+            cc_targets = [
+                (uid, (u.get("platforms") or {}).get("codechef", "").strip())
+                for uid, u in users_by_id.items()
+                if (u.get("platforms") or {}).get("codechef")
+            ]
+            for idx, (uid, handle) in enumerate(cc_targets):
+                if idx and self.allow_live_cp_fetch:
+                    await asyncio.sleep(0.5)
+                try:
+                    rows = await _fetch_with_retry(
+                        lambda: self.codechef.fetch_contest_history(
+                            handle, uid, self.allow_live_cp_fetch
+                        )
+                    )
+                    all_records.extend(r for r in rows if _matches_target(r))
+                except Exception as err:
+                    errors.append(f"CodeChef ({handle}): {err}")
+
+        if all_records:
+            await self.repo.append_contests(all_records, replace_existing=True)
+
+        matched_dates = sorted({r["date"] for r in all_records}, reverse=True)
+        unique_contests = len({f"{r['platform']}:{r['contestId']}" for r in all_records})
+
+        return {
+            "success": len(errors) == 0,
+            "date": target_date,
+            "platform": norm_platform,
+            "contestId": clean_contest_id,
+            "liveEnabled": self.allow_live_cp_fetch,
+            "platformsSynced": platforms_to_sync,
+            "syncedContestsCount": unique_contests,
+            "participantsRecorded": len(all_records),
+            "matchedDates": matched_dates,
+            "errors": errors,
+        }

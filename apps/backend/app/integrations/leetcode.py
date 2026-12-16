@@ -38,6 +38,37 @@ def _parse_badges(raw: Any) -> List[Dict[str, Any]]:
     return out
 
 
+def _build_leetcode_contests(
+    member_id: str, raw_history: Any
+) -> List[Dict[str, Any]]:
+    history = [h for h in (raw_history or []) if h.get("attended")]
+    contests: List[Dict[str, Any]] = []
+    for idx, h in enumerate(history):
+        prev_rating = round(history[idx - 1]["rating"]) if idx > 0 else None
+        curr_rating = round(h["rating"])
+        start_ts = h["contest"]["startTime"]
+        contests.append(
+            {
+                "id": f"lc-{member_id}-{start_ts}",
+                "memberId": member_id,
+                "platform": "LeetCode",
+                "contestId": str(start_ts),
+                "contestName": h["contest"]["title"],
+                "date": datetime.fromtimestamp(start_ts, tz=timezone.utc).strftime(
+                    "%Y-%m-%d"
+                ),
+                "rank": h.get("ranking"),
+                "ratingBefore": prev_rating,
+                "ratingAfter": curr_rating,
+                "ratingDelta": (
+                    curr_rating - prev_rating if prev_rating is not None else None
+                ),
+                "problemsSolved": h.get("problemsSolved", 0),
+            }
+        )
+    return contests
+
+
 class LeetCodeClient:
     endpoint = "https://leetcode.com/graphql"
 
@@ -286,34 +317,47 @@ class LeetCodeClient:
             "syncStatus": "ok",
         }
 
-        history = [
-            h
-            for h in (data.get("userContestRankingHistory") or [])
-            if h.get("attended")
-        ]
-        contests: List[Dict[str, Any]] = []
-        for idx, h in enumerate(history):
-            prev_rating = round(history[idx - 1]["rating"]) if idx > 0 else None
-            curr_rating = round(h["rating"])
-            start_ts = h["contest"]["startTime"]
-            contests.append(
-                {
-                    "id": f"lc-{member_id}-{start_ts}",
-                    "memberId": member_id,
-                    "platform": "LeetCode",
-                    "contestId": str(start_ts),
-                    "contestName": h["contest"]["title"],
-                    "date": datetime.fromtimestamp(start_ts, tz=timezone.utc).strftime(
-                        "%Y-%m-%d"
-                    ),
-                    "rank": h.get("ranking"),
-                    "ratingBefore": prev_rating,
-                    "ratingAfter": curr_rating,
-                    "ratingDelta": (
-                        curr_rating - prev_rating if prev_rating is not None else None
-                    ),
-                    "problemsSolved": h.get("problemsSolved", 0),
-                }
-            )
-
+        contests = _build_leetcode_contests(
+            member_id, data.get("userContestRankingHistory")
+        )
         return {"stats": stats, "contests": contests}
+
+    async def fetch_contest_history(
+        self, username: str, member_id: str, allow_live_fetch: bool
+    ) -> List[Dict[str, Any]]:
+        """Fetch only userContestRankingHistory for lightweight contest syncs."""
+        if not allow_live_fetch:
+            return []
+
+        query = """
+          query getUserContests($username: String!) {
+            userContestRankingHistory(username: $username) {
+              attended
+              rating
+              ranking
+              problemsSolved
+              contest { title startTime }
+            }
+          }
+        """
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            res = await client.post(
+                self.endpoint,
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "acm-codehub-sync/1.0",
+                },
+                json={"query": query, "variables": {"username": username}},
+            )
+        if res.status_code >= 400:
+            raise RuntimeError(f"LeetCode GraphQL HTTP {res.status_code}")
+
+        payload = res.json()
+        data = payload.get("data") or {}
+        if data.get("userContestRankingHistory") is None and payload.get("errors"):
+            detail = payload["errors"][0].get("message") or "LeetCode contest fetch error"
+            raise RuntimeError(f'LeetCode error for "{username}": {detail}')
+
+        return _build_leetcode_contests(
+            member_id, data.get("userContestRankingHistory")
+        )

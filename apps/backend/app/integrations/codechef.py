@@ -158,6 +158,53 @@ def parse_codechef_badges(html: str) -> List[Dict[str, Any]]:
     return out
 
 
+def parse_codechef_contests(html: str, member_id: str) -> List[Dict[str, Any]]:
+    """Extract rated contest participation from a CodeChef profile HTML page."""
+    contests: List[Dict[str, Any]] = []
+    all_rating_match = re.search(r"all_rating\s*=\s*(\[[\s\S]*?\]);", html or "")
+    if not all_rating_match:
+        return contests
+    try:
+        parsed = json.loads(all_rating_match.group(1))
+    except Exception:
+        return contests
+
+    for idx, c in enumerate(parsed):
+        prev_rating = (
+            int(float(parsed[idx - 1]["rating"]))
+            if idx > 0 and parsed[idx - 1].get("rating") is not None
+            else None
+        )
+        curr_rating = (
+            int(float(c["rating"])) if c.get("rating") is not None else None
+        )
+        end_date = c.get("end_date")
+        contests.append(
+            {
+                "id": f"cc-{member_id}-{c.get('code', idx)}",
+                "memberId": member_id,
+                "platform": "CodeChef",
+                "contestId": str(c.get("code", idx)),
+                "contestName": c.get("name") or c.get("code") or "CodeChef Contest",
+                "date": (
+                    str(end_date)[:10]
+                    if end_date
+                    else datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                ),
+                "rank": int(float(c["rank"])) if c.get("rank") is not None else None,
+                "ratingBefore": prev_rating,
+                "ratingAfter": curr_rating,
+                "ratingDelta": (
+                    curr_rating - prev_rating
+                    if prev_rating is not None and curr_rating is not None
+                    else None
+                ),
+                "problemsSolved": 0,
+            }
+        )
+    return contests
+
+
 def parse_codechef_profile_html(
     html: str,
     username: str,
@@ -166,52 +213,10 @@ def parse_codechef_profile_html(
     recent_accepted: Optional[List[Dict[str, Any]]] = None,
     recent_calendar: Optional[Dict[str, int]] = None,
 ) -> Dict[str, Any]:
-    contests: List[Dict[str, Any]] = []
-    latest_contest_rating: Optional[int] = None
-    all_rating_match = re.search(r"all_rating\s*=\s*(\[[\s\S]*?\]);", html)
-    if all_rating_match:
-        try:
-            parsed = json.loads(all_rating_match.group(1))
-            for idx, c in enumerate(parsed):
-                prev_rating = (
-                    int(float(parsed[idx - 1]["rating"]))
-                    if idx > 0 and parsed[idx - 1].get("rating") is not None
-                    else None
-                )
-                curr_rating = (
-                    int(float(c["rating"])) if c.get("rating") is not None else None
-                )
-                end_date = c.get("end_date")
-                contests.append(
-                    {
-                        "id": f"cc-{member_id}-{c.get('code', idx)}",
-                        "memberId": member_id,
-                        "platform": "CodeChef",
-                        "contestId": str(c.get("code", idx)),
-                        "contestName": c.get("name") or c.get("code") or "CodeChef Contest",
-                        "date": (
-                            str(end_date)[:10]
-                            if end_date
-                            else datetime.now(timezone.utc).strftime("%Y-%m-%d")
-                        ),
-                        "rank": int(float(c["rank"])) if c.get("rank") is not None else None,
-                        "ratingBefore": prev_rating,
-                        "ratingAfter": curr_rating,
-                        "ratingDelta": (
-                            curr_rating - prev_rating
-                            if prev_rating is not None and curr_rating is not None
-                            else None
-                        ),
-                        "problemsSolved": 0,
-                    }
-                )
-            if parsed and parsed[-1].get("rating") is not None:
-                try:
-                    latest_contest_rating = int(float(parsed[-1]["rating"]))
-                except (ValueError, TypeError):
-                    pass
-        except Exception:
-            pass
+    contests = parse_codechef_contests(html, member_id)
+    latest_contest_rating: Optional[int] = (
+        contests[-1]["ratingAfter"] if contests else None
+    )
 
     rating_match = re.search(r'class="rating-number"[^>]*>\s*(\d+)', html, re.I)
     high_match = re.search(r"Highest Rating[^0-9]{0,40}(\d+)", html, re.I)
@@ -439,3 +444,27 @@ class CodeChefClient:
         return parse_codechef_profile_html(
             profile_res.text, username, member_id, existing, recent_accepted, recent_calendar
         )
+
+    async def fetch_contest_history(
+        self, username: str, member_id: str, allow_live_fetch: bool
+    ) -> List[Dict[str, Any]]:
+        """Fetch only the profile HTML (all_rating) for lightweight contest syncs."""
+        if not allow_live_fetch:
+            return []
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,application/json",
+        }
+        enc = quote(username, safe="")
+        async with httpx.AsyncClient(timeout=12.0, headers=headers) as client:
+            profile_res = await _get_politely(client, f"https://www.codechef.com/users/{enc}")
+        if isinstance(profile_res, Exception):
+            raise profile_res
+        if profile_res.status_code == 404:
+            raise RuntimeError(f'CodeChef user "{username}" not found')
+        if profile_res.status_code >= 400:
+            raise RuntimeError(f"CodeChef profile HTTP {profile_res.status_code}")
+        return parse_codechef_contests(profile_res.text, member_id)

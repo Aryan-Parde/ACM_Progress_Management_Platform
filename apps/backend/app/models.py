@@ -292,3 +292,9 @@ class BatchRequest(JsonModel):
     startDate: str = Field(min_length=4)
     endDate: str = Field(min_length=4)
     active: bool = True
+
+
+class SyncContestsRequest(JsonModel):
+    date: Optional[str] = None
+    platform: Optional[str] = None
+    contestId: Optional[str] = None

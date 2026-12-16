@@ -423,9 +423,28 @@ class DataRepository:
             f"chore(contests): clear stale contest records for {member_id}",
         )
 
-    async def append_contests(self, records: List[Dict[str, Any]]) -> None:
+    async def append_contests(
+        self, records: List[Dict[str, Any]], replace_existing: bool = False
+    ) -> None:
         def _updater(curr: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
             items = curr or []
+            if replace_existing:
+                incoming_by_key: Dict[str, Dict[str, Any]] = {
+                    f"{r['memberId']}:{r['platform']}:{r['contestId']}": r
+                    for r in records
+                }
+                merged = [
+                    incoming_by_key.pop(
+                        f"{c['memberId']}:{c['platform']}:{c['contestId']}", c
+                    )
+                    for c in items
+                ]
+                return sorted(
+                    merged + list(incoming_by_key.values()),
+                    key=lambda c: str(c.get("date", "")),
+                    reverse=True,
+                )
+
             existing_keys = {
                 f"{c['memberId']}:{c['platform']}:{c['contestId']}" for c in items
             }
