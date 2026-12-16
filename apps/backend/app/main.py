@@ -74,10 +74,14 @@ def create_app(
     cfg = config or load_config()
     redis = redis_client or create_redis_client(cfg)
     store = storage or create_storage_service(cfg, redis_client=redis)
-    auth = auth_store or create_auth_store(cfg)
+    auth = auth_store or create_auth_store(cfg, redis_client=redis)
     repo = DataRepository(store)
     audit = AuditService(repo)
-    leaderboard_service = LeaderboardService(repo)
+    leaderboard_service = LeaderboardService(
+        repo,
+        redis_client=redis,
+        enable_cache=cfg.enable_cache,
+    )
     sync_service = SyncService(
         repo, leaderboard_service, cfg.allow_live_cp_fetch, audit
     )

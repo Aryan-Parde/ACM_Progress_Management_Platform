@@ -62,6 +62,17 @@ class SqlAlchemyStorageService(StorageService):
             prefix_dir = "/".join(parts[:idx])
             keys.append(self.redis.key("list", prefix_dir))
             keys.append(self.redis.key("prefix", prefix_dir))
+        if normalized.startswith(
+            (
+                "users/",
+                "profiles/",
+                "submissions/",
+                "potds/",
+                "settings/",
+                "statistics/snapshots/",
+            )
+        ):
+            keys.append(self.redis.key("lb", "ver"))
         return keys
 
     def _read_raw_sync(self, normalized: str) -> Optional[StorageReadResult[str]]:

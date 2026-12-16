@@ -13,7 +13,7 @@ import uuid
 from abc import ABC, abstractmethod
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy import Engine, delete, select
 from sqlalchemy.orm import Session
@@ -382,12 +382,26 @@ class SqlAlchemyAuthStore(BaseAuthStore):
     """Supabase / PostgreSQL-backed auth store using SQLAlchemy ORM."""
 
     def __init__(
-        self, engine: Engine, jwt_secret: str, create_tables: bool = True
+        self,
+        engine: Engine,
+        jwt_secret: str,
+        create_tables: bool = True,
+        *,
+        redis_client: Optional[Any] = None,
+        enable_cache: bool = True,
+        revoked_ttl_seconds: int = 60,
     ) -> None:
         super().__init__(jwt_secret)
         self.engine = engine
+        self.redis = redis_client
+        self.enable_cache = enable_cache
+        self.revoked_ttl_seconds = revoked_ttl_seconds
         if create_tables:
             init_db(self.engine)
+
+    @property
+    def _redis_cache_active(self) -> bool:
+        return bool(self.enable_cache and self.redis is not None and self.redis.enabled)
 
     @staticmethod
     def _to_dict(row: Optional[AuthCredentialRow]) -> Optional[Dict[str, Any]]:
@@ -422,6 +436,36 @@ class SqlAlchemyAuthStore(BaseAuthStore):
         return await asyncio.to_thread(_query)
 
     async def is_token_revoked(self, jti: str) -> bool:
+        if not jti:
+            return False
+
+        if self._redis_cache_active:
+            revoked_key = self.redis.key("auth", "revoked", "set")
+            cached = await self.redis.get_json(revoked_key)
+            if isinstance(cached, list):
+                return jti in cached
+
+            def _fetch_revoked_jtis() -> List[str]:
+                with Session(self.engine) as session:
+                    return list(
+                        session.execute(
+                            select(RevokedTokenRow.jti)
+                            .order_by(RevokedTokenRow.revoked_at.desc())
+                            .limit(500)
+                        )
+                        .scalars()
+                        .all()
+                    )
+
+            jtis = await asyncio.to_thread(_fetch_revoked_jtis)
+            await self.redis.set_json(
+                revoked_key,
+                jtis,
+                ttl_seconds=self.revoked_ttl_seconds,
+                jitter=False,
+            )
+            return jti in jtis
+
         def _query() -> bool:
             with Session(self.engine) as session:
                 return session.get(RevokedTokenRow, jti) is not None
@@ -620,12 +664,21 @@ class SqlAlchemyAuthStore(BaseAuthStore):
                     )
 
         await asyncio.to_thread(_write)
+        if self.redis is not None and self.redis.enabled:
+            await self.redis.unlink([self.redis.key("auth", "revoked", "set")])
 
 
-def create_auth_store(config: AppConfig) -> BaseAuthStore:
+def create_auth_store(
+    config: AppConfig, redis_client: Optional[Any] = None
+) -> BaseAuthStore:
     if config.storage_driver == "supabase":
         engine = create_db_engine(config.database_url)
-        return SqlAlchemyAuthStore(engine, config.jwt_secret)
+        return SqlAlchemyAuthStore(
+            engine,
+            config.jwt_secret,
+            redis_client=redis_client,
+            enable_cache=config.enable_cache,
+        )
     return AuthStore(config.auth_store_dir, config.jwt_secret)
 
 

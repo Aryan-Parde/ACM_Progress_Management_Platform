@@ -316,6 +316,7 @@ class SyncService:
         if snapshots:
             await self.repo.append_daily_snapshots(today, snapshots, True)
 
+        await self.leaderboard_service.invalidate()
         overall = await self.leaderboard_service.get_leaderboard("acm-overall")
         await self.repo.save_leaderboards_snapshot(overall)
 

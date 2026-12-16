@@ -54,6 +54,15 @@ class DataRepository:
             f"feat(users): update member {member['id']}",
         )
 
+    @staticmethod
+    def _format_role_profile(user: Dict[str, Any], role: str) -> Dict[str, Any]:
+        return {
+            **user,
+            "role": role,
+            "platforms": user.get("platforms", {}),
+            "emailVerified": user.get("emailVerified", True),
+        }
+
     async def get_all_users(self) -> List[Dict[str, Any]]:
         cores, mentors, members = await asyncio.gather(
             self.get_core_users(),
@@ -61,24 +70,8 @@ class DataRepository:
             self.get_members(),
         )
 
-        core_profiles = [
-            {
-                **c,
-                "role": "core",
-                "platforms": c.get("platforms", {}),
-                "emailVerified": c.get("emailVerified", True),
-            }
-            for c in cores
-        ]
-        mentor_profiles = [
-            {
-                **m,
-                "role": "mentor",
-                "platforms": m.get("platforms", {}),
-                "emailVerified": m.get("emailVerified", True),
-            }
-            for m in mentors
-        ]
+        core_profiles = [self._format_role_profile(c, "core") for c in cores]
+        mentor_profiles = [self._format_role_profile(m, "mentor") for m in mentors]
 
         by_id: Dict[str, Dict[str, Any]] = {}
         for u in core_profiles + mentor_profiles + members:
@@ -86,12 +79,22 @@ class DataRepository:
         return list(by_id.values())
 
     async def get_user_by_id(self, user_id: str) -> Optional[Dict[str, Any]]:
-        member = await self.get_member_by_id(user_id)
-        if member is not None:
-            return member
-        for u in await self.get_all_users():
-            if u["id"] == user_id:
-                return u
+        member_files = await self.storage.list("users/members")
+        if f"users/members/{user_id}.json" in member_files:
+            member = await self.get_member_by_id(user_id)
+            if member is not None:
+                return member
+
+        cores, mentors = await asyncio.gather(
+            self.get_core_users(),
+            self.get_mentors(),
+        )
+        for m in mentors:
+            if m.get("id") == user_id:
+                return self._format_role_profile(m, "mentor")
+        for c in cores:
+            if c.get("id") == user_id:
+                return self._format_role_profile(c, "core")
         return None
 
     async def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:

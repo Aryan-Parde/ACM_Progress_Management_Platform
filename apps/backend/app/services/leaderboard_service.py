@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from ..scoring import compute_club_scores
+from ..storage import MemoryCache
 from .data_repository import DataRepository
 
 
@@ -197,8 +199,38 @@ def _compute_potd_streak(
 
 
 class LeaderboardService:
-    def __init__(self, repo: DataRepository) -> None:
+    def __init__(
+        self,
+        repo: DataRepository,
+        *,
+        redis_client: Optional[Any] = None,
+        enable_cache: bool = True,
+        cache_ttl_seconds: int = 60,
+        l1_ttl_ms: int = 15_000,
+    ) -> None:
         self.repo = repo
+        self.redis = redis_client
+        self.enable_cache = enable_cache
+        self.cache_ttl_seconds = cache_ttl_seconds
+        self._l1_cache = MemoryCache(l1_ttl_ms if enable_cache else 0)
+
+    @property
+    def _cache_active(self) -> bool:
+        return bool(self.enable_cache and self.redis is not None and self.redis.enabled)
+
+    async def _get_or_init_version(self) -> str:
+        ver_key = self.redis.key("lb", "ver")
+        ver = await self.redis.get(ver_key)
+        if ver:
+            return ver
+        ver = uuid.uuid4().hex[:10]
+        await self.redis.set(ver_key, ver, ex=3600)
+        return ver
+
+    async def invalidate(self) -> None:
+        self._l1_cache.clear()
+        if self.redis is not None and self.redis.enabled:
+            await self.redis.unlink([self.redis.key("lb", "ver")])
 
     async def get_leaderboard(
         self,
@@ -207,6 +239,26 @@ class LeaderboardService:
         sort_by: str = "rating",
         year_filter: Optional[str] = None,
     ) -> Dict[str, Any]:
+        normalized_year = normalize_year_filter(year_filter)
+        platform_sort = "solved" if sort_by == "solved" else "rating"
+        cache_suffix = (
+            f"{lb_type}:{mentor_id_filter or 'all'}:{platform_sort}:{normalized_year or 'all'}"
+        )
+        ver: Optional[str] = None
+        l1_key: Optional[str] = None
+        redis_key: Optional[str] = None
+
+        if self._cache_active:
+            ver = await self._get_or_init_version()
+            l1_key = f"lb:{ver}:{cache_suffix}"
+            l1_hit = self._l1_cache.get(l1_key)
+            if l1_hit is not None:
+                return l1_hit
+            redis_key = self.redis.key("lb", ver, cache_suffix)
+            l2_hit = await self.redis.get_json(redis_key)
+            if isinstance(l2_hit, dict) and "entries" in l2_hit:
+                self._l1_cache.set(l1_key, l2_hit)
+                return l2_hit
         (
             members,
             mentors,
@@ -293,15 +345,12 @@ class LeaderboardService:
         if mentor_id_filter:
             entries = [e for e in entries if e.get("mentorId") == mentor_id_filter]
 
-        normalized_year = normalize_year_filter(year_filter)
         if normalized_year:
             entries = [
                 e
                 for e in entries
                 if _matches_year(e.get("academicYear"), e.get("memberId", ""), normalized_year)
             ]
-
-        platform_sort = "solved" if sort_by == "solved" else "rating"
 
         def sort_key(e: Dict[str, Any]) -> Any:
             if lb_type in PLATFORM_SORT_FIELDS:
@@ -329,10 +378,16 @@ class LeaderboardService:
         for idx, entry in enumerate(entries):
             entry["rank"] = idx + 1
 
-        return {
+        payload = {
             "type": lb_type,
             "sortBy": platform_sort if lb_type in PLATFORM_SORT_FIELDS else None,
             "year": normalized_year,
             "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "entries": entries,
         }
+        if self._cache_active and l1_key and redis_key:
+            self._l1_cache.set(l1_key, payload)
+            await self.redis.set_json(
+                redis_key, payload, ttl_seconds=self.cache_ttl_seconds
+            )
+        return payload

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.config import AppConfig, GitHubConfig
 from app.db import create_db_engine
 from app.main import create_app
+from app.services import DataRepository, LeaderboardService, SqlAlchemyAuthStore
 from app.services.redis_client import (
     TcpRedisClient,
     UpstashRedisClient,
@@ -388,3 +389,162 @@ class TestCreateRedisClientSelection(unittest.TestCase):
         )
         client = create_redis_client(cfg)
         self.assertFalse(client.enabled)
+
+
+class TestAuthAndLeaderboardLatencyOptimizations(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.tmp_dir = tempfile.mkdtemp(prefix="acm-codehub-opt-")
+        self.db_path = os.path.join(self.tmp_dir, "opt.db")
+        self.engine = create_db_engine(f"sqlite:///{self.db_path}")
+        self.fake_tcp = FakeTcpRedis()
+        self.redis = TcpRedisClient(
+            "redis://default:pw@example.cloud.redislabs.com:12345",
+            client_factory=lambda: self.fake_tcp,
+        )
+        self.storage = SqlAlchemyStorageService(
+            self.engine,
+            cache_ttl_ms=5000,
+            redis_client=self.redis,
+            enable_cache=True,
+        )
+        self.repo = DataRepository(self.storage)
+        self.auth_store = SqlAlchemyAuthStore(
+            self.engine,
+            "test-secret",
+            redis_client=self.redis,
+            enable_cache=True,
+        )
+        self.lb = LeaderboardService(
+            self.repo,
+            redis_client=self.redis,
+            enable_cache=True,
+        )
+
+    async def asyncTearDown(self) -> None:
+        await self.redis.aclose()
+        self.engine.dispose()
+        shutil.rmtree(self.tmp_dir, ignore_errors=True)
+
+    async def test_revoked_token_cache_and_invalidation(self) -> None:
+        self.assertFalse(await self.auth_store.is_token_revoked("jti-1"))
+        self.assertIn("acm:auth:revoked:set", self.fake_tcp.store)
+
+        # Served from Redis cache without hitting Postgres
+        self.fake_tcp.store["acm:auth:revoked:set"] = json.dumps(["jti-cached"])
+        self.assertTrue(await self.auth_store.is_token_revoked("jti-cached"))
+        self.assertFalse(await self.auth_store.is_token_revoked("jti-1"))
+
+        # Revoking in DB immediately unlinks Redis key and reports revoked
+        await self.auth_store.revoke_token("jti-1")
+        self.assertNotIn("acm:auth:revoked:set", self.fake_tcp.store)
+        self.assertTrue(await self.auth_store.is_token_revoked("jti-1"))
+
+    async def test_get_user_by_id_avoids_uncached_member_probe_for_core_and_mentor(self) -> None:
+        await self.storage.write(
+            "users/core.json",
+            [{"id": "core-001", "name": "Core", "email": "c@x.com", "status": "active"}],
+        )
+        await self.storage.write(
+            "users/mentors.json",
+            [
+                {"id": "mentor-001", "name": "M1", "email": "m1@x.com", "status": "active"},
+                {"id": "mentor-linked", "name": "M2", "email": "m2@x.com", "status": "active"},
+            ],
+        )
+        await self.storage.write(
+            "users/members/mentor-linked.json",
+            {
+                "id": "mentor-linked",
+                "name": "M2",
+                "email": "m2@x.com",
+                "role": "mentor",
+                "alsoMember": True,
+                "branch": "CSE",
+                "academicYear": "2026",
+                "platforms": {"leetcode": "m2_lc"},
+                "status": "active",
+            },
+        )
+
+        # Track read_json calls
+        orig_read_json = self.storage.read_json
+        read_paths: List[str] = []
+
+        async def tracked_read_json(path: str):
+            read_paths.append(path)
+            return await orig_read_json(path)
+
+        self.storage.read_json = tracked_read_json  # type: ignore[method-assign]
+
+        core_u = await self.repo.get_user_by_id("core-001")
+        mentor_u = await self.repo.get_user_by_id("mentor-001")
+        linked_u = await self.repo.get_user_by_id("mentor-linked")
+
+        self.assertIsNotNone(core_u)
+        assert core_u is not None
+        self.assertEqual(core_u["role"], "core")
+        self.assertIsNotNone(mentor_u)
+        assert mentor_u is not None
+        self.assertEqual(mentor_u["role"], "mentor")
+        self.assertIsNotNone(linked_u)
+        assert linked_u is not None
+        self.assertTrue(linked_u["alsoMember"])
+        self.assertNotIn("users/members/core-001.json", read_paths)
+        self.assertNotIn("users/members/mentor-001.json", read_paths)
+        self.assertIn("users/members/mentor-linked.json", read_paths)
+
+    async def test_computed_leaderboard_cached_and_invalidated_on_write(self) -> None:
+        await self.storage.write(
+            "users/members/m1.json",
+            {
+                "id": "m1",
+                "name": "Alice",
+                "email": "a@x.com",
+                "role": "member",
+                "branch": "CSE",
+                "academicYear": "1st Year",
+                "status": "active",
+            },
+        )
+        await self.storage.write("users/mentors.json", [])
+        await self.storage.write("potds/history.json", [])
+        await self.storage.write("settings/platform-settings.json", {})
+        await self.storage.write(
+            "profiles/m1.json",
+            {
+                "memberId": "m1",
+                "leetcode": {"username": "a_lc", "totalSolved": 10, "contestRating": 1500},
+            },
+        )
+
+        first = await self.lb.get_leaderboard("acm-overall")
+        self.assertEqual(first["entries"][0]["leetcodeSolved"], 10)
+        self.assertIn("acm:lb:ver", self.fake_tcp.store)
+
+        # Clear L1 and spy on repo.get_members to confirm Redis L2 serves cached result
+        self.lb._l1_cache.clear()
+        orig_get_members = self.repo.get_members
+        member_calls = 0
+
+        async def counted_get_members():
+            nonlocal member_calls
+            member_calls += 1
+            return await orig_get_members()
+
+        self.repo.get_members = counted_get_members  # type: ignore[method-assign]
+        second = await self.lb.get_leaderboard("acm-overall")
+        self.assertEqual(second["entries"][0]["leetcodeSolved"], 10)
+        self.assertEqual(member_calls, 0)
+
+        # Updating a profile invalidates acm:lb:ver via storage._invalidation_keys
+        await self.repo.save_cp_profile(
+            {
+                "memberId": "m1",
+                "leetcode": {"username": "a_lc", "totalSolved": 99, "contestRating": 1900},
+            },
+        )
+        self.assertNotIn("acm:lb:ver", self.fake_tcp.store)
+
+        third = await self.lb.get_leaderboard("acm-overall")
+        self.assertEqual(third["entries"][0]["leetcodeSolved"], 99)
+        self.assertEqual(member_calls, 1)
