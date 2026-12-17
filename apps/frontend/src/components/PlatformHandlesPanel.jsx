@@ -143,32 +143,37 @@ export function rowSyncState(p, saved, cpProfile, syncErrors) {
         return { state: 'error', note: `Sync failed: ${freshError}` };
     return { state: 'pending', note: 'Not synced yet. Press Sync to fetch your stats.' };
 }
+/** What each box shows: the handle waiting for approval if there is one, else the saved one. */
+export function shownHandles(platforms, pending) {
+    const source = pending?.requestedPlatforms ?? platforms;
+    return Object.fromEntries(ALL_PLATFORMS.map((p) => [p.key, source?.[p.key] ?? '']));
+}
 export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, latestRequest, onSubmit, onCancelRequest, }) {
     const [drafts, setDrafts] = useState({});
     const [busyKey, setBusyKey] = useState(null);
     const [reason, setReason] = useState('');
     const needsApproval = user?.role !== 'core';
-    const savedRef = useRef({});
-    // Reset only rows whose saved handle changed, so a reload after submitting
-    // one link keeps what is typed in the others.
+    const pending = latestRequest?.status === 'pending' ? latestRequest : null;
+    const shown = shownHandles(platforms, pending);
+    const shownRef = useRef({});
+    // Reset only rows whose saved or requested handle changed, so a reload
+    // after submitting one link keeps what is typed in the others.
     useEffect(() => {
         const changed = {};
         for (const p of ALL_PLATFORMS) {
-            const saved = platforms?.[p.key] ?? '';
-            if (savedRef.current[p.key] !== saved)
-                changed[p.key] = saved;
+            if (shownRef.current[p.key] !== shown[p.key])
+                changed[p.key] = shown[p.key];
         }
-        savedRef.current = { ...savedRef.current, ...changed };
+        shownRef.current = shown;
         setDrafts((d) => ({ ...d, ...changed }));
-    }, [platforms]);
-    const pending = latestRequest?.status === 'pending' ? latestRequest : null;
+    }, [platforms, latestRequest]);
     const run = async (key, value) => {
         setBusyKey(key);
         try {
             const ok = await onSubmit({ [key]: value, reason: reason.trim() || undefined });
             if (ok) {
                 setReason('');
-                setDrafts((d) => ({ ...d, [key]: savedRef.current[key] ?? '' }));
+                setDrafts((d) => ({ ...d, [key]: shownRef.current[key] ?? '' }));
             }
         }
         finally {
@@ -201,12 +206,11 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
             {group.platforms.map((p) => {
                 const saved = platforms?.[p.key] ?? '';
                 const draft = drafts[p.key] ?? '';
-                const dirty = draft.trim() !== saved;
+                const dirty = draft.trim() !== shown[p.key];
+                const isPending = shown[p.key] !== saved;
+                // Going back to the saved handle takes this link out of the request.
+                const isUndo = isPending && draft.trim() === saved;
                 const sync = rowSyncState(p, saved, cpProfile, syncErrors);
-                const pendingValue = pending &&
-                    (pending.requestedPlatforms?.[p.key] ?? '') !== saved
-                    ? pending.requestedPlatforms?.[p.key] || null
-                    : undefined;
                 const isBusy = busyKey === p.key;
                 return (<div key={p.key} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(150px,200px)_1fr_auto] sm:gap-4">
                   {/* Name */}
@@ -226,18 +230,18 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
                         ...d,
                         [p.key]: extractHandle(e.target.value, p.prefix),
                     }))} onKeyDown={(e) => {
-                        if (e.key === 'Enter' && dirty && draft.trim()) {
+                        if (e.key === 'Enter' && dirty && (draft.trim() || isUndo)) {
                             e.preventDefault();
                             void run(p.key, extractHandle(draft, p.prefix));
                         }
                     }} placeholder="johndoe" aria-label={`${p.name} handle`} className="ml-1 min-w-0 flex-1 bg-transparent font-mono text-[#1C252E] placeholder:text-[#919EAB] outline-none"/>
                     </label>
-                    {pendingValue !== undefined && (<p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-[#B76E00]">
+                    {isPending && (<p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-[#B76E00]">
                         <Clock className="h-3 w-3"/>
                         Pending approval:{' '}
-                        <span className="font-mono">{pendingValue ?? 'remove handle'}</span>
+                        <span className="font-mono">{shown[p.key] || 'remove handle'}</span>
                       </p>)}
-                    {saved && !dirty && p.profileKey && sync.note && (<p className={`mt-1 text-[11px] ${sync.state === 'error'
+                    {saved && !dirty && !isPending && p.profileKey && sync.note && (<p className={`mt-1 text-[11px] ${sync.state === 'error'
                         ? 'text-[#B71D18]'
                         : sync.state === 'pending'
                             ? 'text-[#B76E00]'
@@ -248,7 +252,7 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
 
                   {/* Actions */}
                   <div className="flex items-center justify-end gap-2 sm:w-[104px]">
-                    {isBusy ? (<Loader2 className="h-5 w-5 animate-spin text-[#637381]"/>) : saved && !dirty ? (<>
+                    {isBusy ? (<Loader2 className="h-5 w-5 animate-spin text-[#637381]"/>) : saved && !dirty && !isPending ? (<>
                         {sync.state === 'ok' ? (<span title={p.profileKey ? 'Verified and synced' : 'Linked (stats are not tracked for this platform)'}>
                             <BadgeCheck className="h-7 w-7 fill-[#006FEE] text-white" aria-label="Verified"/>
                           </span>) : (<span title={sync.note ?? ''}>
@@ -257,8 +261,8 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
                         <button type="button" onClick={() => handleDelete(p)} disabled={busyKey !== null} aria-label={`Remove ${p.name} handle`} className="rounded-lg border border-slate-200 bg-white p-2 text-[#637381] transition hover:border-rose-200 hover:bg-[#FF5630]/10 hover:text-[#B71D18] disabled:opacity-50">
                           <Trash2 className="h-4 w-4"/>
                         </button>
-                      </>) : (<button type="button" onClick={() => void run(p.key, extractHandle(draft, p.prefix))} disabled={!draft.trim() || !dirty || busyKey !== null} className="w-full rounded-lg bg-[#006FEE] px-4 py-1.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0052CC] disabled:cursor-not-allowed disabled:opacity-40">
-                        {needsApproval ? 'Request' : 'Submit'}
+                      </>) : (<button type="button" onClick={() => void run(p.key, extractHandle(draft, p.prefix))} disabled={(!draft.trim() && !isUndo) || !dirty || busyKey !== null} className="w-full rounded-lg bg-[#006FEE] px-4 py-1.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0052CC] disabled:cursor-not-allowed disabled:opacity-40">
+                        {isUndo ? 'Undo' : isPending && !dirty ? 'Requested' : needsApproval ? 'Request' : 'Submit'}
                       </button>)}
                   </div>
                 </div>);

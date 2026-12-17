@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractHandle } from './PlatformHandlesPanel';
+import { extractHandle, shownHandles } from './PlatformHandlesPanel';
 
 const LC = 'https://leetcode.com/u/';
 const CF = 'https://codeforces.com/profile/';
@@ -21,5 +21,17 @@ describe('extractHandle', () => {
         ['@sahil', 'https://github.com/', 'sahil'],
     ])('%s -> %s', (raw, prefix, want) => {
         expect(extractHandle(raw, prefix)).toBe(want);
+    });
+});
+
+describe('shownHandles', () => {
+    it('keeps requested handles in the boxes while they wait for approval', () => {
+        const shown = shownHandles({ leetcode: 'saved_lc' }, { requestedPlatforms: { leetcode: 'saved_lc', github: 'octo' } });
+        expect(shown.github).toBe('octo');
+        expect(shown.leetcode).toBe('saved_lc');
+        expect(shown.kaggle).toBe('');
+    });
+    it('shows the saved handles when nothing is pending', () => {
+        expect(shownHandles({ leetcode: 'saved_lc' }, null).leetcode).toBe('saved_lc');
     });
 });

@@ -232,7 +232,9 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
             await refreshUser();
             await load();
             if (res.changed === false) {
-                setMessage('No changes detected in your platform handles.');
+                setMessage(myChangeRequests[0]?.status === 'pending'
+                    ? 'Pending profile change request cancelled.'
+                    : 'No changes detected in your platform handles.');
             }
             else if (res.pendingApproval && res.request) {
                 setMessage(res.request.approverRole === 'mentor'
