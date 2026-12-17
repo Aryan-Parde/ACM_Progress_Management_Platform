@@ -111,7 +111,7 @@ def create_app(
             await redis.aclose()
 
     app = FastAPI(
-        title="ACM CodeHub API",
+        title="ACM Ascent API",
         version="1.0.0",
         description=(
             "Centralized Competitive Programming Management Platform REST API "

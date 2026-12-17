@@ -8,27 +8,27 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const DAY_MS = 86_400_000;
 const EMPTY_DAY = { total: 0, lc: 0, cf: 0, cc: 0, acm: 0 };
 const SOURCES = [
-    { key: 'lc', label: 'LeetCode', dot: 'bg-amber-400', text: 'text-amber-300', profileKey: 'leetcode' },
-    { key: 'cf', label: 'Codeforces', dot: 'bg-cyan-400', text: 'text-cyan-300', profileKey: 'codeforces' },
-    { key: 'cc', label: 'CodeChef', dot: 'bg-emerald-400', text: 'text-emerald-300', profileKey: 'codechef' },
+    { key: 'lc', label: 'LeetCode', dot: 'bg-[#FFAB00]', text: 'text-[#B76E00]', profileKey: 'leetcode' },
+    { key: 'cf', label: 'Codeforces', dot: 'bg-[#00B8D9]', text: 'text-[#006C9C]', profileKey: 'codeforces' },
+    { key: 'cc', label: 'CodeChef', dot: 'bg-[#006FEE]', text: 'text-[#0052CC]', profileKey: 'codechef' },
 ];
 const DIFFICULTY_STYLE = {
-    Easy: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-    Medium: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-    Hard: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
+    Easy: 'border-blue-200 bg-[#006FEE]/15 text-[#0052CC]',
+    Medium: 'border-amber-200 bg-[#FFAB00]/16 text-[#B76E00]',
+    Hard: 'border-rose-200 bg-[#FF5630]/15 text-[#B71D18]',
 };
 function cfRatingStyle(rating) {
     if (rating < 1200)
-        return 'border-zinc-500/30 bg-zinc-500/10 text-zinc-300';
+        return 'border-slate-200 bg-slate-100 text-[#637381]';
     if (rating < 1400)
-        return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300';
+        return 'border-blue-200 bg-[#006FEE]/15 text-[#0052CC]';
     if (rating < 1600)
-        return 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300';
+        return 'border-sky-200 bg-[#00B8D9]/15 text-[#006C9C]';
     if (rating < 1900)
-        return 'border-blue-500/30 bg-blue-500/10 text-blue-300';
+        return 'border-blue-200 bg-blue-500/15 text-blue-700';
     if (rating < 2100)
-        return 'border-violet-500/30 bg-violet-500/10 text-violet-300';
-    return 'border-rose-500/30 bg-rose-500/10 text-rose-300';
+        return 'border-violet-200 bg-[#8E33FF]/12 text-[#5119B7]';
+    return 'border-rose-200 bg-[#FF5630]/15 text-[#B71D18]';
 }
 function toDateKey(iso) {
     return typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : null;
@@ -49,7 +49,7 @@ function SolvedCount({ solvedTotal, hidden }) {
     if (hidden.size > 0 && solvedTotal === 0)
         return <>solved questions not shared</>;
     return (<>
-      <span className="font-num font-semibold text-white">{solvedTotal}{hidden.size > 0 ? '+' : ''}</span> question
+      <span className="font-num font-bold text-[#1C252E]">{solvedTotal}{hidden.size > 0 ? '+' : ''}</span> question
       {solvedTotal === 1 && hidden.size === 0 ? '' : 's'} solved
     </>);
 }
@@ -135,20 +135,20 @@ function ProblemRow({ item }) {
         : item.rating
             ? { text: String(item.rating), cls: cfRatingStyle(item.rating) }
             : item.status
-                ? { text: item.status, cls: 'border-violet-500/30 bg-violet-500/10 text-violet-300' }
+                ? { text: item.status, cls: 'border-violet-200 bg-[#8E33FF]/12 text-[#5119B7]' }
                 : null;
     return (<li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
-      {item.url ? (<a href={item.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-zinc-100 hover:text-blue-300">
+      {item.url ? (<a href={item.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#1C252E] hover:text-[#0052CC]">
           {item.title}
-          <ExternalLink className="h-3 w-3 text-zinc-500"/>
-        </a>) : (<span className="font-medium text-zinc-100">{item.title}</span>)}
+          <ExternalLink className="h-3 w-3 text-[#919EAB]"/>
+        </a>) : (<span className="font-semibold text-[#1C252E]">{item.title}</span>)}
       {badge && (<span className={`font-num rounded border px-1.5 py-px text-[10px] font-semibold ${badge.cls}`}>
           {badge.text}
         </span>)}
-      {(item.tags ?? []).slice(0, 3).map((t) => (<span key={t} className="rounded bg-zinc-800 px-1.5 py-px text-[10px] text-zinc-400">
+      {(item.tags ?? []).slice(0, 3).map((t) => (<span key={t} className="rounded bg-[#F4F6F8] px-1.5 py-px text-[10px] font-medium text-[#637381]">
           {t}
         </span>))}
-      {(item.lang || solvedAt) && (<span className="ml-auto text-[10px] text-zinc-500">
+      {(item.lang || solvedAt) && (<span className="ml-auto text-[10px] text-[#919EAB]">
           {[item.lang, solvedAt && `Solved ${solvedAt}`].filter(Boolean).join(' · ')}
         </span>)}
     </li>);
@@ -163,18 +163,18 @@ function DetailsModal({ date, activity, solved, hidden, rows, solvedTotal, onClo
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
     }, [onClose]);
-    return createPortal(<div data-day-modal="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={`Questions solved on ${formatLongDate(date)}`} onClick={(e) => e.stopPropagation()} className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border border-blue-500/30 bg-zinc-950 shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-zinc-800 px-5 py-4">
+    return createPortal(<div data-day-modal="" className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C252E]/45 p-4 backdrop-blur-xs" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={`Questions solved on ${formatLongDate(date)}`} onClick={(e) => e.stopPropagation()} className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-2xl border border-slate-200 bg-white shadow-[0_0_2px_0_rgba(145,158,171,0.24),0_20px_40px_-4px_rgba(145,158,171,0.24)]">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200/80 px-5 py-4">
           <div>
-            <h3 className="text-base font-semibold text-white">{formatLongDate(date)}</h3>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              <span className="font-num font-semibold text-zinc-200">{activity.total}</span> submission
+            <h3 className="text-base font-bold text-[#1C252E]">{formatLongDate(date)}</h3>
+            <p className="mt-0.5 text-xs text-[#637381]">
+              <span className="font-num font-bold text-[#1C252E]">{activity.total}</span> submission
               {activity.total === 1 ? '' : 's'} ·{' '}
               <SolvedCount solvedTotal={solvedTotal} hidden={hidden}/>
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white">
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-[#637381] hover:bg-slate-100 hover:text-[#1C252E]">
             <X className="h-4 w-4"/>
           </button>
         </div>
@@ -182,21 +182,21 @@ function DetailsModal({ date, activity, solved, hidden, rows, solvedTotal, onClo
           {rows.map((s) => (<section key={s.key}>
               <div className="flex items-center gap-2">
                 <span className={`h-2 w-2 rounded-full ${s.dot}`}/>
-                <span className={`text-sm font-semibold ${s.text}`}>{s.label}</span>
-                <span className="text-zinc-500">
-                  <span className="font-num text-zinc-300">{hidden.has(s.key) ? '?' : solved[s.key].length}</span> solved ·{' '}
-                  <span className="font-num text-zinc-300">{activity[s.key]}</span> submission
+                <span className={`text-sm font-bold ${s.text}`}>{s.label}</span>
+                <span className="text-[#637381]">
+                  <span className="font-num font-semibold text-[#1C252E]">{hidden.has(s.key) ? '?' : solved[s.key].length}</span> solved ·{' '}
+                  <span className="font-num font-semibold text-[#1C252E]">{activity[s.key]}</span> submission
                   {activity[s.key] === 1 ? '' : 's'}
                 </span>
               </div>
-              {solved[s.key].length > 0 ? (<ul className="mt-1 divide-y divide-zinc-800/70 rounded-md border border-zinc-800 bg-zinc-900/40 px-3">
+              {solved[s.key].length > 0 ? (<ul className="mt-1 divide-y divide-slate-200/70 rounded-xl border border-slate-200 bg-[#F9FAFB] px-3">
                   {solved[s.key].map((item) => (<ProblemRow key={item.id} item={item}/>))}
-                </ul>) : hidden.has(s.key) ? (<p className="mt-1 text-[11px] text-amber-300/80">
+                </ul>) : hidden.has(s.key) ? (<p className="mt-1 text-[11px] text-[#B76E00]">
                   LeetCode isn't sharing which questions these were.{' '}
                   {menteeView
                     ? 'Ask the mentee to turn on "Show recent submissions" in their LeetCode privacy settings, then sync again.'
                     : 'Turn on "Show recent submissions" in your LeetCode privacy settings, then sync again.'}
-                </p>) : (<p className="mt-1 text-[11px] text-zinc-500">No solved questions recorded for this day.</p>)}
+                </p>) : (<p className="mt-1 text-[11px] text-[#919EAB]">No solved questions recorded for this day.</p>)}
             </section>))}
         </div>
       </div>
@@ -210,21 +210,21 @@ export function DayDetails({ date, activity, cpProfile, submissions, onClose, pa
     const solvedTotal = rows.reduce((n, s) => n + solved[s.key].length, 0);
     const hidden = hiddenSolvedSources(activity, solved, cpProfile);
     useEffect(() => setOpen(menteeView), [date, menteeView]);
-    return (<div ref={panelRef} className="mt-2 rounded-lg border border-blue-500/30 bg-blue-500/[0.07] px-3 py-2.5 text-xs">
+    return (<div ref={panelRef} className="mt-2 rounded-xl border border-[#006FEE]/25 bg-[#006FEE]/[0.06] px-3 py-2.5 text-xs">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="text-sm font-semibold text-blue-100">{formatLongDate(date)}</span>
-        <span className="text-zinc-300">
-          <span className="font-num font-semibold text-white">{activity.total}</span> submission
+        <span className="text-sm font-bold text-[#1C252E]">{formatLongDate(date)}</span>
+        <span className="text-[#637381]">
+          <span className="font-num font-bold text-[#1C252E]">{activity.total}</span> submission
           {activity.total === 1 ? '' : 's'}
         </span>
-        <span className="text-zinc-300">
+        <span className="text-[#637381]">
           <SolvedCount solvedTotal={solvedTotal} hidden={hidden}/>
         </span>
         <div className="ml-auto flex items-center gap-1.5">
-          {rows.length > 0 && (<button type="button" onClick={() => setOpen(true)} className="rounded-md border border-blue-500/40 bg-blue-600/20 px-2.5 py-1 text-[11px] font-semibold text-blue-200 transition hover:bg-blue-600/35">
+          {rows.length > 0 && (<button type="button" onClick={() => setOpen(true)} className="rounded-lg bg-[#006FEE] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#0052CC]">
               View details
             </button>)}
-          <button type="button" onClick={onClose} aria-label="Close day details" className="rounded p-0.5 text-zinc-400 hover:text-white">
+          <button type="button" onClick={onClose} aria-label="Close day details" className="rounded p-0.5 text-[#637381] hover:text-[#1C252E]">
             <X className="h-3.5 w-3.5"/>
           </button>
         </div>
@@ -232,8 +232,8 @@ export function DayDetails({ date, activity, cpProfile, submissions, onClose, pa
       {open && rows.length > 0 && typeof document !== 'undefined' && (<DetailsModal date={date} activity={activity} solved={solved} hidden={hidden} rows={rows} solvedTotal={solvedTotal} menteeView={menteeView} onClose={() => setOpen(false)}/>)}
     </div>);
 }
-// Blue scale, darkest = fewest submissions.
-const SWATCHES = ['bg-zinc-800/80', 'bg-blue-900', 'bg-blue-700', 'bg-blue-500', 'bg-blue-300'];
+// Blue scale, lightest = fewest submissions.
+const SWATCHES = ['bg-slate-200/80', 'bg-[#BFDBFE]', 'bg-[#60A5FA]', 'bg-[#006FEE]', 'bg-[#0052CC]'];
 function swatchFor(count) {
     if (count <= 0)
         return SWATCHES[0];
@@ -264,7 +264,7 @@ function longestRun(indices) {
     return best;
 }
 function InfoTip({ text }) {
-    return (<span title={text} className="text-zinc-500 transition hover:text-zinc-300">
+    return (<span title={text} className="text-[#919EAB] transition hover:text-[#1C252E]">
       <Info className="h-4 w-4"/>
     </span>);
 }
@@ -307,15 +307,15 @@ export function activityTotals(cpProfile, contests) {
 }
 /** Shown under the heatmap so it's clear what each platform contributed. */
 function PlatformTotals({ cpProfile, totals }) {
-    return (<div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-500">
+    return (<div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#637381]">
       {SOURCES.map((s) => {
             const p = cpProfile?.[s.profileKey];
             const note = !p ? 'not synced' : p.syncStatus === 'error' ? 'last sync failed' : null;
             return (<span key={s.key} className="inline-flex items-center gap-1.5" title={p?.lastError ?? ''}>
             <span className={`h-2 w-2 rounded-full ${s.dot}`}/>
             {s.label}
-            <span className="font-num text-zinc-300">{totals[s.key]}</span>
-            {note && <span className={p ? 'text-rose-400' : 'text-zinc-600'}>({note})</span>}
+            <span className="font-num font-semibold text-[#1C252E]">{totals[s.key]}</span>
+            {note && <span className={p ? 'text-[#B71D18]' : 'text-[#919EAB]'}>({note})</span>}
           </span>);
         })}
     </div>);
@@ -393,9 +393,9 @@ export function CodingActivityOverview({ cpProfile, contests, submissions, mente
           <InfoTip text="Problems solved on LeetCode + Codeforces + CodeChef (from your last sync)."/>
         </div>
         <div className="flex flex-1 flex-col items-center justify-center pb-2 text-center">
-          <p className="text-sm font-medium text-zinc-400">Questions Solved</p>
-          <p className="font-num mt-1 text-4xl font-extrabold text-white">{totalSolved}</p>
-          <p className="font-num mt-2 text-[11px] text-zinc-500">
+          <p className="text-sm font-semibold text-[#637381]">Questions Solved</p>
+          <p className="font-num mt-1 text-4xl font-extrabold text-[#1C252E]">{totalSolved}</p>
+          <p className="font-num mt-2 text-[11px] text-[#919EAB]">
             LC {cpProfile?.leetcode?.totalSolved ?? 0} · CF {cpProfile?.codeforces?.solvedCount ?? 0} · CC{' '}
             {cpProfile?.codechef?.solvedCount ?? 0}
           </p>
@@ -408,30 +408,30 @@ export function CodingActivityOverview({ cpProfile, contests, submissions, mente
           <InfoTip text="All-time days with at least one submission on any connected platform."/>
         </div>
         <div className="flex flex-1 flex-col items-center justify-center pb-2 text-center">
-          <p className="text-sm font-medium text-zinc-400">Active Days</p>
-          <p className="font-num mt-1 text-4xl font-extrabold text-white">{activeIdx.length}</p>
-          <p className="mt-2 text-[11px] text-zinc-500">across all platforms</p>
+          <p className="text-sm font-semibold text-[#637381]">Active Days</p>
+          <p className="font-num mt-1 text-4xl font-extrabold text-[#1C252E]">{activeIdx.length}</p>
+          <p className="mt-2 text-[11px] text-[#919EAB]">across all platforms</p>
         </div>
       </GlimpseCard>
       </>)}
 
       {/* Combined heatmap */}
       <GlimpseCard wrapperClassName="h-full md:col-span-2 xl:col-span-1" className="h-full p-4">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-zinc-400">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#637381]">
           <span>
-            Submissions <strong className="font-num text-sm text-white">{rangeSubmissions}</strong>
+            Submissions <strong className="font-num text-sm text-[#1C252E]">{rangeSubmissions}</strong>
           </span>
           <span>
-            Max.Streak <strong className="font-num text-sm text-white">{rangeMaxStreak}</strong>
+            Max.Streak <strong className="font-num text-sm text-[#1C252E]">{rangeMaxStreak}</strong>
           </span>
           <span>
-            Current.Streak <strong className="font-num text-sm text-white">{currentStreak}</strong>
+            Current.Streak <strong className="font-num text-sm text-[#1C252E]">{currentStreak}</strong>
           </span>
           <div className="ml-auto flex items-center gap-2">
             <select value={range} onChange={(e) => {
             setRange(e.target.value);
             setSelected(null);
-        }} aria-label="Heatmap period" className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 focus:border-blue-500 focus:outline-none">
+        }} aria-label="Heatmap period" className="rounded-lg border border-slate-200 bg-[#F9FAFB] px-2.5 py-1 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
               <option value="current">Current</option>
               {years.map((y) => (<option key={y} value={String(y)}>
                   {y}
@@ -441,7 +441,7 @@ export function CodingActivityOverview({ cpProfile, contests, submissions, mente
             const el = scrollRef.current;
             if (el)
                 el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' });
-        }} aria-label="Scroll to latest" className="rounded p-1 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200">
+        }} aria-label="Scroll to latest" className="rounded p-1 text-[#637381] transition hover:bg-slate-100 hover:text-[#1C252E]">
               <ChevronsRight className="h-4 w-4"/>
             </button>
             <InfoTip text="Combined daily submissions from LeetCode, CodeChef and Codeforces. Click a day to see its breakdown. Press Sync to refresh."/>
@@ -451,13 +451,13 @@ export function CodingActivityOverview({ cpProfile, contests, submissions, mente
 
         {hover &&
             typeof document !== 'undefined' &&
-            createPortal(<div role="tooltip" style={{ left: hover.x, top: hover.y - 8 }} className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-blue-500/40 bg-zinc-950 px-2.5 py-1.5 text-center text-xs shadow-lg">
-              <span className="font-num font-semibold text-white">{hover.total}</span>
-              <span className="text-zinc-300"> submission{hover.total === 1 ? '' : 's'}</span>
-              <span className="block text-[10px] text-zinc-500">{formatLongDate(hover.date)}</span>
+            createPortal(<div role="tooltip" style={{ left: hover.x, top: hover.y - 8 }} className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-slate-200 bg-[#141A21] px-2.5 py-1.5 text-center text-xs text-white shadow-lg">
+              <span className="font-num font-bold text-[#60A5FA]">{hover.total}</span>
+              <span className="text-slate-200"> submission{hover.total === 1 ? '' : 's'}</span>
+              <span className="block text-[10px] text-[#919EAB]">{formatLongDate(hover.date)}</span>
             </div>, document.body)}
 
-        <div ref={scrollRef} onScroll={() => setHover(null)} className="mt-3 overflow-x-auto pb-2 [scrollbar-color:#3f3f46_transparent] [scrollbar-width:thin]">
+        <div ref={scrollRef} onScroll={() => setHover(null)} className="mt-3 overflow-x-auto pb-2 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
           <div className="inline-flex min-w-max items-start gap-2">
             {months.map((m) => (<div key={m.ym} className="flex flex-col items-center">
                 <div className="grid grid-flow-col grid-rows-7 gap-[3px]">
@@ -469,15 +469,15 @@ export function CodingActivityOverview({ cpProfile, contests, submissions, mente
                 const r = e.currentTarget.getBoundingClientRect();
                 setHover({ date: d.date, total: d.activity.total, x: r.left + r.width / 2, y: r.top });
             }} onMouseLeave={() => setHover(null)} aria-label={`${formatLongDate(d.date)}: ${d.activity.total} submissions`} className={`h-3 w-3 rounded-[3px] transition focus:outline-none ${swatchFor(d.activity.total)} ${selected === d.date
-                ? 'ring-2 ring-white'
-                : 'hover:ring-1 hover:ring-white/50'}`}/>))}
+                ? 'ring-2 ring-[#1C252E]'
+                : 'hover:ring-1 hover:ring-[#006FEE]'}`}/>))}
                 </div>
-                <span className="mt-1.5 text-[11px] text-zinc-400">{m.label}</span>
+                <span className="mt-1.5 text-[11px] font-medium text-[#637381]">{m.label}</span>
               </div>))}
           </div>
         </div>
 
-        {selectedActivity ? (<DayDetails date={selected} activity={selectedActivity} cpProfile={cpProfile} submissions={submissions} onClose={() => setSelected(null)} panelRef={detailsRef} menteeView={menteeView}/>) : (<div className="mt-2 flex items-center justify-end gap-1.5 text-[11px] text-zinc-500">
+        {selectedActivity ? (<DayDetails date={selected} activity={selectedActivity} cpProfile={cpProfile} submissions={submissions} onClose={() => setSelected(null)} panelRef={detailsRef} menteeView={menteeView}/>) : (<div className="mt-2 flex items-center justify-end gap-1.5 text-[11px] text-[#637381]">
             <span>Less</span>
             {SWATCHES.map((s) => (<span key={s} className={`h-[10px] w-[10px] rounded-[2.5px] ${s}`}/>))}
             <span>More</span>

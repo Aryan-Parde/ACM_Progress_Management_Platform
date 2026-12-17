@@ -102,7 +102,7 @@ export function SearchableSelect({
     return (
         <div ref={containerRef} className={`relative ${className}`}>
             <div className="relative flex items-center">
-                <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-zinc-500" />
+                <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#919EAB]" />
                 <input
                     type="text"
                     role="combobox"
@@ -119,14 +119,14 @@ export function SearchableSelect({
                         if (!open) setOpen(true);
                     }}
                     onKeyDown={handleKeyDown}
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 py-2 pl-8 pr-14 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-500/60 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-8 pr-14 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"
                 />
                 {open && query && (
                     <button
                         type="button"
                         aria-label="Clear search"
                         onClick={() => setQuery('')}
-                        className="absolute right-8 rounded p-0.5 text-zinc-500 hover:text-zinc-200"
+                        className="absolute right-8 rounded p-0.5 text-[#919EAB] hover:text-[#1C252E]"
                     >
                         <X className="h-3.5 w-3.5" />
                     </button>
@@ -138,7 +138,7 @@ export function SearchableSelect({
                         setOpen((prev) => !prev);
                         setQuery('');
                     }}
-                    className="absolute right-2 rounded p-1 text-zinc-400 hover:text-zinc-200"
+                    className="absolute right-2 rounded p-1 text-[#637381] hover:text-[#1C252E]"
                 >
                     <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
                 </button>
@@ -154,10 +154,10 @@ export function SearchableSelect({
                         left: `${coords.left}px`,
                         width: `${coords.width}px`,
                     }}
-                    className="z-[9999] max-h-64 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-950 py-1 shadow-2xl"
+                    className="z-[9999] max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-[0_0_2px_0_rgba(145,158,171,0.24),0_20px_40px_-4px_rgba(145,158,171,0.24)]"
                 >
                     {filteredOptions.length === 0 ? (
-                        <div className="px-3 py-2 text-xs text-zinc-500">{emptyMessage}</div>
+                        <div className="px-3 py-2 text-xs text-[#919EAB]">{emptyMessage}</div>
                     ) : (
                         filteredOptions.map((opt, idx) => {
                             const isSelected = opt.value === value;
@@ -172,15 +172,15 @@ export function SearchableSelect({
                                     onClick={() => handleSelect(opt)}
                                     className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition ${
                                         isSelected
-                                            ? 'bg-cyan-500/15 text-cyan-200'
+                                            ? 'bg-[#006FEE]/12 font-semibold text-[#0052CC]'
                                             : isHighlighted
-                                                ? 'bg-zinc-900 text-zinc-100'
-                                                : 'text-zinc-300 hover:bg-zinc-900'
+                                                ? 'bg-[#F4F6F8] text-[#1C252E]'
+                                                : 'text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]'
                                     }`}
                                 >
                                     <span className="truncate font-medium">{opt.label}</span>
                                     {opt.sublabel && (
-                                        <span className="shrink-0 text-[11px] text-zinc-500">
+                                        <span className="shrink-0 text-[11px] text-[#919EAB]">
                                             {opt.sublabel}
                                         </span>
                                     )}

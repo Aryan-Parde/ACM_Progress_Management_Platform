@@ -306,7 +306,7 @@ export function CoreDashboardPage({ tab }) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'acm-codehub-club-report.csv';
+        a.download = 'acm-ascent-club-report.csv';
         a.click();
         URL.revokeObjectURL(url);
     };
@@ -328,36 +328,36 @@ export function CoreDashboardPage({ tab }) {
         await loadAll();
     };
     if (!club) {
-        return (<div className="py-12 text-center text-sm text-zinc-400">
+        return (<div className="py-12 text-center text-sm text-[#637381]">
         Loading ACM Core console...
       </div>);
     }
     return (<div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="text-2xl font-bold text-[#1C252E]">
             ACM Core Command Center
           </h1>
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-[#637381]">
             Club-wide administration, mentor hierarchy, scoring, and audit logs.
           </p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => void handleSyncClub()} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-500">
+          <button onClick={() => void handleSyncClub()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
             <RefreshCw className="h-3.5 w-3.5"/>
             Sync All Members
           </button>
-          <button onClick={() => void handleExportClubCsv()} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900">
-            <Download className="h-3.5 w-3.5"/>
+          <button onClick={() => void handleExportClubCsv()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
+            <Download className="h-3.5 w-3.5 text-[#006FEE]"/>
             Export Club CSV
           </button>
         </div>
       </div>
 
-      {message && (<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+      {message && (<div className="rounded-xl border border-[#006FEE]/25 bg-[#006FEE]/10 px-4 py-2.5 text-sm font-medium text-[#0052CC]">
           {message}
         </div>)}
-      {error && (<div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+      {error && (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-2.5 text-sm font-medium text-[#B71D18]">
           {error}
         </div>)}
 
@@ -378,22 +378,24 @@ export function CoreDashboardPage({ tab }) {
           </div>
 
           <GlimpseCard delayMs={0} className="p-5">
-            <h2 className="mb-4 text-base font-semibold text-white">
+            <h2 className="mb-4 text-base font-semibold text-[#1C252E]">
               Mentor-wise Group Performance
             </h2>
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={club.mentorAnalytics}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272a"/>
-                  <XAxis dataKey="mentorName" stroke="#a1a1aa" fontSize={12}/>
-                  <YAxis stroke="#a1a1aa" fontSize={12}/>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--minimals-chart-grid)"/>
+                  <XAxis dataKey="mentorName" stroke="var(--minimals-chart-axis)" fontSize={12}/>
+                  <YAxis stroke="var(--minimals-chart-axis)" fontSize={12}/>
                   <Tooltip contentStyle={{
-                backgroundColor: '#09090b',
-                borderColor: '#27272a',
+                backgroundColor: 'var(--minimals-tooltip-bg)',
+                borderColor: 'var(--minimals-tooltip-border)',
+                borderRadius: '12px',
+                color: 'var(--minimals-ink)',
             }}/>
                   <Legend />
-                  <Bar dataKey="avgProblemsSolved" name="Avg Solved" fill="#22d3ee" radius={[4, 4, 0, 0]}/>
-                  <Bar dataKey="avgAcmScore" name="Avg ACM Score" fill="#34d399" radius={[4, 4, 0, 0]}/>
+                  <Bar dataKey="avgProblemsSolved" name="Avg Solved" fill="#00B8D9" radius={[6, 6, 0, 0]}/>
+                  <Bar dataKey="avgAcmScore" name="Avg ACM Score" fill="#006FEE" radius={[6, 6, 0, 0]}/>
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -404,41 +406,41 @@ export function CoreDashboardPage({ tab }) {
           <GlimpseCard delayMs={0} className="p-5">
             <form onSubmit={handleInviteUser}>
             <div className="mb-3 flex items-center gap-2">
-              <UserPlus className="h-4 w-4 text-cyan-400"/>
-              <h2 className="text-base font-semibold text-white">
+              <UserPlus className="h-4 w-4 text-[#006FEE]"/>
+              <h2 className="text-base font-semibold text-[#1C252E]">
                 Invite Member or Create Mentor
               </h2>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-              <input required placeholder="Full Name" value={newName} onChange={(e) => setNewName(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
-              <input required type="email" placeholder="College Email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
-              <input required placeholder="Branch" value={newBranch} onChange={(e) => setNewBranch(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
-              <input required placeholder="Academic Year" value={newYear} onChange={(e) => setNewYear(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
-              <select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
+              <input required placeholder="Full Name" value={newName} onChange={(e) => setNewName(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+              <input required type="email" placeholder="College Email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+              <input required placeholder="Branch" value={newBranch} onChange={(e) => setNewBranch(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+              <input required placeholder="Academic Year" value={newYear} onChange={(e) => setNewYear(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+              <select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
                 <option value="member">Member</option>
                 <option value="mentor">Mentor</option>
               </select>
               {newRole === 'member' && (<>
-                  <select value={newMembershipType} onChange={(e) => setNewMembershipType(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
+                  <select value={newMembershipType} onChange={(e) => setNewMembershipType(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
                     <option value="official">Official Member (Mentee)</option>
                     <option value="unofficial">Unofficial / Basic Member</option>
                   </select>
-                  <select value={newMentorId} onChange={(e) => setNewMentorId(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
+                  <select value={newMentorId} onChange={(e) => setNewMentorId(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
                     <option value="">No Mentor Assigned</option>
                     {mentors.map((m) => (<option key={m.id} value={m.id}>
                         {m.name}
                       </option>))}
                   </select>
                 </>)}
-              <input type="text" placeholder="Temp Password (optional)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
+              <input type="text" placeholder="Temp Password (optional)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
             </div>
-            <button type="submit" className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500">
+            <button type="submit" className="mt-3 rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
               {newPassword.trim() ? 'Create with Temp Password' : 'Generate Verified Invite'}
             </button>
-            {lastInviteToken && (<p className="mt-2 font-mono text-xs text-amber-300">
+            {lastInviteToken && (<p className="mt-2 font-mono text-xs font-semibold text-[#B76E00]">
                 Invite Token: {lastInviteToken}
               </p>)}
-            {lastTempPassword && (<p className="mt-2 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 font-mono text-xs text-amber-200">
+            {lastTempPassword && (<p className="mt-2 rounded-lg border border-[#FFAB00]/30 bg-[#FFAB00]/12 px-3 py-2 font-mono text-xs text-[#B76E00]">
                 Temp Password for {lastTempPassword.email}: <strong>{lastTempPassword.password}</strong> (share privately; user must change on login)
               </p>)}
             </form>
@@ -446,20 +448,20 @@ export function CoreDashboardPage({ tab }) {
 
           <GlimpseCard delayMs={300} className="p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-white">
+              <h2 className="text-base font-semibold text-[#1C252E]">
                 All Club Members
               </h2>
-              <div className="flex gap-1.5 rounded-lg bg-zinc-900 p-1 text-xs">
+              <div className="flex gap-1.5 rounded-lg bg-[#F4F6F8] p-1 text-xs">
                 {[['all', 'All'], ['official', 'Official (Mentees)'], ['unofficial', 'Unofficial']].map(([val, label]) => (<button key={val} type="button" onClick={() => setTierFilter(val)} className={`rounded-md px-2.5 py-1 font-medium transition ${tierFilter === val
-            ? 'bg-cyan-500 text-zinc-950'
-            : 'text-zinc-400 hover:text-zinc-200'}`}>
+            ? 'bg-[#1C252E] text-white'
+            : 'text-[#637381] hover:text-[#1C252E]'}`}>
                     {label}
                   </button>))}
               </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
+                <thead className="border-b border-slate-200 text-xs uppercase text-[#637381]">
                   <tr>
                     <th className="pb-2.5 pr-4">Name</th>
                     <th className="pb-2.5 pr-4">Email</th>
@@ -470,7 +472,7 @@ export function CoreDashboardPage({ tab }) {
                     <th className="pb-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/70">
+                <tbody className="divide-y divide-slate-200/70">
                   {members
             .filter((m) => {
             const tier = m.membershipType ?? (m.mentorId ? 'official' : 'unofficial');
@@ -478,25 +480,25 @@ export function CoreDashboardPage({ tab }) {
         })
             .map((m) => {
             const tier = m.membershipType ?? (m.mentorId ? 'official' : 'unofficial');
-            return (<tr key={m.id}>
-                      <td className="py-3 pr-4 font-medium text-zinc-100">
+            return (<tr key={m.id} className="hover:bg-[#F9FAFB]">
+                      <td className="py-3 pr-4 font-medium text-[#1C252E]">
                         {m.name}
                       </td>
-                      <td className="py-3 pr-4 text-xs text-zinc-400">
+                      <td className="py-3 pr-4 text-xs text-[#637381]">
                         {m.email}
                       </td>
                       <td className="py-3 pr-4">
-                        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${tier === 'official'
-                    ? 'bg-cyan-500/15 text-cyan-300'
-                    : 'bg-zinc-800 text-zinc-400'}`}>
+                        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${tier === 'official'
+                    ? 'bg-[#006FEE]/15 text-[#0052CC]'
+                    : 'bg-slate-200/80 text-[#637381]'}`}>
                           {tier === 'official' ? 'Official' : 'Unofficial'}
                         </span>
                       </td>
-                      <td className="py-3 pr-4 text-xs text-zinc-300">
+                      <td className="py-3 pr-4 text-xs text-[#637381]">
                         {m.branch} ·{' '}
                         <span className="font-num">{m.academicYear}</span>
                       </td>
-                      <td className="py-3 pr-4 text-xs text-cyan-300">
+                      <td className="py-3 pr-4 text-xs font-medium text-[#006C9C]">
                         {mentors.find((mt) => mt.id === m.mentorId)?.name ??
                     'Unassigned'}
                       </td>
@@ -505,16 +507,16 @@ export function CoreDashboardPage({ tab }) {
                       </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex flex-wrap justify-end gap-1.5">
-                          {m.status === 'invited' && (<button onClick={() => void handleResendInvite(m)} className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-300 hover:bg-amber-500/20">
+                          {m.status === 'invited' && (<button onClick={() => void handleResendInvite(m)} className="rounded-lg border border-[#FFAB00]/30 bg-[#FFAB00]/12 px-2 py-1 text-xs font-medium text-[#B76E00] hover:bg-[#FFAB00]/20">
                               Resend Invite
                             </button>)}
-                          <button onClick={() => void handleResetPassword(m)} className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-xs text-cyan-300 hover:bg-cyan-500/20">
+                          <button onClick={() => void handleResetPassword(m)} className="rounded-lg border border-[#00B8D9]/30 bg-[#00B8D9]/12 px-2 py-1 text-xs font-medium text-[#006C9C] hover:bg-[#00B8D9]/20">
                             Reset Password
                           </button>
-                          <button onClick={() => void handlePromote(m.id)} className="rounded border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-xs text-indigo-300 hover:bg-indigo-500/20">
+                          <button onClick={() => void handlePromote(m.id)} className="rounded-lg border border-[#8E33FF]/30 bg-[#8E33FF]/12 px-2 py-1 text-xs font-medium text-[#5119B7] hover:bg-[#8E33FF]/20">
                             Promote
                           </button>
-                          <button onClick={() => void handleToggleStatus(m)} className="rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800">
+                          <button onClick={() => void handleToggleStatus(m)} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]">
                             {m.status === 'active' ? 'Deactivate' : 'Activate'}
                           </button>
                         </div>
@@ -532,14 +534,14 @@ export function CoreDashboardPage({ tab }) {
             <form onSubmit={handleAssignMentor}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-semibold text-white">
+                  <h2 className="text-base font-semibold text-[#1C252E]">
                     Assign / Reassign Member to Mentor
                   </h2>
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-[#637381]">
                     Type to search or use the dropdown to assign any 1st-year mentee or member to any available mentor.
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 p-1 text-xs">
+                <div className="flex items-center gap-1.5 rounded-lg bg-[#F4F6F8] p-1 text-xs">
                   {[
                     { key: 'all', label: 'All Members' },
                     { key: '1st-year', label: '1st Year Mentees' },
@@ -559,10 +561,10 @@ export function CoreDashboardPage({ tab }) {
                           setAssignMemberId(nextList[0].id);
                         }
                       }}
-                      className={`rounded-md px-2.5 py-1 transition ${
+                      className={`rounded-md px-2.5 py-1 font-medium transition ${
                         memberFilter === f.key
-                          ? 'bg-cyan-500/20 text-cyan-200'
-                          : 'text-zinc-400 hover:text-zinc-200'
+                          ? 'bg-[#1C252E] text-white'
+                          : 'text-[#637381] hover:text-[#1C252E]'
                       }`}
                     >
                       {f.label}
@@ -589,13 +591,13 @@ export function CoreDashboardPage({ tab }) {
                   value={assignReason}
                   onChange={(e) => setAssignReason(e.target.value)}
                   placeholder="Reason for assignment"
-                  className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-cyan-500/60 focus:outline-none"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"
                 />
               </div>
               <button
                 type="submit"
                 disabled={!assignMemberId || !assignMentorId}
-                className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50"
+                className="mt-3 rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50"
               >
                 Update Assignment (Preserve History)
               </button>
@@ -603,15 +605,15 @@ export function CoreDashboardPage({ tab }) {
           </GlimpseCard>
 
           <GlimpseCard delayMs={150} className="p-5">
-            <h2 className="mb-1 text-base font-semibold text-white">
+            <h2 className="mb-1 text-base font-semibold text-[#1C252E]">
               Role Management (Member ↔ Mentor)
             </h2>
-            <p className="mb-4 text-xs text-zinc-400">
+            <p className="mb-4 text-xs text-[#637381]">
               Promote any member to Mentor, or demote a Mentor back to Member (assigned mentees will become unassigned).
             </p>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4">
-                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-emerald-300">
+              <div className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-4">
+                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#0052CC]">
                   <UserCheck className="h-4 w-4" />
                   Promote Member → Mentor
                 </div>
@@ -627,15 +629,15 @@ export function CoreDashboardPage({ tab }) {
                     type="button"
                     disabled={!rolePromoteMemberId}
                     onClick={() => void handlePromote(rolePromoteMemberId)}
-                    className="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                    className="shrink-0 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50"
                   >
                     Promote to Mentor
                   </button>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4">
-                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-amber-300">
+              <div className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-4">
+                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#B76E00]">
                   <UserMinus className="h-4 w-4" />
                   Demote Mentor → Member
                 </div>
@@ -651,7 +653,7 @@ export function CoreDashboardPage({ tab }) {
                     type="button"
                     disabled={!roleDemoteMentorId}
                     onClick={() => void handleDemote(roleDemoteMentorId)}
-                    className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-50"
+                    className="shrink-0 rounded-lg border border-[#FFAB00]/40 bg-[#FFAB00]/15 px-3.5 py-2 text-xs font-semibold text-[#B76E00] transition hover:bg-[#FFAB00]/25 disabled:opacity-50"
                   >
                     Demote to Member
                   </button>
@@ -663,21 +665,21 @@ export function CoreDashboardPage({ tab }) {
           {rotation && (<GlimpseCard delayMs={300} className="p-5">
               <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold text-white">
+                  <h2 className="text-base font-semibold text-[#1C252E]">
                     Daily Mentor POTD Turn Rotation
                   </h2>
-                  <p className="mt-1 text-xs text-zinc-400">
+                  <p className="mt-1 text-xs text-[#637381]">
                     Drag cards or use arrows to reorder the rotation sequence. Mentors rotate daily from the anchor date to post one shared POTD.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-2 text-xs text-zinc-400">
+                  <label className="flex items-center gap-2 text-xs text-[#637381]">
                     <span>Anchor Date:</span>
                     <input
                       type="date"
                       value={draftAnchorDate}
                       onChange={(e) => setDraftAnchorDate(e.target.value)}
-                      className="rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-num text-xs text-zinc-100 focus:border-cyan-500/60 focus:outline-none"
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-num text-xs text-[#1C252E] focus:border-[#006FEE] focus:outline-none"
                     />
                   </label>
                   {rotationDirty && (
@@ -687,7 +689,7 @@ export function CoreDashboardPage({ tab }) {
                         setDraftMentorOrder(rotation.mentorOrder ?? []);
                         setDraftAnchorDate(rotation.anchorDate ?? '');
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       Reset
@@ -697,7 +699,7 @@ export function CoreDashboardPage({ tab }) {
                     type="button"
                     onClick={() => void handleSaveRotation()}
                     disabled={!rotationDirty}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#006FEE] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-40"
                   >
                     <Save className="h-3.5 w-3.5" />
                     Save Sequence
@@ -742,22 +744,22 @@ export function CoreDashboardPage({ tab }) {
                       }}
                       className={`inline-flex cursor-grab select-none items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition active:cursor-grabbing ${
                         isDropTarget
-                          ? 'scale-105 border-cyan-400 bg-cyan-500/25 text-white ring-2 ring-cyan-400/60'
+                          ? 'scale-105 border-[#006FEE] bg-[#006FEE]/20 text-[#1C252E] ring-2 ring-[#006FEE]/50'
                           : isDragging
-                            ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200 opacity-40'
-                            : 'border-cyan-500/30 bg-cyan-500/10 text-cyan-200'
+                            ? 'border-[#006FEE]/40 bg-[#006FEE]/10 text-[#0052CC] opacity-40'
+                            : 'border-[#006FEE]/30 bg-[#006FEE]/10 text-[#0052CC]'
                       }`}
                     >
-                      <GripVertical className="h-3.5 w-3.5 shrink-0 text-cyan-400/70" />
-                      <span className="text-cyan-400">Day {idx + 1}:</span>
-                      <span>{mName}</span>
-                      <div className="ml-1 inline-flex items-center gap-0.5 border-l border-cyan-500/20 pl-1.5">
+                      <GripVertical className="h-3.5 w-3.5 shrink-0 text-[#006FEE]" />
+                      <span className="font-semibold text-[#006FEE]">Day {idx + 1}:</span>
+                      <span className="font-semibold text-[#1C252E]">{mName}</span>
+                      <div className="ml-1 inline-flex items-center gap-0.5 border-l border-[#006FEE]/20 pl-1.5">
                         <button
                           type="button"
                           title="Move earlier"
                           disabled={idx === 0}
                           onClick={() => moveRotationItem(idx, idx - 1)}
-                          className="rounded p-0.5 text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-30"
+                          className="rounded p-0.5 text-[#0052CC] hover:bg-[#006FEE]/20 disabled:opacity-30"
                         >
                           <ArrowLeft className="h-3 w-3" />
                         </button>
@@ -766,7 +768,7 @@ export function CoreDashboardPage({ tab }) {
                           title="Move later"
                           disabled={idx === draftMentorOrder.length - 1}
                           onClick={() => moveRotationItem(idx, idx + 1)}
-                          className="rounded p-0.5 text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-30"
+                          className="rounded p-0.5 text-[#0052CC] hover:bg-[#006FEE]/20 disabled:opacity-30"
                         >
                           <ArrowRight className="h-3 w-3" />
                         </button>
@@ -775,7 +777,7 @@ export function CoreDashboardPage({ tab }) {
                           title="Remove from rotation"
                           disabled={draftMentorOrder.length <= 1}
                           onClick={() => setDraftMentorOrder((prev) => prev.filter((id) => id !== mId))}
-                          className="rounded p-0.5 text-zinc-400 hover:bg-rose-500/20 hover:text-rose-300 disabled:opacity-30"
+                          className="rounded p-0.5 text-[#637381] hover:bg-[#FF5630]/15 hover:text-[#B71D18] disabled:opacity-30"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -793,20 +795,20 @@ export function CoreDashboardPage({ tab }) {
                             if (nextOrder.length === 0)
                                 return;
                             setDraftMentorOrder(nextOrder);
-                        }} className={`rounded-md border px-2.5 py-1 text-xs ${included
-                            ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                            : 'border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200'}`}>
+                        }} className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${included
+                            ? 'border-[#006FEE]/30 bg-[#006FEE]/12 text-[#0052CC]'
+                            : 'border-slate-200 bg-white text-[#637381] hover:text-[#1C252E]'}`}>
                       {included ? `✓ ${mt.name}` : `+ Add ${mt.name}`}
                     </button>);
                 })}
               </div>
 
-              <div className="mt-5 border-t border-zinc-800/80 pt-4">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              <div className="mt-5 border-t border-slate-200 pt-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#637381]">
                   Sequence Change History
                 </h3>
                 {rotationHistory.length === 0 ? (
-                  <p className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-3 text-center text-xs text-zinc-500">
+                  <p className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3 py-3 text-center text-xs text-[#919EAB]">
                     No rotation sequence changes recorded yet.
                   </p>
                 ) : (
@@ -816,24 +818,24 @@ export function CoreDashboardPage({ tab }) {
                         (id, i) => `${i + 1}. ${mentors.find((m) => m.id === id)?.name ?? id}`,
                       );
                       return (
-                        <div key={rh.id} className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
+                        <div key={rh.id} className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3 py-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-zinc-200">
+                            <span className="text-[#1C252E]">
                               Updated by{' '}
-                              <span className="font-medium text-cyan-300">
+                              <span className="font-semibold text-[#0052CC]">
                                 {rh.changedByName ?? rh.changedBy}
                               </span>
                               {rh.previousAnchorDate !== rh.newAnchorDate && (
-                                <span className="ml-2 text-zinc-400">
+                                <span className="ml-2 text-[#637381]">
                                   (Anchor: {rh.previousAnchorDate} → {rh.newAnchorDate})
                                 </span>
                               )}
                             </span>
-                            <span className="font-num text-zinc-500">
+                            <span className="font-num text-[#919EAB]">
                               {(rh.changedAt ?? '').slice(0, 16).replace('T', ' ')}
                             </span>
                           </div>
-                          <div className="mt-1 text-[11px] text-zinc-400">
+                          <div className="mt-1 text-[11px] text-[#637381]">
                             {newOrderNames.join(' → ')}
                           </div>
                         </div>
@@ -845,11 +847,11 @@ export function CoreDashboardPage({ tab }) {
             </GlimpseCard>)}
 
           <GlimpseCard delayMs={600} className="p-5">
-            <h2 className="mb-3 text-base font-semibold text-white">
+            <h2 className="mb-3 text-base font-semibold text-[#1C252E]">
               Assignment History Log
             </h2>
             {history.length === 0 ? (
-              <p className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-4 text-center text-xs text-zinc-500">
+              <p className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3 py-4 text-center text-xs text-[#919EAB]">
                 No assignment changes recorded yet.
               </p>
             ) : (
@@ -866,15 +868,15 @@ export function CoreDashboardPage({ tab }) {
                     ? (mentors.find((mt) => mt.id === h.newMentorId)?.name ?? h.newMentorId)
                     : 'unassigned';
                   return (
-                    <div key={h.id} className="flex flex-wrap items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
+                    <div key={h.id} className="flex flex-wrap items-center justify-between rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3 py-2 text-[#1C252E]">
                       <span>
-                        <span className="font-mono text-cyan-300">{memberName}</span>{' '}
+                        <span className="font-mono font-semibold text-[#006C9C]">{memberName}</span>{' '}
                         moved from{' '}
-                        <span className="text-zinc-400">{prevName}</span>{' '}
-                        → <span className="text-emerald-300">{nextName}</span>{' '}
-                        ({h.reason})
+                        <span className="text-[#637381]">{prevName}</span>{' '}
+                        → <span className="font-semibold text-[#0052CC]">{nextName}</span>{' '}
+                        <span className="text-[#637381]">({h.reason})</span>
                       </span>
-                      <span className="font-num text-zinc-500">
+                      <span className="font-num text-[#919EAB]">
                         {h.changedAt.slice(0, 10)}
                       </span>
                     </div>
@@ -888,15 +890,15 @@ export function CoreDashboardPage({ tab }) {
       {tab === 'batches' && settings && (<div className="space-y-6">
           <GlimpseCard delayMs={0} className="p-5">
             <form onSubmit={handleCreateBatch}>
-            <h2 className="mb-3 text-base font-semibold text-white">
+            <h2 className="mb-3 text-base font-semibold text-[#1C252E]">
               Start New Academic Semester / Batch
             </h2>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              <input required placeholder="Batch Name (e.g. Spring 2027)" value={batchName} onChange={(e) => setBatchName(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
-              <input required placeholder="Academic Year" value={batchYear} onChange={(e) => setBatchYear(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
-              <input required placeholder="Semester" value={batchSem} onChange={(e) => setBatchSem(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
+              <input required placeholder="Batch Name (e.g. Spring 2027)" value={batchName} onChange={(e) => setBatchName(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+              <input required placeholder="Academic Year" value={batchYear} onChange={(e) => setBatchYear(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+              <input required placeholder="Semester" value={batchSem} onChange={(e) => setBatchSem(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
             </div>
-            <button type="submit" className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500">
+            <button type="submit" className="mt-3 rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
               Create &amp; Activate Batch
             </button>
             </form>
@@ -905,10 +907,10 @@ export function CoreDashboardPage({ tab }) {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {settings.batches.map((b, idx) => (<GlimpseCard key={b.id} delayMs={300 + idx * 180} className="p-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-white">{b.name}</h3>
+                  <h3 className="font-semibold text-[#1C252E]">{b.name}</h3>
                   <StatusBadge status={b.active ? 'active' : 'inactive'}/>
                 </div>
-                <p className="font-num mt-1 text-xs text-zinc-400">
+                <p className="font-num mt-1 text-xs text-[#637381]">
                   {b.semester} · AY {b.academicYear} · {b.startDate} to{' '}
                   {b.endDate}
                 </p>
@@ -919,8 +921,8 @@ export function CoreDashboardPage({ tab }) {
       {tab === 'integrations' && settings && (<GlimpseCard delayMs={0} className="p-6">
           <form onSubmit={handleSaveSettings} className="space-y-6">
           <div className="flex items-center gap-2">
-            <Sliders className="h-4 w-4 text-cyan-400"/>
-            <h2 className="text-base font-semibold text-white">
+            <Sliders className="h-4 w-4 text-[#006FEE]"/>
+            <h2 className="text-base font-semibold text-[#1C252E]">
               Scoring Weights, Mentor Permissions &amp; Platform Integrations
             </h2>
           </div>
@@ -932,7 +934,7 @@ export function CoreDashboardPage({ tab }) {
                 ['consistency', 'Consistency (D)'],
                 ['potdParticipation', 'POTD Participation (A)'],
             ].map(([key, label]) => (<div key={key}>
-                <label className="mb-1 block text-xs text-zinc-400">
+                <label className="mb-1 block text-xs font-medium text-[#637381]">
                   {label}
                 </label>
                 <input type="number" step="0.05" min="0" max="1" value={settings.scoringWeights[key]} onChange={(e) => setSettings({
@@ -941,13 +943,13 @@ export function CoreDashboardPage({ tab }) {
                         ...settings.scoringWeights,
                         [key]: Number(e.target.value),
                     },
-                })} className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-num text-sm text-zinc-100"/>
+                })} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-num text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none"/>
               </div>))}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="flex items-center gap-2.5 text-sm text-zinc-200">
-              <input type="checkbox" checked={settings.mentorPermissions.canPublishPotdOnTurn} onChange={(e) => setSettings({
+            <label className="flex items-center gap-2.5 text-sm text-[#1C252E]">
+              <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-[#006FEE] accent-[#006FEE]" checked={settings.mentorPermissions.canPublishPotdOnTurn} onChange={(e) => setSettings({
                 ...settings,
                 mentorPermissions: {
                     ...settings.mentorPermissions,
@@ -958,26 +960,26 @@ export function CoreDashboardPage({ tab }) {
             </label>
           </div>
 
-          <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500">
+          <button type="submit" className="rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
             Save Configuration
           </button>
           </form>
         </GlimpseCard>)}
 
       {tab === 'audit-logs' && (<GlimpseCard delayMs={0} className="p-5">
-          <h2 className="mb-4 text-base font-semibold text-white">
+          <h2 className="mb-4 text-base font-semibold text-[#1C252E]">
             Platform Audit Logs
           </h2>
           <div className="space-y-2 text-xs">
-            {auditLogs.map((log) => (<div key={log.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2">
+            {auditLogs.map((log) => (<div key={log.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3 py-2">
                 <div>
-                  <span className="font-mono text-cyan-400">{log.action}</span>{' '}
-                  <span className="text-zinc-300">by {log.actorName}</span>{' '}
-                  <span className="text-zinc-500">
+                  <span className="font-mono font-semibold text-[#0052CC]">{log.action}</span>{' '}
+                  <span className="text-[#1C252E]">by {log.actorName}</span>{' '}
+                  <span className="text-[#637381]">
                     ({log.actorRole}) → {log.targetType}:{log.targetId}
                   </span>
                 </div>
-                <span className="font-num text-zinc-500">{log.timestamp}</span>
+                <span className="font-num text-[#919EAB]">{log.timestamp}</span>
               </div>))}
           </div>
         </GlimpseCard>)}

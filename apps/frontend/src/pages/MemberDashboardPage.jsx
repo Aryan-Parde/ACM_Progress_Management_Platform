@@ -121,8 +121,8 @@ export function MemberDashboardPage({ onNavigate, }) {
         return () => window.clearTimeout(timer);
     }, [syncMessage, syncError]);
     if (loading || !profileData) {
-        return (<div className="py-12 text-center text-sm text-zinc-400">
-        Loading your CodeHub dashboard...
+        return (<div className="py-12 text-center text-sm text-[#637381]">
+        Loading your ACM Ascent dashboard...
       </div>);
     }
     // Only stats for the handles saved on My Profiles.
@@ -136,38 +136,44 @@ export function MemberDashboardPage({ onNavigate, }) {
         .filter((e) => Date.parse(e.endTime) >= nowMs)
         .sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))[0] ?? null;
     return (<div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Welcome back, {profileData.member.name}
-          </h1>
-          <p className="text-sm text-zinc-400">
-            {profileData.member.branch} · Class of {profileData.member.academicYear}
-            {profileData.mentor && (<>
-                {' '}
-                · Mentor:{' '}
-                <span className="font-medium text-cyan-300">
-                  {profileData.mentor.name}
-                </span>
-              </>)}
-          </p>
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#141A21] via-[#1C252E] to-[#0B2545] p-6 text-white shadow-[0_12px_24px_-4px_rgba(20,26,33,0.18)] dark:border dark:border-[#1F2028] dark:from-[#050507] dark:via-[#0A0B0F] dark:to-[#071936]">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-[#006FEE]/20 blur-3xl"/>
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#60A5FA]">
+              ACM Ascent Overview
+            </p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">
+              Welcome back, {profileData.member.name}
+            </h1>
+            <p className="mt-1 text-sm text-slate-300">
+              {profileData.member.branch} · Class of {profileData.member.academicYear}
+              {profileData.mentor && (<>
+                  {' '}
+                  · Mentor:{' '}
+                  <span className="font-medium text-[#60A5FA]">
+                    {profileData.mentor.name}
+                  </span>
+                </>)}
+            </p>
+          </div>
+          <SyncButton userId={profileData.member.id} disabled={isMentor && !hasSyncableProfile(profileData.member.platforms)} onSyncComplete={async (res) => {
+              setSyncError(null);
+              await loadDashboard();
+              setSyncMessage(res.success
+                  ? 'Profiles synchronized successfully.'
+                  : `Completed with warnings: ${res.errors.join('; ')}`);
+          }} onSyncError={(msg) => {
+              setSyncMessage(null);
+              setSyncError(msg);
+          }}/>
         </div>
-        <SyncButton userId={profileData.member.id} disabled={isMentor && !hasSyncableProfile(profileData.member.platforms)} onSyncComplete={async (res) => {
-            setSyncError(null);
-            await loadDashboard();
-            setSyncMessage(res.success
-                ? 'Profiles synchronized successfully.'
-                : `Completed with warnings: ${res.errors.join('; ')}`);
-        }} onSyncError={(msg) => {
-            setSyncMessage(null);
-            setSyncError(msg);
-        }}/>
       </div>
 
-      {syncMessage && (<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+      {syncMessage && (<div className="rounded-xl border border-[#006FEE]/25 bg-[#006FEE]/10 px-4 py-2.5 text-sm font-medium text-[#0052CC]">
           {syncMessage}
         </div>)}
-      {syncError && (<div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+      {syncError && (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-2.5 text-sm font-medium text-[#B71D18]">
           {syncError}
         </div>)}
 
@@ -194,8 +200,8 @@ export function MemberDashboardPage({ onNavigate, }) {
         <GlimpseCard delayMs={0} wrapperClassName="lg:col-span-3" className="p-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Flame className="h-5 w-5 text-amber-400"/>
-              <h2 className="text-base font-semibold text-white">
+              <Flame className="h-5 w-5 text-[#FFAB00]"/>
+              <h2 className="text-base font-semibold text-[#1C252E]">
                 Problem of the Day
               </h2>
             </div>
@@ -204,12 +210,12 @@ export function MemberDashboardPage({ onNavigate, }) {
 
           {todayPotd?.potd ? (<div className="mt-4 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-lg font-bold text-white">
+                <span className="text-lg font-bold text-[#1C252E]">
                   {todayPotd.potd.title}
                 </span>
                 <StatusBadge status={todayPotd.potd.difficulty}/>
               </div>
-              <p className="text-sm text-zinc-400">
+              <p className="text-sm text-[#637381]">
                 {todayPotd.potd.description ||
                 (isMentor
                     ? 'Today’s challenge for members. Review their submissions in POTD & Verification.'
@@ -217,17 +223,17 @@ export function MemberDashboardPage({ onNavigate, }) {
               </p>
               <PotdRevealControls hints={todayPotd.potd.hints} topics={todayPotd.potd.topics}/>
               <div className="flex flex-wrap items-center gap-3 pt-2">
-                <a href={todayPotd.potd.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700">
+                <a href={todayPotd.potd.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
                   Open on {todayPotd.potd.platform}
                   <ExternalLink className="h-3.5 w-3.5"/>
                 </a>
-                <button onClick={() => onNavigate(isMentor ? 'potd-manage' : 'potd')} className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500">
+                <button onClick={() => onNavigate(isMentor ? 'potd-manage' : 'potd')} className="rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
                   {isMentor ? 'Review Submissions' : todayPotd.mySubmission
                 ? 'View / Update Submission'
                 : 'Submit Completion'}
                 </button>
               </div>
-            </div>) : (<p className="mt-4 text-sm text-zinc-500">
+            </div>) : (<p className="mt-4 text-sm text-[#919EAB]">
               No POTD published yet for today.
             </p>)}
         </GlimpseCard>
@@ -242,35 +248,35 @@ export function MemberDashboardPage({ onNavigate, }) {
         <GlimpseCard delayMs={1000} className="p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Megaphone className="h-4 w-4 text-amber-400"/>
-              <h2 className="text-base font-semibold text-white">Notices</h2>
-              {unreadNotices > 0 && (<span className="font-num rounded-full border border-cyan-500/30 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">
+              <Megaphone className="h-4 w-4 text-[#FFAB00]"/>
+              <h2 className="text-base font-semibold text-[#1C252E]">Notices</h2>
+              {unreadNotices > 0 && (<span className="font-num rounded-full bg-[#006FEE]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#0052CC]">
                   {unreadNotices} new
                 </span>)}
             </div>
-            {unreadNotices > 0 && (<button type="button" onClick={() => void handleMarkAllNoticesRead()} className="text-xs font-medium text-cyan-400 transition hover:text-cyan-300">
+            {unreadNotices > 0 && (<button type="button" onClick={() => void handleMarkAllNoticesRead()} className="text-xs font-semibold text-[#006FEE] transition hover:text-[#0052CC]">
                 Mark all read
               </button>)}
           </div>
 
-          {notices.length === 0 ? (<p className="text-sm text-zinc-500">
+          {notices.length === 0 ? (<p className="text-sm text-[#919EAB]">
               No notices or announcements yet.
             </p>) : (<div className="max-h-[260px] space-y-2.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {notices.slice(0, 8).map((n) => (<div key={n.id} onClick={() => {
                     if (!n.read)
                         void handleMarkNoticeRead(n.id);
-                }} className={`rounded-lg border p-3 transition ${n.read
-                    ? 'border-zinc-800 bg-zinc-950/60'
-                    : 'cursor-pointer border-cyan-500/30 bg-cyan-500/10 hover:border-cyan-400/50'}`}>
+                }} className={`rounded-xl border p-3.5 transition ${n.read
+                    ? 'border-slate-200/80 bg-[#F9FAFB]'
+                    : 'cursor-pointer border-[#006FEE]/30 bg-[#006FEE]/[0.06] hover:border-[#006FEE]/50'}`}>
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-zinc-100">
+                    <span className="font-semibold text-[#1C252E]">
                       {n.title}
                     </span>
-                    <span className="font-num shrink-0 text-[11px] text-zinc-400">
+                    <span className="font-num shrink-0 text-[11px] text-[#919EAB]">
                       {n.createdAt.slice(0, 10)}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+                  <p className="mt-1 text-xs leading-relaxed text-[#637381]">
                     {n.message}
                   </p>
                 </div>))}

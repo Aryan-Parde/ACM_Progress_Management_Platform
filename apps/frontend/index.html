@@ -1,18 +1,28 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&family=Rubik:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <link rel="icon" type="image/png" href="./acm-logo.png" />
-    <title>ACM CodeHub — Competitive Programming Platform</title>
+    <title>ACM Ascent — Competitive Programming Platform</title>
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('acm_theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-zinc-950 text-zinc-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <body class="bg-[#F9FAFB] text-[#1C252E] antialiased transition-colors duration-200 selection:bg-[#006FEE]/20 selection:text-[#0052CC] dark:bg-black dark:text-[#F8FAFC] dark:selection:text-[#60A5FA]">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

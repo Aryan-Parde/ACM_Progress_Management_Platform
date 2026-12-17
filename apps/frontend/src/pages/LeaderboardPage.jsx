@@ -33,13 +33,13 @@ const RANK_AND_MEMBER_COLS = [
     {
         key: 'rank',
         label: 'Rank',
-        className: 'font-num py-3 pr-4 text-xs font-bold text-cyan-400',
+        className: 'font-num py-3 pr-4 text-xs font-bold text-[#0052CC]',
         render: (row) => (row.rank <= 3 ? (<span className="inline-flex items-center gap-1">
             <Trophy className={`h-3.5 w-3.5 ${row.rank === 1
-                ? 'text-amber-400'
+                ? 'text-[#FFAB00]'
                 : row.rank === 2
-                    ? 'text-zinc-300'
-                    : 'text-amber-600'}`}/>
+                    ? 'text-slate-400'
+                    : 'text-amber-700'}`}/>
             #{row.rank}
           </span>) : (`#${row.rank}`)),
     },
@@ -48,8 +48,8 @@ const RANK_AND_MEMBER_COLS = [
         label: 'Member',
         className: 'py-3 pr-4',
         render: (row) => (<>
-            <p className="font-medium text-zinc-100">{row.name}</p>
-            <p className="text-xs text-zinc-500">
+            <p className="font-medium text-[#1C252E]">{row.name}</p>
+            <p className="text-xs text-[#637381]">
               {row.branch} · {row.academicYear}
             </p>
           </>),
@@ -58,7 +58,7 @@ const RANK_AND_MEMBER_COLS = [
 const MENTOR_COL = {
     key: 'mentor',
     label: 'Mentor',
-    className: 'py-3 pr-4 text-xs text-zinc-400',
+    className: 'py-3 pr-4 text-xs text-[#637381]',
     render: (row) => row.mentorName ?? 'Unassigned',
 };
 const PLATFORM_COLUMNS = {
@@ -67,34 +67,34 @@ const PLATFORM_COLUMNS = {
         {
             key: 'handle',
             label: 'Handle',
-            className: 'py-3 pr-4 text-xs text-zinc-300',
+            className: 'py-3 pr-4 text-xs text-[#637381]',
             render: (row) => row.leetcodeHandle || '—',
         },
         {
             key: 'rating',
             metric: 'rating',
             label: 'Contest Rating',
-            className: 'font-num py-3 pr-4 text-xs font-semibold text-amber-300',
+            className: 'font-num py-3 pr-4 text-xs font-semibold text-[#B76E00]',
             render: (row) => fmtNum(row.leetcodeRating),
         },
         {
             key: 'solved',
             metric: 'solved',
             label: 'Solved',
-            className: 'font-num py-3 pr-4 text-xs text-zinc-100',
+            className: 'font-num py-3 pr-4 text-xs font-medium text-[#1C252E]',
             render: (row) => row.leetcodeSolved ?? 0,
         },
         {
             key: 'split',
             label: 'Easy / Med / Hard',
-            className: 'font-num py-3 pr-4 text-xs text-zinc-300',
+            className: 'font-num py-3 pr-4 text-xs text-[#637381]',
             render: (row) => `${row.leetcodeEasy ?? 0} / ${row.leetcodeMedium ?? 0} / ${row.leetcodeHard ?? 0}`,
         },
         {
             key: 'contests',
             label: 'Contests',
             alignRight: true,
-            className: 'font-num py-3 text-right text-xs text-zinc-300',
+            className: 'font-num py-3 text-right text-xs text-[#637381]',
             render: (row) => row.leetcodeContests ?? 0,
         },
     ],
@@ -103,26 +103,26 @@ const PLATFORM_COLUMNS = {
         {
             key: 'handle',
             label: 'Handle',
-            className: 'py-3 pr-4 text-xs text-zinc-300',
+            className: 'py-3 pr-4 text-xs text-[#637381]',
             render: (row) => row.codeforcesHandle || '—',
         },
         {
             key: 'rating',
             metric: 'rating',
             label: 'Rating',
-            className: 'font-num py-3 pr-4 text-xs font-semibold text-cyan-300',
+            className: 'font-num py-3 pr-4 text-xs font-semibold text-[#006C9C]',
             render: (row) => fmtNum(row.codeforcesRating),
         },
         {
             key: 'maxRating',
             label: 'Max Rating',
-            className: 'font-num py-3 pr-4 text-xs text-zinc-300',
+            className: 'font-num py-3 pr-4 text-xs text-[#637381]',
             render: (row) => fmtNum(row.codeforcesMaxRating),
         },
         {
             key: 'title',
             label: 'Rank Title',
-            className: 'py-3 pr-4 text-xs capitalize text-zinc-300',
+            className: 'py-3 pr-4 text-xs capitalize text-[#637381]',
             render: (row) => row.codeforcesRank || '—',
         },
         {
@@ -130,7 +130,7 @@ const PLATFORM_COLUMNS = {
             metric: 'solved',
             label: 'Solved',
             alignRight: true,
-            className: 'font-num py-3 text-right text-xs text-zinc-100',
+            className: 'font-num py-3 text-right text-xs font-medium text-[#1C252E]',
             render: (row) => row.codeforcesSolved ?? 0,
         },
     ],
@@ -139,26 +139,26 @@ const PLATFORM_COLUMNS = {
         {
             key: 'handle',
             label: 'Handle',
-            className: 'py-3 pr-4 text-xs text-zinc-300',
+            className: 'py-3 pr-4 text-xs text-[#637381]',
             render: (row) => row.codechefHandle || '—',
         },
         {
             key: 'rating',
             metric: 'rating',
             label: 'Rating',
-            className: 'font-num py-3 pr-4 text-xs font-semibold text-emerald-300',
+            className: 'font-num py-3 pr-4 text-xs font-semibold text-[#0052CC]',
             render: (row) => fmtNum(row.codechefRating),
         },
         {
             key: 'highest',
             label: 'Highest Rating',
-            className: 'font-num py-3 pr-4 text-xs text-zinc-300',
+            className: 'font-num py-3 pr-4 text-xs text-[#637381]',
             render: (row) => fmtNum(row.codechefHighestRating),
         },
         {
             key: 'stars',
             label: 'Stars',
-            className: 'py-3 pr-4 text-xs text-amber-300',
+            className: 'py-3 pr-4 text-xs font-medium text-[#B76E00]',
             render: (row) => row.codechefStars || '—',
         },
         {
@@ -166,7 +166,7 @@ const PLATFORM_COLUMNS = {
             metric: 'solved',
             label: 'Solved',
             alignRight: true,
-            className: 'font-num py-3 text-right text-xs text-zinc-100',
+            className: 'font-num py-3 text-right text-xs font-medium text-[#1C252E]',
             render: (row) => row.codechefSolved ?? 0,
         },
     ],
@@ -176,14 +176,14 @@ const PLATFORM_COLUMNS = {
         {
             key: 'potds',
             label: 'POTDs Solved',
-            className: 'font-num py-3 pr-4 text-xs font-semibold text-zinc-100',
+            className: 'font-num py-3 pr-4 text-xs font-semibold text-[#1C252E]',
             render: (row) => row.potdsVerified ?? 0,
         },
         {
             key: 'potdStreak',
             label: 'POTD Streak',
             alignRight: true,
-            className: 'font-num py-3 text-right text-xs font-semibold text-amber-400',
+            className: 'font-num py-3 text-right text-xs font-semibold text-[#B76E00]',
             render: (row) => `${row.potdStreak ?? 0}d`,
         },
     ],
@@ -194,20 +194,20 @@ const OVERALL_COLUMNS = [
     {
         key: 'acmScore',
         label: 'ACM Score',
-        className: 'font-num py-3 pr-4 text-sm font-bold text-emerald-400',
+        className: 'font-num py-3 pr-4 text-sm font-bold text-[#0052CC]',
         render: (row) => row.acmScore.toFixed(1),
     },
     {
         key: 'components',
         label: 'P / C / D / A',
-        className: 'font-num py-3 pr-4 text-[11px] text-zinc-400',
+        className: 'font-num py-3 pr-4 text-[11px] text-[#637381]',
         render: (row) => `${Math.round(row.components.P)}/${Math.round(row.components.C)}/${Math.round(row.components.D)}/${Math.round(row.components.A)}`,
     },
     {
         key: 'overallStreak',
         label: 'Overall Streak',
         alignRight: true,
-        className: 'font-num py-3 text-right text-xs font-semibold text-amber-400',
+        className: 'font-num py-3 text-right text-xs font-semibold text-[#B76E00]',
         render: (row) => `${row.overallStreak ?? row.currentStreak ?? 0}d`,
     },
 ];
@@ -270,47 +270,47 @@ export function LeaderboardPage({ userRole = 'core' }) {
     return (<div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-white">Club Leaderboards</h1>
-          {isOverallTab && (<button type="button" onClick={() => setScoreInfoOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/90 px-2.5 py-1 text-xs font-medium text-cyan-300 transition hover:border-cyan-500/40 hover:bg-cyan-500/10">
+          <h1 className="text-2xl font-bold text-[#1C252E]">Club Leaderboards</h1>
+          {isOverallTab && (<button type="button" onClick={() => setScoreInfoOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#0052CC] transition hover:border-[#006FEE]/40 hover:bg-[#006FEE]/10">
               <Info className="h-3.5 w-3.5"/>
               How ACM Score is calculated
             </button>)}
         </div>
       </div>
 
-      {isOverallTab && scoreInfoOpen && (<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={() => setScoreInfoOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="acm-score-info-title" className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3 border-b border-zinc-800/80 pb-3">
+      {isOverallTab && scoreInfoOpen && (<div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C252E]/45 p-4 backdrop-blur-xs" onClick={() => setScoreInfoOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="acm-score-info-title" className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_0_2px_0_rgba(145,158,171,0.24),0_20px_40px_-4px_rgba(145,158,171,0.24)]" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
               <div>
-                <h2 id="acm-score-info-title" className="text-base font-semibold text-white">
+                <h2 id="acm-score-info-title" className="text-base font-semibold text-[#1C252E]">
                   How ACM Score Is Calculated
                 </h2>
-                <p className="font-num mt-1 text-xs text-cyan-300">
+                <p className="font-num mt-1 text-xs font-semibold text-[#0052CC]">
                   S = 0.35P + 0.25C + 0.25D + 0.15A
                 </p>
               </div>
-              <button type="button" aria-label="Close score calculation info" onClick={() => setScoreInfoOpen(false)} className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100">
+              <button type="button" aria-label="Close score calculation info" onClick={() => setScoreInfoOpen(false)} className="rounded-lg p-1 text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]">
                 <X className="h-4 w-4"/>
               </button>
             </div>
 
             <div className="mt-4 space-y-3">
-              {OVERALL_SCORE_BREAKDOWN.map((item) => (<div key={item.code} className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-3">
+              {OVERALL_SCORE_BREAKDOWN.map((item) => (<div key={item.code} className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-3">
                   <div className="flex items-center gap-2">
-                    <span className="font-num inline-flex h-5 w-5 items-center justify-center rounded bg-cyan-500/20 text-[11px] font-bold text-cyan-300">
+                    <span className="font-num inline-flex h-5 w-5 items-center justify-center rounded bg-[#006FEE]/15 text-[11px] font-bold text-[#0052CC]">
                       {item.code}
                     </span>
-                    <p className="text-xs font-semibold text-zinc-100">
+                    <p className="text-xs font-semibold text-[#1C252E]">
                       {item.title}
                     </p>
                   </div>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+                  <p className="mt-1 text-xs leading-relaxed text-[#637381]">
                     {item.detail}
                   </p>
                 </div>))}
             </div>
 
-            <p className="mt-4 text-[11px] text-zinc-500">
+            <p className="mt-4 text-[11px] text-[#919EAB]">
               Each component is scaled 0–100, and weights are configurable by ACM Core.
             </p>
           </div>
@@ -318,29 +318,29 @@ export function LeaderboardPage({ userRole = 'core' }) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          {LEADERBOARD_TABS.map((t) => (<button key={t.type} onClick={() => setActiveType(t.type)} className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${activeType === t.type
-                ? 'bg-cyan-500 text-zinc-950'
-                : 'border border-zinc-800 bg-zinc-950/90 text-zinc-300 hover:border-zinc-700'}`}>
+          {LEADERBOARD_TABS.map((t) => (<button key={t.type} onClick={() => setActiveType(t.type)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${activeType === t.type
+                ? 'bg-[#1C252E] text-white'
+                : 'border border-slate-200 bg-white text-[#637381] hover:border-slate-300 hover:text-[#1C252E]'}`}>
               {t.label}
             </button>))}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {isMentor ? (<div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-1.5 text-xs text-zinc-400">
+          {isMentor ? (<div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#637381]">
               <span>Year</span>
-              <span className="font-medium text-cyan-300">First Year only</span>
-            </div>) : (<label className="flex items-center gap-2 text-xs text-zinc-400">
+              <span className="font-semibold text-[#0052CC]">First Year only</span>
+            </div>) : (<label className="flex items-center gap-2 text-xs text-[#637381]">
               <span>Year</span>
-              <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-1.5 text-xs font-medium text-zinc-200 focus:border-cyan-500 focus:outline-none">
+              <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
                 {getYearFilterOptionsForRole(userRole).map((opt) => (<option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>))}
               </select>
             </label>)}
 
-          {isPlatformTab && (<label className="flex items-center gap-2 text-xs text-zinc-400">
+          {isPlatformTab && (<label className="flex items-center gap-2 text-xs text-[#637381]">
               <span>Rank by</span>
-              <select aria-label="Rank platform leaderboard by" value={rankBy} onChange={(e) => setRankBy(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-1.5 text-xs font-medium text-zinc-200 focus:border-cyan-500 focus:outline-none">
+              <select aria-label="Rank platform leaderboard by" value={rankBy} onChange={(e) => setRankBy(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
                 {PLATFORM_RANK_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>))}
@@ -352,22 +352,22 @@ export function LeaderboardPage({ userRole = 'core' }) {
       <GlimpseCard className="p-4">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
+            <thead className="border-b border-slate-200 text-xs uppercase text-[#637381]">
               <tr>
-                {columns.map((col) => (<th key={col.key} className={`${col.alignRight ? 'pb-2.5 text-right' : 'pb-2.5 pr-4'} ${isPlatformTab && col.metric === rankBy ? 'text-cyan-300' : ''}`}>
+                {columns.map((col) => (<th key={col.key} className={`${col.alignRight ? 'pb-2.5 text-right' : 'pb-2.5 pr-4'} ${isPlatformTab && col.metric === rankBy ? 'font-bold text-[#0052CC]' : ''}`}>
                     {col.label}
                   </th>))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/70">
+            <tbody className="divide-y divide-slate-200/70">
               {entries.length === 0 ? (<tr>
-                  <td colSpan={columns.length} className="py-8 text-center text-xs text-zinc-500">
+                  <td colSpan={columns.length} className="py-8 text-center text-xs text-[#919EAB]">
                     No members found for the selected year filter.
                   </td>
-                </tr>) : (entries.map((row) => (<tr key={row.memberId} className="hover:bg-zinc-900/50">
+                </tr>) : (entries.map((row) => (<tr key={row.memberId} className="hover:bg-[#F9FAFB]">
                     {columns.map((col) => {
                     const activeMetricClass = isPlatformTab && col.metric === rankBy
-                        ? 'font-semibold text-cyan-300'
+                        ? 'font-semibold text-[#0052CC]'
                         : '';
                     return (<td key={col.key} className={`${col.className} ${activeMetricClass}`}>
                           {col.render(row)}

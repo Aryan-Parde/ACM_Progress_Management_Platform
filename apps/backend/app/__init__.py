@@ -1,1 +1,1 @@
-"""ACM CodeHub FastAPI backend package."""
+"""ACM Ascent FastAPI backend package."""

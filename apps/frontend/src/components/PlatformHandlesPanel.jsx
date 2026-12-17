@@ -13,41 +13,41 @@ export const PLATFORM_GROUPS = [
     {
         title: 'Development',
         platforms: [
-            link('github', 'GitHub', 'https://github.com/', 'GH', 'bg-zinc-500/15 text-zinc-200 ring-zinc-500/30'),
+            link('github', 'GitHub', 'https://github.com/', 'GH', 'bg-slate-900/10 text-[#1C252E] ring-slate-300'),
         ],
     },
     {
         title: 'Machine Learning Platforms',
         platforms: [
-            link('tensortonic', 'TensorTonic', 'https://www.tensortonic.com/profile/', 'TT', 'bg-teal-500/15 text-teal-300 ring-teal-500/30'),
-            link('kaggle', 'Kaggle', 'https://www.kaggle.com/', 'K', 'bg-sky-500/15 text-sky-300 ring-sky-500/30'),
+            link('tensortonic', 'TensorTonic', 'https://www.tensortonic.com/profile/', 'TT', 'bg-teal-500/15 text-teal-700 ring-teal-500/30'),
+            link('kaggle', 'Kaggle', 'https://www.kaggle.com/', 'K', 'bg-sky-500/15 text-[#006C9C] ring-sky-500/30'),
         ],
     },
     {
         title: 'Problem Solving',
         platforms: [
             {
-                ...link('leetcode', 'LeetCode', 'https://leetcode.com/u/', 'LC', 'bg-amber-500/15 text-amber-300 ring-amber-500/30'),
+                ...link('leetcode', 'LeetCode', 'https://leetcode.com/u/', 'LC', 'bg-[#FFAB00]/15 text-[#B76E00] ring-amber-400/40'),
                 profileKey: 'leetcode',
                 profileHandleField: 'username',
             },
-            link('codestudio', 'CodeStudio', 'https://www.naukri.com/code360/profile/', 'CS', 'bg-orange-500/15 text-orange-300 ring-orange-500/30'),
-            link('geeksforgeeks', 'GeeksforGeeks', 'https://www.geeksforgeeks.org/user/', 'GfG', 'bg-green-500/15 text-green-300 ring-green-500/30'),
-            link('interviewbit', 'InterviewBit', 'https://www.interviewbit.com/profile/', 'IB', 'bg-blue-500/15 text-blue-300 ring-blue-500/30'),
+            link('codestudio', 'CodeStudio', 'https://www.naukri.com/code360/profile/', 'CS', 'bg-orange-500/15 text-orange-700 ring-orange-400/40'),
+            link('geeksforgeeks', 'GeeksforGeeks', 'https://www.geeksforgeeks.org/user/', 'GfG', 'bg-[#006FEE]/15 text-[#0052CC] ring-blue-400/40'),
+            link('interviewbit', 'InterviewBit', 'https://www.interviewbit.com/profile/', 'IB', 'bg-blue-500/15 text-blue-700 ring-blue-400/40'),
             {
-                ...link('codechef', 'CodeChef', 'https://www.codechef.com/users/', 'CC', 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30'),
+                ...link('codechef', 'CodeChef', 'https://www.codechef.com/users/', 'CC', 'bg-[#006FEE]/15 text-[#0052CC] ring-blue-400/40'),
                 profileKey: 'codechef',
                 profileHandleField: 'username',
             },
             {
-                ...link('codeforces', 'Codeforces', 'https://codeforces.com/profile/', 'CF', 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/30'),
+                ...link('codeforces', 'Codeforces', 'https://codeforces.com/profile/', 'CF', 'bg-[#00B8D9]/15 text-[#006C9C] ring-sky-400/40'),
                 profileKey: 'codeforces',
                 profileHandleField: 'handle',
             },
-            link('hackerrank', 'HackerRank', 'https://www.hackerrank.com/profile/', 'HR', 'bg-lime-500/15 text-lime-300 ring-lime-500/30'),
-            link('hackerearth', 'HackerEarth', 'https://www.hackerearth.com/@', 'HE', 'bg-indigo-500/15 text-indigo-300 ring-indigo-500/30'),
-            link('atcoder', 'AtCoder', 'https://atcoder.jp/users/', 'AC', 'bg-stone-500/15 text-stone-200 ring-stone-500/30'),
-            link('algomaster', 'AlgoMaster', 'https://algomaster.io/u/', 'AM', 'bg-violet-500/15 text-violet-300 ring-violet-500/30'),
+            link('hackerrank', 'HackerRank', 'https://www.hackerrank.com/profile/', 'HR', 'bg-lime-500/15 text-lime-700 ring-lime-400/40'),
+            link('hackerearth', 'HackerEarth', 'https://www.hackerearth.com/@', 'HE', 'bg-indigo-500/15 text-indigo-700 ring-indigo-400/40'),
+            link('atcoder', 'AtCoder', 'https://atcoder.jp/users/', 'AC', 'bg-stone-500/15 text-stone-700 ring-stone-400/40'),
+            link('algomaster', 'AlgoMaster', 'https://algomaster.io/u/', 'AM', 'bg-violet-500/15 text-violet-700 ring-violet-400/40'),
         ],
     },
 ];
@@ -175,10 +175,10 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
     };
     return (<GlimpseCard delayMs={0} className="p-5 sm:p-6">
       <div className="mb-2">
-        <h2 className="text-xl font-semibold text-white">Platforms</h2>
-        <p className="text-sm text-zinc-400">
+        <h2 className="text-xl font-bold text-[#1C252E]">Platforms</h2>
+        <p className="text-sm text-[#637381]">
           You can update and verify your platform details here.
-          {needsApproval && (<span className="text-amber-300/90">
+          {needsApproval && (<span className="font-medium text-[#B76E00]">
               {' '}
               Changes need{' '}
               {user?.role === 'mentor' ? 'ACM Core' : 'your mentor’s'} approval.
@@ -186,8 +186,8 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
         </p>
       </div>
 
-      {PLATFORM_GROUPS.map((group, gi) => (<section key={group.title} className={gi > 0 ? 'mt-6 border-t border-zinc-800 pt-6' : 'mt-6'}>
-          <h3 className="mb-4 text-base font-semibold text-zinc-100">{group.title}</h3>
+      {PLATFORM_GROUPS.map((group, gi) => (<section key={group.title} className={gi > 0 ? 'mt-6 border-t border-slate-200/80 pt-6' : 'mt-6'}>
+          <h3 className="mb-4 text-base font-bold text-[#1C252E]">{group.title}</h3>
           <div className="space-y-3">
             {group.platforms.map((p) => {
                 const saved = platforms?.[p.key] ?? '';
@@ -203,16 +203,16 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
                   {/* Name */}
                   <a href={saved ? p.prefix + saved : undefined} target="_blank" rel="noreferrer" className={`group flex items-center gap-3 ${saved ? 'cursor-pointer' : 'pointer-events-none'}`}>
                     <PlatformLogo platform={p}/>
-                    <span className="font-medium text-zinc-100 group-hover:text-white">
+                    <span className="font-semibold text-[#1C252E] group-hover:text-[#0052CC]">
                       {p.name}
                     </span>
-                    <ChevronRight className="h-4 w-4 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-zinc-300"/>
+                    <ChevronRight className="h-4 w-4 text-[#919EAB] transition group-hover:translate-x-0.5 group-hover:text-[#006FEE]"/>
                   </a>
 
                   {/* URL input */}
                   <div>
-                    <label className="flex min-w-0 items-center rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm focus-within:border-zinc-600">
-                      <span className="shrink-0 select-none text-zinc-400">{p.prefix}</span>
+                    <label className="flex min-w-0 items-center rounded-xl border border-slate-200 bg-[#F9FAFB] px-3 py-2 text-sm focus-within:border-[#006FEE] focus-within:bg-white">
+                      <span className="shrink-0 select-none text-[#637381]">{p.prefix}</span>
                       <input value={draft} onChange={(e) => setDrafts((d) => ({ ...d, [p.key]: e.target.value }))} onBlur={(e) => setDrafts((d) => ({
                         ...d,
                         [p.key]: extractHandle(e.target.value, p.prefix),
@@ -221,34 +221,34 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
                             e.preventDefault();
                             void run(p.key, extractHandle(draft, p.prefix));
                         }
-                    }} placeholder="johndoe" aria-label={`${p.name} handle`} className="ml-1 min-w-0 flex-1 bg-transparent font-mono text-zinc-100 placeholder-zinc-600 outline-none"/>
+                    }} placeholder="johndoe" aria-label={`${p.name} handle`} className="ml-1 min-w-0 flex-1 bg-transparent font-mono text-[#1C252E] placeholder:text-[#919EAB] outline-none"/>
                     </label>
-                    {pendingValue !== undefined && (<p className="mt-1 flex items-center gap-1 text-[11px] text-amber-300/90">
+                    {pendingValue !== undefined && (<p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-[#B76E00]">
                         <Clock className="h-3 w-3"/>
                         Pending approval:{' '}
                         <span className="font-mono">{pendingValue ?? 'remove handle'}</span>
                       </p>)}
                     {saved && !dirty && p.profileKey && sync.note && (<p className={`mt-1 text-[11px] ${sync.state === 'error'
-                        ? 'text-rose-300'
+                        ? 'text-[#B71D18]'
                         : sync.state === 'pending'
-                            ? 'text-amber-300/90'
-                            : 'text-zinc-500'}`}>
+                            ? 'text-[#B76E00]'
+                            : 'text-[#637381]'}`}>
                         {sync.note}
                       </p>)}
                   </div>
 
                   {/* Actions */}
                   <div className="flex items-center justify-end gap-2 sm:w-[104px]">
-                    {isBusy ? (<Loader2 className="h-5 w-5 animate-spin text-zinc-400"/>) : saved && !dirty ? (<>
+                    {isBusy ? (<Loader2 className="h-5 w-5 animate-spin text-[#637381]"/>) : saved && !dirty ? (<>
                         {sync.state === 'ok' ? (<span title={p.profileKey ? 'Verified and synced' : 'Linked (stats are not tracked for this platform)'}>
-                            <BadgeCheck className="h-7 w-7 fill-emerald-500 text-zinc-950" aria-label="Verified"/>
+                            <BadgeCheck className="h-7 w-7 fill-[#006FEE] text-white" aria-label="Verified"/>
                           </span>) : (<span title={sync.note ?? ''}>
-                            <AlertCircle className={`h-6 w-6 ${sync.state === 'error' ? 'text-rose-400' : 'text-amber-400'}`}/>
+                            <AlertCircle className={`h-6 w-6 ${sync.state === 'error' ? 'text-[#FF5630]' : 'text-[#FFAB00]'}`}/>
                           </span>)}
-                        <button type="button" onClick={() => handleDelete(p)} disabled={busyKey !== null} aria-label={`Remove ${p.name} handle`} className="rounded-lg border border-zinc-800 bg-zinc-900 p-2 text-blue-400 transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-50">
+                        <button type="button" onClick={() => handleDelete(p)} disabled={busyKey !== null} aria-label={`Remove ${p.name} handle`} className="rounded-lg border border-slate-200 bg-white p-2 text-[#637381] transition hover:border-rose-200 hover:bg-[#FF5630]/10 hover:text-[#B71D18] disabled:opacity-50">
                           <Trash2 className="h-4 w-4"/>
                         </button>
-                      </>) : (<button type="button" onClick={() => void run(p.key, extractHandle(draft, p.prefix))} disabled={!draft.trim() || !dirty || busyKey !== null} className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-1.5 text-sm text-zinc-100 transition hover:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-40">
+                      </>) : (<button type="button" onClick={() => void run(p.key, extractHandle(draft, p.prefix))} disabled={!draft.trim() || !dirty || busyKey !== null} className="w-full rounded-lg bg-[#006FEE] px-4 py-1.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0052CC] disabled:cursor-not-allowed disabled:opacity-40">
                         {needsApproval ? 'Request' : 'Submit'}
                       </button>)}
                   </div>
@@ -258,12 +258,12 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
         </section>))}
 
       {needsApproval && (<div className="mt-6">
-          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Reason for change (optional, sent with your request)" className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500"/>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Reason for change (optional, sent with your request)" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
         </div>)}
 
-      {latestRequest && (<div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 text-xs">
+      {latestRequest && (<div className="mt-4 rounded-xl border border-slate-200 bg-[#F9FAFB] p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-zinc-200">
+            <span className="font-semibold text-[#1C252E]">
               Latest change request (
               {latestRequest.status === 'pending'
                 ? latestRequest.approverRole === 'mentor'
@@ -275,19 +275,19 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
               )
             </span>
             <div className="flex items-center gap-2">
-              <span className="font-num text-zinc-500">
+              <span className="font-num text-[#637381]">
                 {latestRequest.requestedAt.slice(0, 10)}
               </span>
-              {latestRequest.status === 'pending' && (<button type="button" onClick={() => onCancelRequest(latestRequest.id)} className="rounded border border-zinc-700 px-2 py-0.5 text-[11px] text-zinc-300 hover:border-rose-500/40 hover:text-rose-300">
+              {latestRequest.status === 'pending' && (<button type="button" onClick={() => onCancelRequest(latestRequest.id)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-[#637381] hover:border-rose-200 hover:text-[#B71D18]">
                   Cancel
                 </button>)}
             </div>
           </div>
-          {latestRequest.reviewerComment && (<p className="mt-1 text-zinc-400">Note: {latestRequest.reviewerComment}</p>)}
+          {latestRequest.reviewerComment && (<p className="mt-1 text-[#637381]">Note: {latestRequest.reviewerComment}</p>)}
         </div>)}
 
-      <p className="mt-5 flex items-center gap-2 text-xs text-zinc-400">
-        <AlertCircle className="h-4 w-4 shrink-0 text-amber-400"/>
+      <p className="mt-5 flex items-center gap-2 text-xs text-[#637381]">
+        <AlertCircle className="h-4 w-4 shrink-0 text-[#FFAB00]"/>
         Press Sync (top right) to refresh LeetCode, Codeforces and CodeChef stats. Amber means not synced yet; red means the last sync failed, so check the handle spelling and that the profile is public. Other platforms are saved as links.
       </p>
     </GlimpseCard>);

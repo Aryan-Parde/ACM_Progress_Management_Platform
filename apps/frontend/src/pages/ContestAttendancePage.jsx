@@ -98,23 +98,23 @@ export function ContestAttendancePage() {
         URL.revokeObjectURL(url);
     };
     if (!data) {
-        return (<div className="py-12 text-center text-sm text-zinc-400">
+        return (<div className="py-12 text-center text-sm text-[#637381]">
         Loading contest attendance...
       </div>);
     }
     return (<div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="text-2xl font-bold text-[#1C252E]">
             Daily Contest Attendance
           </h1>
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-[#637381]">
             Track how many ACM members participated in contests on any given day.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={() => void handleSyncContests()} disabled={syncing} className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50">
+          <button onClick={() => void handleSyncContests()} disabled={syncing} className="inline-flex items-center gap-1.5 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`}/>
             {syncing
                 ? 'Syncing Contests...'
@@ -122,14 +122,14 @@ export function ContestAttendancePage() {
                     ? 'Sync Specific Contest'
                     : `Sync ${platformFilter || 'Club'} Contests`}
           </button>
-          <button onClick={() => void handleExportCsv()} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900">
-            <Download className="h-3.5 w-3.5 text-cyan-400"/>
+          <button onClick={() => void handleExportCsv()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
+            <Download className="h-3.5 w-3.5 text-[#006FEE]"/>
             Export Day CSV
           </button>
         </div>
       </div>
 
-      {notice && (<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+      {notice && (<div className="rounded-xl border border-[#006FEE]/25 bg-[#006FEE]/10 px-4 py-2.5 text-sm font-medium text-[#0052CC]">
           {notice}
         </div>)}
 
@@ -142,10 +142,10 @@ export function ContestAttendancePage() {
                 key={t.key}
                 type="button"
                 onClick={() => setScopeFilter(t.key)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   scopeFilter === t.key
-                    ? 'bg-cyan-500 text-zinc-950'
-                    : 'border border-zinc-800 bg-zinc-950/90 text-zinc-300 hover:border-zinc-700'
+                    ? 'bg-[#1C252E] text-white'
+                    : 'border border-slate-200 bg-white text-[#637381] hover:border-slate-300 hover:text-[#1C252E]'
                 }`}
               >
                 {t.label}
@@ -154,18 +154,18 @@ export function ContestAttendancePage() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-cyan-400"/>
-              <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="font-num rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"/>
+              <Calendar className="h-4 w-4 text-[#006FEE]"/>
+              <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="font-num rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#1C252E] focus:border-[#006FEE] focus:outline-none"/>
             </div>
-            <select aria-label="Filter by platform" value={platformFilter} onChange={(e) => setPlatformFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200">
+            <select aria-label="Filter by platform" value={platformFilter} onChange={(e) => setPlatformFilter(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
               <option value="">All Platforms</option>
               <option value="LeetCode">LeetCode</option>
               <option value="Codeforces">Codeforces</option>
               <option value="CodeChef">CodeChef</option>
               <option value="ACM">ACM</option>
             </select>
-            {platformFilter !== 'ACM' && (<input type="text" aria-label="Optional contest ID or URL" value={contestIdInput} onChange={(e) => setContestIdInput(e.target.value)} placeholder="Contest ID or link (opt.)" title="Optional: paste a contest URL (Codeforces / LeetCode / CodeChef) or enter an ID/code (e.g. 2050, weekly-contest-428, START164)" className="font-num w-48 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-500 focus:outline-none"/>)}
-            <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200">
+            {platformFilter !== 'ACM' && (<input type="text" aria-label="Optional contest ID or URL" value={contestIdInput} onChange={(e) => setContestIdInput(e.target.value)} placeholder="Contest ID or link (opt.)" title="Optional: paste a contest URL (Codeforces / LeetCode / CodeChef) or enter an ID/code (e.g. 2050, weekly-contest-428, START164)" className="font-num w-48 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>)}
+            <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
               {YEAR_FILTER_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -176,10 +176,10 @@ export function ContestAttendancePage() {
         </div>
 
         {data.recentContestDates.length > 0 && (<div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-xs text-zinc-400">Recent contest dates:</span>
-            {data.recentContestDates.map((d) => (<button key={d.date} onClick={() => setSelectedDate(d.date)} title={d.contests.join(', ')} className={`font-num rounded-md border px-2.5 py-1 text-[11px] transition ${d.date === selectedDate
-                    ? 'border-blue-500 bg-blue-600/25 text-blue-200'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'}`}>
+            <span className="text-xs text-[#637381]">Recent contest dates:</span>
+            {data.recentContestDates.map((d) => (<button key={d.date} onClick={() => setSelectedDate(d.date)} title={d.contests.join(', ')} className={`font-num rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${d.date === selectedDate
+                    ? 'border-[#006FEE] bg-[#006FEE]/12 font-semibold text-[#0052CC]'
+                    : 'border-slate-200 bg-[#F9FAFB] text-[#637381] hover:border-slate-300 hover:text-[#1C252E]'}`}>
                 {d.date} ({d.participantCount})
               </button>))}
           </div>)}
@@ -195,10 +195,10 @@ export function ContestAttendancePage() {
       </div>
 
       {data.contestsOnDate.length > 0 && (<div className="flex flex-wrap gap-2">
-          {data.contestsOnDate.map((c) => (<div key={`${c.platform}:${c.contestId}`} className="rounded-lg border border-zinc-800/80 bg-zinc-950/90 px-3 py-2 text-xs">
-              <span className="font-semibold text-cyan-300">{c.platform}</span>{' '}
-              · <span className="text-zinc-200">{c.contestName}</span>{' '}
-              <span className="font-num text-zinc-400">
+          {data.contestsOnDate.map((c) => (<div key={`${c.platform}:${c.contestId}`} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-xs">
+              <span className="font-semibold text-[#0052CC]">{c.platform}</span>{' '}
+              · <span className="font-medium text-[#1C252E]">{c.contestName}</span>{' '}
+              <span className="font-num text-[#637381]">
                 ({c.participantCount} participants)
               </span>
             </div>))}
@@ -206,17 +206,17 @@ export function ContestAttendancePage() {
 
       {/* Participated Members Table */}
       <GlimpseCard delayMs={350} className="p-5">
-        <h2 className="mb-4 text-base font-semibold text-white">
+        <h2 className="mb-4 text-base font-semibold text-[#1C252E]">
           Participated on <span className="font-num">{data.date}</span> (
           <span className="font-num">{data.participatedCount}</span>)
         </h2>
-        {data.participants.length === 0 ? (<p className="text-sm text-zinc-500">
+        {data.participants.length === 0 ? (<p className="text-sm text-[#919EAB]">
             No club members have recorded contest participation on {data.date}.
             Click a recent contest date above or run &ldquo;Sync Club
             Contests&rdquo;.
           </p>) : (<div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
+              <thead className="border-b border-slate-200 text-xs uppercase text-[#637381]">
                 <tr>
                   <th className="pb-2.5 pr-4">Member</th>
                   <th className="pb-2.5 pr-4">Mentor</th>
@@ -227,34 +227,34 @@ export function ContestAttendancePage() {
                   <th className="pb-2.5 text-right">Delta</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/70">
-                {data.participants.flatMap((p) => p.contests.map((c) => (<tr key={`${p.memberId}-${c.id}`}>
+              <tbody className="divide-y divide-slate-200/70">
+                {data.participants.flatMap((p) => p.contests.map((c) => (<tr key={`${p.memberId}-${c.id}`} className="hover:bg-[#F9FAFB]">
                       <td className="py-3 pr-4">
-                        <p className="font-medium text-zinc-100">{p.name}</p>
-                        <p className="text-xs text-zinc-500">
+                        <p className="font-medium text-[#1C252E]">{p.name}</p>
+                        <p className="text-xs text-[#637381]">
                           {p.branch} · {p.academicYear}
                           {p.roleLabel ? ` · ${p.roleLabel}` : ''}
                         </p>
                       </td>
-                      <td className="py-3 pr-4 text-xs text-zinc-400">
+                      <td className="py-3 pr-4 text-xs text-[#637381]">
                         {p.mentorName ?? 'Unassigned'}
                       </td>
-                      <td className="py-3 pr-4 text-xs font-semibold text-cyan-300">
+                      <td className="py-3 pr-4 text-xs font-semibold text-[#0052CC]">
                         {c.platform}
                       </td>
-                      <td className="py-3 pr-4 text-xs text-zinc-200">
+                      <td className="py-3 pr-4 text-xs text-[#1C252E]">
                         {c.contestName}
                       </td>
-                      <td className="font-num py-3 pr-4 text-xs text-zinc-300">
+                      <td className="font-num py-3 pr-4 text-xs text-[#637381]">
                         #{c.rank ?? '—'}
                       </td>
-                      <td className="font-num py-3 pr-4 text-xs text-zinc-200">
+                      <td className="font-num py-3 pr-4 text-xs font-medium text-[#1C252E]">
                         {c.ratingAfter ?? '—'}
                       </td>
-                      <td className="font-num py-3 text-right text-xs">
+                      <td className="font-num py-3 text-right text-xs font-semibold">
                         {c.ratingDelta !== null ? (<span className={c.ratingDelta >= 0
-                        ? 'text-emerald-400'
-                        : 'text-rose-400'}>
+                        ? 'text-[#0052CC]'
+                        : 'text-[#B71D18]'}>
                             {c.ratingDelta >= 0
                         ? `+${c.ratingDelta}`
                         : c.ratingDelta}
@@ -268,13 +268,13 @@ export function ContestAttendancePage() {
 
       {/* Non-participants Table */}
       <GlimpseCard delayMs={700} className="p-5">
-        <h2 className="mb-4 text-base font-semibold text-white">
+        <h2 className="mb-4 text-base font-semibold text-[#1C252E]">
           Did Not Participate on <span className="font-num">{data.date}</span> (
           <span className="font-num">{data.absentCount}</span>)
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
+            <thead className="border-b border-slate-200 text-xs uppercase text-[#637381]">
               <tr>
                 <th className="pb-2.5 pr-4">Member</th>
                 <th className="pb-2.5 pr-4">Branch</th>
@@ -282,21 +282,21 @@ export function ContestAttendancePage() {
                 <th className="pb-2.5 text-right">Connected Handles</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/70">
-              {data.nonParticipants.map((m) => (<tr key={m.memberId}>
-                  <td className="py-2.5 pr-4 font-medium text-zinc-200">
+            <tbody className="divide-y divide-slate-200/70">
+              {data.nonParticipants.map((m) => (<tr key={m.memberId} className="hover:bg-[#F9FAFB]">
+                  <td className="py-2.5 pr-4 font-medium text-[#1C252E]">
                     <div>{m.name}</div>
                     {m.roleLabel && (
-                      <div className="text-[11px] font-normal text-cyan-400/80">{m.roleLabel}</div>
+                      <div className="text-[11px] font-medium text-[#0052CC]">{m.roleLabel}</div>
                     )}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs text-zinc-400">
+                  <td className="py-2.5 pr-4 text-xs text-[#637381]">
                     {m.branch} · {m.academicYear}
                   </td>
-                  <td className="py-2.5 pr-4 text-xs text-zinc-400">
+                  <td className="py-2.5 pr-4 text-xs text-[#637381]">
                     {m.mentorName ?? 'Unassigned'}
                   </td>
-                  <td className="py-2.5 text-right font-mono text-[11px] text-zinc-500">
+                  <td className="py-2.5 text-right font-mono text-[11px] text-[#637381]">
                     {[
                 m.platforms.leetcode && `LC:${m.platforms.leetcode}`,
                 m.platforms.codeforces && `CF:${m.platforms.codeforces}`,

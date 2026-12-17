@@ -224,7 +224,7 @@ async def export_club(
             content="\n".join([header] + rows),
             media_type="text/csv",
             headers={
-                "Content-Disposition": 'attachment; filename="acm-codehub-club-report.csv"'
+                "Content-Disposition": 'attachment; filename="acm-ascent-club-report.csv"'
             },
         )
     return leaderboard

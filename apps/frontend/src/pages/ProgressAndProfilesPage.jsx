@@ -142,25 +142,25 @@ const RATING_SERIES = [
         id: 'LeetCode',
         key: 'leetcodeRating',
         name: 'LeetCode',
-        color: '#fbbf24',
-        pillActive: 'border-amber-400/50 bg-amber-500/15 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.16)]',
-        dot: 'bg-amber-400',
+        color: '#FFAB00',
+        pillActive: 'border-[#FFAB00]/50 bg-[#FFAB00]/15 text-[#B76E00]',
+        dot: 'bg-[#FFAB00]',
     },
     {
         id: 'Codeforces',
         key: 'codeforcesRating',
         name: 'Codeforces',
-        color: '#22d3ee',
-        pillActive: 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.16)]',
-        dot: 'bg-cyan-400',
+        color: '#00B8D9',
+        pillActive: 'border-[#00B8D9]/50 bg-[#00B8D9]/15 text-[#006C9C]',
+        dot: 'bg-[#00B8D9]',
     },
     {
         id: 'CodeChef',
         key: 'codechefRating',
         name: 'CodeChef',
-        color: '#34d399',
-        pillActive: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 shadow-[0_0_12px_rgba(52,211,153,0.16)]',
-        dot: 'bg-emerald-400',
+        color: '#006FEE',
+        pillActive: 'border-[#006FEE]/50 bg-[#006FEE]/15 text-[#0052CC]',
+        dot: 'bg-[#006FEE]',
     },
 ];
 export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
@@ -266,12 +266,12 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
         }
     };
     if (error && !data) {
-        return (<div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+        return (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-3 text-sm font-medium text-[#B71D18]">
         {error}
       </div>);
     }
     if (!data) {
-        return (<div className="py-12 text-center text-sm text-zinc-400">
+        return (<div className="py-12 text-center text-sm text-[#637381]">
         Loading analytics...
       </div>);
     }
@@ -297,12 +297,12 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
     return (<div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="text-2xl font-bold text-[#1C252E]">
             {tab === 'profiles'
             ? 'Programming Platform Profiles'
             : 'My Progress & Analytics'}
           </h1>
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-[#637381]">
             {tab === 'profiles'
             ? 'Link your coding, development and ML profiles in one place.'
             : 'Rating progression, topic mastery, contest history, and daily sync.'}
@@ -321,10 +321,10 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
             }}/>)}
       </div>
 
-      {message && (<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+      {message && (<div className="rounded-xl border border-[#006FEE]/25 bg-[#006FEE]/10 px-4 py-2.5 text-sm font-medium text-[#0052CC]">
           {message}
         </div>)}
-      {error && (<div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+      {error && (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-2.5 text-sm font-medium text-[#B71D18]">
           {error}
         </div>)}
 
@@ -335,31 +335,31 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
       {/* Rating Progression Chart (Progress tab only) */}
       {tab === 'progress' && (<GlimpseCard delayMs={0} className="p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-white">
+          <h2 className="text-base font-semibold text-[#1C252E]">
             Rating Progression
           </h2>
 
           <button type="button" onClick={() => setEditingGraphs((v) => !v)} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${editingGraphs
-                ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-300'
-                : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'}`}>
+                ? 'border-[#006FEE]/40 bg-[#006FEE]/12 text-[#0052CC]'
+                : 'border-slate-200 bg-white text-[#637381] hover:border-slate-300 hover:text-[#1C252E]'}`}>
             <SlidersHorizontal className="h-3.5 w-3.5"/>
             {editingGraphs ? 'Done' : 'Graph Settings'}
           </button>
         </div>
 
-        {editingGraphs && (<div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-2 text-xs text-zinc-400">
+        {editingGraphs && (<div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3 py-2 text-xs text-[#637381]">
             <label className="flex items-center gap-1.5">
               <span>Vertical</span>
-              <input type="range" min={160} max={540} step={10} value={graphSettings.chartHeight} onChange={(e) => updateGraphSettings({ chartHeight: Number(e.target.value) })} className="h-1.5 w-24 cursor-pointer accent-cyan-400" aria-label="Graph vertical height"/>
-              <span className="font-num w-11 text-zinc-300">
+              <input type="range" min={160} max={540} step={10} value={graphSettings.chartHeight} onChange={(e) => updateGraphSettings({ chartHeight: Number(e.target.value) })} className="h-1.5 w-24 cursor-pointer accent-[#006FEE]" aria-label="Graph vertical height"/>
+              <span className="font-num w-11 text-[#1C252E]">
                 {graphSettings.chartHeight}px
               </span>
             </label>
 
             <label className="flex items-center gap-1.5">
               <span>Horizontal</span>
-              <input type="range" min={50} max={200} step={5} value={graphSettings.chartWidthPct} onChange={(e) => updateGraphSettings({ chartWidthPct: Number(e.target.value) })} className="h-1.5 w-24 cursor-pointer accent-cyan-400" aria-label="Graph horizontal width scale"/>
-              <span className="font-num w-10 text-zinc-300">
+              <input type="range" min={50} max={200} step={5} value={graphSettings.chartWidthPct} onChange={(e) => updateGraphSettings({ chartWidthPct: Number(e.target.value) })} className="h-1.5 w-24 cursor-pointer accent-[#006FEE]" aria-label="Graph horizontal width scale"/>
+              <span className="font-num w-10 text-[#1C252E]">
                 {graphSettings.chartWidthPct}%
               </span>
             </label>
@@ -367,18 +367,18 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
             <button type="button" onClick={() => updateGraphSettings((prev) => ({
                     ...prev,
                     yScaleMode: prev.yScaleMode === 'auto' ? 'zero' : 'auto',
-                }))} className="rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-cyan-500/40 hover:text-cyan-300">
+                }))} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-[#1C252E] transition hover:border-[#006FEE]/40 hover:text-[#0052CC]">
               Y-Scale: {graphSettings.yScaleMode === 'auto' ? 'Auto' : '0–Max'}
             </button>
 
             {(graphSettings.chartHeight !== DEFAULT_GRAPH_SETTINGS.chartHeight ||
                     graphSettings.chartWidthPct !== DEFAULT_GRAPH_SETTINGS.chartWidthPct ||
-                    graphSettings.yScaleMode !== DEFAULT_GRAPH_SETTINGS.yScaleMode) && (<button type="button" onClick={() => updateGraphSettings(DEFAULT_GRAPH_SETTINGS)} className="rounded-md border border-zinc-800 px-2 py-1 text-[11px] text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200">
+                    graphSettings.yScaleMode !== DEFAULT_GRAPH_SETTINGS.yScaleMode) && (<button type="button" onClick={() => updateGraphSettings(DEFAULT_GRAPH_SETTINGS)} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-[#637381] transition hover:text-[#1C252E]">
                 Reset
               </button>)}
           </div>)}
 
-        {displayedProgression.length === 0 ? (<div className="flex h-64 items-center justify-center text-sm text-zinc-500">
+        {displayedProgression.length === 0 ? (<div className="flex h-64 items-center justify-center text-sm text-[#919EAB]">
             {focusedSeries
                     ? `No rated contests recorded for ${focusedSeries}.`
                     : linkedSeries.length === 0
@@ -391,14 +391,16 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
                 }} className="mx-auto min-w-[280px]">
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <LineChart data={displayedProgression}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272a"/>
-                  <XAxis dataKey="date" ticks={monthTicks} tickFormatter={formatMonthTick} stroke="#a1a1aa" fontSize={11}/>
-                  <YAxis stroke="#a1a1aa" fontSize={11} tick={{ fontFamily: 'Rubik, Inter, sans-serif' }} domain={graphSettings.yScaleMode === 'auto'
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--minimals-chart-grid)"/>
+                  <XAxis dataKey="date" ticks={monthTicks} tickFormatter={formatMonthTick} stroke="var(--minimals-chart-axis)" fontSize={11}/>
+                  <YAxis stroke="var(--minimals-chart-axis)" fontSize={11} tick={{ fontFamily: 'Public Sans, Rubik, Inter, sans-serif' }} domain={graphSettings.yScaleMode === 'auto'
                     ? ['auto', 'auto']
                     : [0, 'auto']}/>
                   <Tooltip contentStyle={{
-                    backgroundColor: '#09090b',
-                    borderColor: '#27272a',
+                    backgroundColor: 'var(--minimals-tooltip-bg)',
+                    borderColor: 'var(--minimals-tooltip-border)',
+                    borderRadius: '12px',
+                    color: 'var(--minimals-ink)',
                 }}/>
                   {visibleSeries.map((series) => (<Line key={series.key} type="monotone" dataKey={series.key} name={series.name} stroke={series.color} strokeWidth={2} dot={{ r: 3 }} connectNulls/>))}
                 </LineChart>
@@ -407,10 +409,10 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
           </div>)}
 
         {/* Classic Interactive Platform Selector Legend */}
-        {ratingProgression.length > 0 && (<div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 border-t border-white/[0.07] pt-3.5">
+        {ratingProgression.length > 0 && (<div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 border-t border-slate-200/80 pt-3.5">
             <button type="button" onClick={() => setFocusedSeries(null)} className={`rounded-full border px-3 py-1 text-xs font-medium tracking-wide transition ${focusedSeries === null
-                    ? 'border-white/25 bg-white/10 text-white'
-                    : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'}`}>
+                    ? 'border-[#1C252E] bg-[#1C252E] text-white'
+                    : 'border-slate-200 bg-white text-[#637381] hover:border-slate-300 hover:text-[#1C252E]'}`}>
               All Platforms
             </button>
 
@@ -420,8 +422,8 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
                     return (<button key={series.id} type="button" onClick={() => setFocusedSeries((prev) => prev === series.id ? null : series.id)} aria-pressed={isSelected} className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium tracking-wide transition ${isSelected
                             ? series.pillActive
                             : isDimmed
-                                ? 'border-zinc-800/80 bg-zinc-950/40 text-zinc-500 opacity-55 hover:opacity-90 hover:text-zinc-200'
-                                : 'border-zinc-800 bg-zinc-950/70 text-zinc-200 hover:border-zinc-700'}`}>
+                                ? 'border-slate-200 bg-[#F9FAFB] text-[#919EAB] opacity-65 hover:opacity-100 hover:text-[#1C252E]'
+                                : 'border-slate-200 bg-white text-[#1C252E] hover:border-slate-300'}`}>
                   <span className={`h-0.5 w-3.5 rounded-full ${series.dot}`}/>
                   {series.name}
                 </button>);

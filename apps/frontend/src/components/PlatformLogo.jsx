@@ -27,7 +27,7 @@ export function PlatformLogo({ platform, size = 'md' }) {
         {platform.monogram}
       </span>);
     }
-    return (<span className={`flex shrink-0 items-center justify-center rounded-lg bg-white ring-1 ring-zinc-700 ${SIZES[size]}`}>
+    return (<span className={`flex shrink-0 items-center justify-center rounded-lg bg-white ring-1 ring-slate-200 ${SIZES[size]}`}>
       <img src={`${import.meta.env.BASE_URL}platform-icons/${file}`} alt={`${platform.name} logo`} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-contain"/>
     </span>);
 }

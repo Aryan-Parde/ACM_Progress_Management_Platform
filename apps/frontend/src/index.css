@@ -1,11 +1,43 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
+    color-scheme: light;
+    --minimals-bg: #F9FAFB;
+    --minimals-surface: #FFFFFF;
+    --minimals-subtle: #F4F6F8;
+    --minimals-sidebar: #141A21;
+    --minimals-primary: #006FEE;
+    --minimals-primary-dark: #0052CC;
+    --minimals-border: #E2E8F0;
+    --minimals-chart-grid: #E5E7EB;
+    --minimals-chart-axis: #637381;
+    --minimals-tooltip-bg: #FFFFFF;
+    --minimals-tooltip-border: #E2E8F0;
+    --minimals-ink: #1C252E;
+    --minimals-muted: #637381;
+  }
+  html.dark {
     color-scheme: dark;
+    --minimals-bg: #000000;
+    --minimals-surface: #0A0A0C;
+    --minimals-subtle: #141418;
+    --minimals-sidebar: #050507;
+    --minimals-primary: #3B82F6;
+    --minimals-primary-dark: #60A5FA;
+    --minimals-border: #1F2028;
+    --minimals-chart-grid: #1F2028;
+    --minimals-chart-axis: #919EAB;
+    --minimals-tooltip-bg: #0A0A0C;
+    --minimals-tooltip-border: #252730;
+    --minimals-ink: #F8FAFC;
+    --minimals-muted: #919EAB;
   }
   body {
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--minimals-bg);
+    color: var(--minimals-ink);
+    font-family: "Public Sans", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   code, pre, .font-mono {
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -143,9 +175,9 @@
   background-image: linear-gradient(
     105deg,
     transparent 26%,
-    rgba(56, 189, 248, 0.85) 41%,
-    #ffffff 50%,
-    rgba(34, 211, 238, 0.9) 59%,
+    rgba(0, 111, 238, 0.85) 41%,
+    #60A5FA 50%,
+    rgba(0, 184, 217, 0.85) 59%,
     transparent 74%
   );
   background-size: 240% 100%;
@@ -154,4 +186,133 @@
 
 .animate-glitter-spark {
   animation: glitterFloat 2.8s ease-in-out infinite;
+}
+
+/* Global Dark Mode surface, text, border, and semantic ink adaptations */
+html.dark [class~="bg-[#F9FAFB]"] {
+  background-color: #111115;
+}
+html.dark [class~="min-h-screen"][class~="bg-[#F9FAFB]"],
+html.dark [class~="flex-col"][class~="bg-[#F9FAFB]"] {
+  background-color: #000000;
+}
+html.dark [class~="bg-[#F4F6F8]"] {
+  background-color: #141418;
+}
+html.dark [class~="min-h-screen"][class~="bg-[#F4F6F8]"] {
+  background-color: #000000;
+}
+html.dark [class~="bg-white"] {
+  background-color: #0A0A0C;
+}
+html.dark [class~="bg-white/85"] {
+  background-color: rgba(5, 5, 7, 0.88);
+}
+html.dark [class~="bg-white/95"] {
+  background-color: rgba(10, 10, 12, 0.96);
+}
+html.dark [class~="bg-slate-100"],
+html.dark [class~="bg-slate-200"],
+html.dark [class~="bg-slate-200/70"],
+html.dark [class~="bg-slate-200/80"] {
+  background-color: #18181D;
+}
+html.dark [class~="bg-[#1C252E]"] {
+  background-color: #006FEE;
+}
+html.dark [class~="border-[#1C252E]"] {
+  border-color: #006FEE;
+}
+html.dark [class~="hover:bg-[#F9FAFB]"]:hover,
+html.dark [class~="hover:bg-[#F4F6F8]"]:hover,
+html.dark [class~="hover:bg-slate-100"]:hover,
+html.dark [class~="hover:bg-slate-200/70"]:hover {
+  background-color: #1C1C22;
+}
+html.dark [class~="border-slate-200"],
+html.dark [class~="border-slate-200/80"],
+html.dark [class~="border-slate-200/70"],
+html.dark [class~="border-slate-100"] {
+  border-color: #1F2028;
+}
+html.dark [class~="hover:border-slate-300"]:hover {
+  border-color: #323440;
+}
+html.dark [class~="divide-slate-200"] > :not(:last-child),
+html.dark [class~="divide-slate-200/80"] > :not(:last-child),
+html.dark [class~="divide-slate-200/70"] > :not(:last-child) {
+  border-color: #1F2028;
+}
+html.dark [class~="text-[#1C252E]"] {
+  color: #F8FAFC;
+}
+html.dark [class~="hover:text-[#1C252E]"]:hover {
+  color: #FFFFFF;
+}
+html.dark [class~="text-[#637381]"] {
+  color: #919EAB;
+}
+html.dark [class~="text-[#919EAB]"] {
+  color: #7E8B99;
+}
+html.dark [class~="text-[#0052CC]"],
+html.dark [class~="text-[#006FEE]"] {
+  color: #60A5FA;
+}
+html.dark [class~="hover:text-[#0052CC]"]:hover {
+  color: #93C5FD;
+}
+html.dark [class~="text-[#006C9C]"] {
+  color: #38BDF8;
+}
+html.dark [class~="text-[#B76E00]"] {
+  color: #FBBF24;
+}
+html.dark [class~="text-[#B71D18]"] {
+  color: #F87171;
+}
+html.dark [class~="text-[#5119B7]"] {
+  color: #A78BFA;
+}
+html.dark [class~="text-emerald-700"] {
+  color: #34D399;
+}
+html.dark [class~="text-teal-700"] {
+  color: #2DD4BF;
+}
+html.dark [class~="text-orange-700"] {
+  color: #FB923C;
+}
+html.dark [class~="text-blue-700"] {
+  color: #60A5FA;
+}
+html.dark [class~="text-lime-700"] {
+  color: #A3E635;
+}
+html.dark [class~="text-indigo-700"] {
+  color: #818CF8;
+}
+html.dark [class~="text-violet-700"] {
+  color: #C084FC;
+}
+html.dark [class~="text-stone-700"] {
+  color: #D6D3D1;
+}
+html.dark [class~="border-emerald-200"] {
+  border-color: rgba(16, 185, 129, 0.32);
+}
+html.dark [class~="border-blue-200"] {
+  border-color: rgba(59, 130, 246, 0.35);
+}
+html.dark [class~="border-sky-200"] {
+  border-color: rgba(14, 165, 233, 0.35);
+}
+html.dark [class~="border-amber-200"] {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+html.dark [class~="border-rose-200"] {
+  border-color: rgba(244, 63, 94, 0.35);
+}
+html.dark [class~="border-violet-200"] {
+  border-color: rgba(139, 92, 246, 0.35);
 }

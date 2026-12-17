@@ -608,7 +608,7 @@ class DataRepository:
             return res.data
         return {
             "clubName": "ACM Student Chapter",
-            "chapterName": "ACM CodeHub",
+            "chapterName": "ACM Ascent",
             "scoringWeights": dict(DEFAULT_SCORING_WEIGHTS),
             "mentorPermissions": {"canPublishPotdOnTurn": True},
             "syncScheduleCron": "0 0 * * *",

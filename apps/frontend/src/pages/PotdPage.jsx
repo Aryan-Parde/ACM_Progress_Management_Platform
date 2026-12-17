@@ -287,23 +287,23 @@ export function PotdPage({ mode = 'member', }) {
     return (<div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="text-2xl font-bold text-[#1C252E]">
             {mode === 'verify'
             ? 'POTD Submission Verification'
             : mode === 'manage'
                 ? 'POTD Management & Mentor Rotation'
                 : 'Daily Problem of the Day'}
           </h1>
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-[#637381]">
             Daily mentor rotation posts a shared POTD for all ACM members.
           </p>
         </div>
 
-        {today?.todayTurn?.mentorName && (<div className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2 text-xs">
-            <CalendarClock className="h-4 w-4 text-cyan-400"/>
-            <span className="text-zinc-300">
+        {today?.todayTurn?.mentorName && (<div className="inline-flex items-center gap-2 rounded-xl border border-[#006FEE]/25 bg-[#006FEE]/10 px-3.5 py-2 text-xs">
+            <CalendarClock className="h-4 w-4 text-[#006FEE]"/>
+            <span className="text-[#637381]">
               Today&apos;s POTD Turn:{' '}
-              <strong className="text-cyan-300">
+              <strong className="text-[#0052CC]">
                 {today.todayTurn.mentorName}
                 {today.todayTurn.mentorId === user?.id ? ' (You)' : ''}
               </strong>
@@ -311,34 +311,34 @@ export function PotdPage({ mode = 'member', }) {
           </div>)}
       </div>
 
-      {message && (<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+      {message && (<div className="rounded-xl border border-[#006FEE]/25 bg-[#006FEE]/10 px-4 py-2.5 text-sm font-medium text-[#0052CC]">
           {message}
         </div>)}
-      {error && (<div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+      {error && (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-2.5 text-sm font-medium text-[#B71D18]">
           {error}
         </div>)}
 
       {/* 7-Day Mentor Turn Schedule */}
       {(mode === 'manage' || user?.role !== 'member') && schedule.length > 0 && (<GlimpseCard delayMs={0} className="p-5">
-          <h2 className="mb-3 text-base font-semibold text-white">
+          <h2 className="mb-3 text-base font-semibold text-[#1C252E]">
             7-Day Mentor POTD Turn Schedule
           </h2>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-7">
             {schedule.map((day, idx) => {
                 const isMine = day.mentorId === user?.id;
-                return (<div key={day.date} className={`rounded-lg border p-3 text-xs ${idx === 0
-                        ? 'border-cyan-500/40 bg-cyan-500/10'
-                        : 'border-zinc-800 bg-zinc-950/60'}`}>
-                  <p className="font-num text-[11px] text-zinc-400">
+                return (<div key={day.date} className={`rounded-xl border p-3 text-xs ${idx === 0
+                        ? 'border-[#006FEE]/40 bg-[#006FEE]/[0.08]'
+                        : 'border-slate-200/80 bg-[#F9FAFB]'}`}>
+                  <p className="font-num text-[11px] text-[#637381]">
                     {day.date} {idx === 0 ? '· Today' : ''}
                   </p>
-                  <p className="mt-1 font-semibold text-zinc-100">
+                  <p className="mt-1 font-semibold text-[#1C252E]">
                     {day.mentorName}
                   </p>
-                  {isMine && (<span className="mt-1 inline-block rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                  {isMine && (<span className="mt-1 inline-block rounded-full bg-[#FFAB00]/15 px-2 py-0.5 text-[10px] font-semibold text-[#B76E00]">
                       Your Turn
                     </span>)}
-                  <p className="mt-2 truncate text-[11px] text-zinc-400">
+                  <p className="mt-2 truncate text-[11px] text-[#637381]">
                     {day.potd ? `Posted: ${day.potd.title}` : 'Not posted yet'}
                   </p>
                 </div>);
@@ -348,17 +348,17 @@ export function PotdPage({ mode = 'member', }) {
 
       {/* Verification Queue for Mentors/Core */}
       {(mode === 'verify' || (user?.role === 'mentor' && mode === 'manage')) && (<GlimpseCard delayMs={300} className="p-5">
-          <h2 className="mb-4 text-base font-semibold text-white">
+          <h2 className="mb-4 text-base font-semibold text-[#1C252E]">
             Submission Verification Queue
           </h2>
           {pendingQueue.length === 0 ? (
-            <p className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-4 text-center text-xs text-zinc-500">
+            <p className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3 py-4 text-center text-xs text-[#919EAB]">
               No submissions in the verification queue yet.
             </p>
           ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
+              <thead className="border-b border-slate-200 text-xs uppercase text-[#637381]">
                 <tr>
                   <th className="pb-2.5 pr-4">Member</th>
                   <th className="pb-2.5 pr-4">Problem</th>
@@ -369,36 +369,36 @@ export function PotdPage({ mode = 'member', }) {
                   <th className="pb-2.5 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/70">
+              <tbody className="divide-y divide-slate-200/70">
                 {pendingQueue.map((row) => {
                   const derivedSubId = row.submissionId ||
                     row.proofUrl?.match(/(?:submissions\/detail|submission|viewsolution)\/(\d+)/i)?.[1];
-                  return (<tr key={row.id}>
-                    <td className="py-3 pr-4 font-medium text-zinc-200">
+                  return (<tr key={row.id} className="hover:bg-[#F9FAFB]">
+                    <td className="py-3 pr-4 font-medium text-[#1C252E]">
                       {row.memberName}
                     </td>
-                    <td className="py-3 pr-4 text-zinc-300">
-                      <div>{row.potdTitle}</div>
+                    <td className="py-3 pr-4 text-[#637381]">
+                      <div className="font-medium text-[#1C252E]">{row.potdTitle}</div>
                       {row.mentorFeedback && (
-                        <div className="mt-1 text-[11px] text-cyan-300/90">
+                        <div className="mt-1 text-[11px] text-[#006C9C]">
                           Feedback: {row.mentorFeedback}
                         </div>
                       )}
                     </td>
-                    <td className="py-3 pr-4 font-num text-xs text-zinc-400">
+                    <td className="py-3 pr-4 font-num text-xs text-[#637381]">
                       {row.date}
                     </td>
-                    <td className="py-3 pr-4 font-mono text-xs text-cyan-300">
-                      {derivedSubId ? `#${derivedSubId}` : <span className="text-zinc-500">—</span>}
+                    <td className="py-3 pr-4 font-mono text-xs font-semibold text-[#0052CC]">
+                      {derivedSubId ? `#${derivedSubId}` : <span className="font-normal text-[#919EAB]">—</span>}
                       {row.detectedPlatform && (
-                        <span className="ml-1.5 text-[10px] text-zinc-400">({row.detectedPlatform})</span>
+                        <span className="ml-1.5 font-sans text-[10px] font-normal text-[#637381]">({row.detectedPlatform})</span>
                       )}
                     </td>
                     <td className="py-3 pr-4 text-xs">
-                      {row.proofUrl ? (<a href={row.proofUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-cyan-400 hover:underline">
+                      {row.proofUrl ? (<a href={row.proofUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-[#0052CC] hover:underline">
                           Submission
                           <ExternalLink className="h-3 w-3"/>
-                        </a>) : (<span className="text-zinc-500">No link</span>)}
+                        </a>) : (<span className="text-[#919EAB]">No link</span>)}
                     </td>
                     <td className="py-3 pr-4">
                       <StatusBadge status={row.status}/>
@@ -406,15 +406,15 @@ export function PotdPage({ mode = 'member', }) {
                     <td className="py-3 text-right">
                       <div className="inline-flex flex-wrap items-center justify-end gap-2">
                         {row.autoDetected ? (
-                          <span className="text-xs text-emerald-400/90">
+                          <span className="text-xs font-medium text-[#0052CC]">
                             Auto-detected (No verification needed)
                           </span>
                         ) : row.status === 'Verified' ? (
-                          <span className="text-xs text-emerald-300/80">
+                          <span className="text-xs font-medium text-[#0052CC]">
                             Verified
                           </span>
                         ) : (
-                          <button type="button" onClick={() => void handleVerify(row, 'Verified')} className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25">
+                          <button type="button" onClick={() => void handleVerify(row, 'Verified')} className="inline-flex items-center gap-1 rounded-lg bg-[#006FEE]/15 px-2.5 py-1 text-xs font-semibold text-[#0052CC] hover:bg-[#006FEE]/25">
                             <CheckCircle2 className="h-3.5 w-3.5"/>
                             Verify
                           </button>
@@ -425,7 +425,7 @@ export function PotdPage({ mode = 'member', }) {
                             setFeedbackTarget(row);
                             setFeedbackText(row.mentorFeedback ?? '');
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-xs font-medium text-cyan-300 hover:bg-cyan-500/20"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#006C9C] hover:bg-[#F4F6F8]"
                         >
                           <MessageSquare className="h-3.5 w-3.5"/>
                           {row.mentorFeedback ? 'Edit Feedback' : 'Feedback'}
@@ -439,9 +439,9 @@ export function PotdPage({ mode = 'member', }) {
           </div>
           )}
           {feedbackTarget && (
-            <form onSubmit={handleSaveFeedback} className="mt-4 border-t border-zinc-800/80 pt-4">
+            <form onSubmit={handleSaveFeedback} className="mt-4 border-t border-slate-200 pt-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-cyan-300">
+                <h3 className="text-sm font-semibold text-[#0052CC]">
                   Feedback for {feedbackTarget.memberName} — {feedbackTarget.potdTitle}
                 </h3>
                 <button
@@ -450,7 +450,7 @@ export function PotdPage({ mode = 'member', }) {
                     setFeedbackTarget(null);
                     setFeedbackText('');
                   }}
-                  className="text-xs text-zinc-400 hover:text-zinc-200"
+                  className="text-xs font-medium text-[#637381] hover:text-[#1C252E]"
                 >
                   Cancel
                 </button>
@@ -461,12 +461,12 @@ export function PotdPage({ mode = 'member', }) {
                 value={feedbackText}
                 onChange={(e) => setFeedbackText(e.target.value)}
                 placeholder="Write feedback or hints for this problem..."
-                className="mt-2 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none"
+                className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={savingFeedback}
-                className="mt-2 rounded-lg bg-cyan-600 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-cyan-500 disabled:opacity-50"
+                className="mt-2 rounded-lg bg-[#006FEE] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50"
               >
                 {savingFeedback ? 'Saving...' : 'Save Feedback'}
               </button>
@@ -479,44 +479,44 @@ export function PotdPage({ mode = 'member', }) {
           <form onSubmit={handleCreatePotd}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Plus className="h-4 w-4 text-cyan-400"/>
-              <h2 className="text-base font-semibold text-white">
+              <Plus className="h-4 w-4 text-[#006FEE]"/>
+              <h2 className="text-base font-semibold text-[#1C252E]">
                 Post Daily POTD for All Members
               </h2>
             </div>
-            {selectedDateTurn && (<span className="text-xs text-zinc-400">
+            {selectedDateTurn && (<span className="text-xs text-[#637381]">
                 Turn for {newDate}:{' '}
-                <strong className="text-cyan-300">
+                <strong className="text-[#0052CC]">
                   {selectedDateTurn.mentorName}
                 </strong>
               </span>)}
           </div>
 
-          {!isMyTurnOnSelectedDate && (<div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-300">
+          {!isMyTurnOnSelectedDate && (<div className="mb-4 rounded-xl border border-[#FFAB00]/30 bg-[#FFAB00]/10 px-3.5 py-2 text-xs font-medium text-[#B76E00]">
               It is {selectedDateTurn?.mentorName}&apos;s turn for {newDate}. Select one of your turn dates in the schedule above to post.
             </div>)}
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">
+              <label className="mb-1 block text-xs font-medium text-[#637381]">
                 Publication Date
               </label>
-              <input type="date" required value={newDate} onChange={(e) => setNewDate(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
+              <input type="date" required value={newDate} onChange={(e) => setNewDate(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none"/>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">
+              <label className="mb-1 block text-xs font-medium text-[#637381]">
                 Problem Title
               </label>
-              <input required placeholder="e.g. Subarray Sum Equals K" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
+              <input required placeholder="e.g. Subarray Sum Equals K" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">
+              <label className="mb-1 block text-xs font-medium text-[#637381]">
                 Problem URL
               </label>
-              <input required type="url" placeholder="https://leetcode.com/problems/..." value={newUrl} onChange={(e) => setNewUrl(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
+              <input required type="url" placeholder="https://leetcode.com/problems/..." value={newUrl} onChange={(e) => setNewUrl(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">
+              <label className="mb-1 block text-xs font-medium text-[#637381]">
                 Platform
               </label>
               <select
@@ -533,7 +533,7 @@ export function PotdPage({ mode = 'member', }) {
                     setNewDifficulty('Medium');
                   }
                 }}
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none"
               >
                 <option value="LeetCode">LeetCode</option>
                 <option value="Codeforces">Codeforces</option>
@@ -542,7 +542,7 @@ export function PotdPage({ mode = 'member', }) {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">
+              <label className="mb-1 block text-xs font-medium text-[#637381]">
                 {newPlatform === 'Codeforces' || newPlatform === 'CodeChef' ? 'Rating' : 'Difficulty'}
               </label>
               {newPlatform === 'Codeforces' || newPlatform === 'CodeChef' ? (
@@ -554,10 +554,10 @@ export function PotdPage({ mode = 'member', }) {
                   placeholder="Enter rating (e.g. 1200)"
                   value={newDifficulty}
                   onChange={(e) => setNewDifficulty(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"
                 />
               ) : (
-                <select value={newDifficulty} onChange={(e) => setNewDifficulty(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
+                <select value={newDifficulty} onChange={(e) => setNewDifficulty(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
                   <option value="Easy">Easy</option>
                   <option value="Medium">Medium</option>
                   <option value="Hard">Hard</option>
@@ -565,25 +565,25 @@ export function PotdPage({ mode = 'member', }) {
               )}
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">
+              <label className="mb-1 block text-xs font-medium text-[#637381]">
                 Topics (comma separated)
               </label>
-              <input required value={newTopics} onChange={(e) => setNewTopics(e.target.value)} className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
+              <input required value={newTopics} onChange={(e) => setNewTopics(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none"/>
             </div>
             <div className="md:col-span-2">
-              <label className="mb-1 block text-xs text-zinc-400">
+              <label className="mb-1 block text-xs font-medium text-[#637381]">
                 Description / Instructions
               </label>
-              <textarea rows={2} value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Optional guidance for members..." className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
+              <textarea rows={2} value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Optional guidance for members..." className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">
+              <label className="mb-1 block text-xs font-medium text-[#637381]">
                 Hints (one per line)
               </label>
-              <textarea rows={2} value={newHints} onChange={(e) => setNewHints(e.target.value)} placeholder="Hint 1&#10;Hint 2" className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"/>
+              <textarea rows={2} value={newHints} onChange={(e) => setNewHints(e.target.value)} placeholder="Hint 1&#10;Hint 2" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
             </div>
           </div>
-          <button type="submit" disabled={!isMyTurnOnSelectedDate} className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40">
+          <button type="submit" disabled={!isMyTurnOnSelectedDate} className="mt-4 rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:cursor-not-allowed disabled:opacity-40">
             Publish POTD to All Members
           </button>
           </form>
@@ -593,18 +593,18 @@ export function PotdPage({ mode = 'member', }) {
       {mode === 'member' && user?.role !== 'mentor' && !today?.potd && (
         <GlimpseCard delayMs={0} className="p-5">
           <div className="flex items-center justify-between">
-            <span className="font-num inline-flex items-center gap-1.5 text-xs text-amber-400">
-              <Flame className="h-4 w-4"/>
+            <span className="font-num inline-flex items-center gap-1.5 text-xs font-medium text-[#B76E00]">
+              <Flame className="h-4 w-4 text-[#FFAB00]"/>
               {today?.todayTurn?.date ?? 'Today'}
             </span>
             <StatusBadge status="Not Started"/>
           </div>
-          <h2 className="mt-2 text-lg font-semibold text-white">
+          <h2 className="mt-2 text-lg font-semibold text-[#1C252E]">
             No POTD Posted for Today Yet
           </h2>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-[#637381]">
             Previous POTDs expire after their 24-hour window. Today&apos;s turn belongs to{' '}
-            <span className="font-medium text-cyan-300">
+            <span className="font-semibold text-[#0052CC]">
               {today?.todayTurn?.mentorName ?? 'the assigned mentor'}
             </span>
             .
@@ -614,8 +614,8 @@ export function PotdPage({ mode = 'member', }) {
       {mode === 'member' && user?.role !== 'mentor' && today?.potd && (
           <GlimpseCard delayMs={0} className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-num inline-flex items-center gap-1.5 text-xs text-amber-400">
-                <Flame className="h-4 w-4"/>
+              <span className="font-num inline-flex items-center gap-1.5 text-xs font-medium text-[#B76E00]">
+                <Flame className="h-4 w-4 text-[#FFAB00]"/>
                 {today.potd.date}
               </span>
               <div className="flex items-center gap-2">
@@ -623,75 +623,75 @@ export function PotdPage({ mode = 'member', }) {
                 <StatusBadge status={today.mySubmission?.status ?? 'Not Started'}/>
               </div>
             </div>
-            <h2 className="mt-2 text-xl font-bold text-white">
+            <h2 className="mt-2 text-xl font-bold text-[#1C252E]">
               {today.potd.title}
             </h2>
-            {today.potd.createdByName && (<p className="mt-0.5 text-xs text-cyan-400">
+            {today.potd.createdByName && (<p className="mt-0.5 text-xs font-medium text-[#0052CC]">
                 Posted by {today.potd.createdByName}
               </p>)}
-            <p className="mt-2 text-sm text-zinc-400">
+            <p className="mt-2 text-sm text-[#637381]">
               {today.potd.description}
             </p>
-            <div className="mt-4 flex items-center gap-2 text-xs text-zinc-400">
-              <Clock className="h-3.5 w-3.5 text-cyan-400"/>
+            <div className="mt-4 flex items-center gap-2 text-xs text-[#637381]">
+              <Clock className="h-3.5 w-3.5 text-[#006FEE]"/>
               <span>Deadline: {today.potd.deadline.replace('T', ' ')}</span>
             </div>
 
             <PotdRevealControls className="mt-4" hints={today.potd.hints} topics={today.potd.topics}/>
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <a href={today.potd.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-4 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20">
+              <a href={today.potd.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
                 Solve on {today.potd.platform}
                 <ExternalLink className="h-3.5 w-3.5"/>
               </a>
-              <button type="button" disabled={detecting} onClick={() => void handleAutoDetect(false)} className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50">
+              <button type="button" disabled={detecting} onClick={() => void handleAutoDetect(false)} className="inline-flex items-center gap-2 rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50">
                 <RefreshCw className={`h-3.5 w-3.5 ${detecting ? 'animate-spin' : ''}`}/>
                 {detecting ? 'Submitting...' : 'Submit'}
               </button>
               <button type="button" onClick={() => setShowManualSubmission((prev) => !prev)} className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition ${
                 showManualSubmission
-                  ? 'border-blue-500/50 bg-blue-500/20 text-blue-200'
-                  : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-600 hover:text-white'
+                  ? 'border-[#1C252E] bg-[#1C252E] text-white'
+                  : 'border-slate-200 bg-white text-[#637381] hover:border-slate-300 hover:text-[#1C252E]'
               }`}>
                 Manual Submission
               </button>
             </div>
-            {today.mySubmission?.autoDetected && (<p className="mt-3 inline-flex items-center gap-1.5 text-xs text-emerald-300">
+            {today.mySubmission?.autoDetected && (<p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0052CC]">
                 <Sparkles className="h-3.5 w-3.5"/>
                 Auto-detected from {today.mySubmission.detectedPlatform}
                 {today.mySubmission.submissionId ? ` (Submission ID: #${today.mySubmission.submissionId})` : ''}
               </p>)}
             {today.mySubmission?.mentorFeedback && (
-              <div className="mt-4 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2.5 text-xs">
-                <div className="flex items-center gap-1.5 font-semibold text-cyan-300">
+              <div className="mt-4 rounded-xl border border-[#00B8D9]/25 bg-[#00B8D9]/10 px-3.5 py-2.5 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-[#006C9C]">
                   <MessageSquare className="h-3.5 w-3.5"/>
                   Mentor Feedback{today.mySubmission.feedbackByName ? ` (${today.mySubmission.feedbackByName})` : ''}
                 </div>
-                <p className="mt-1 text-zinc-200">{today.mySubmission.mentorFeedback}</p>
+                <p className="mt-1 text-[#1C252E]">{today.mySubmission.mentorFeedback}</p>
               </div>
             )}
 
             {showManualSubmission && (
-              <form onSubmit={handleSubmitPotd} className="mt-5 border-t border-zinc-800/80 pt-5">
+              <form onSubmit={handleSubmitPotd} className="mt-5 border-t border-slate-200 pt-5">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-white">
+                  <h3 className="text-sm font-semibold text-[#1C252E]">
                     Record Completion &amp; Proof
                   </h3>
                 </div>
                 <div className="mt-4 space-y-4">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-zinc-400">
+                    <label className="mb-1 block text-xs font-medium text-[#637381]">
                       Submission Proof URL (LeetCode/Codeforces link)
                     </label>
-                    <input type="url" value={proofUrl} onChange={(e) => setProofUrl(e.target.value)} placeholder="https://leetcode.com/submissions/detail/..." className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none"/>
+                    <input type="url" value={proofUrl} onChange={(e) => setProofUrl(e.target.value)} placeholder="https://leetcode.com/submissions/detail/..." className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-zinc-400">
+                    <label className="mb-1 block text-xs font-medium text-[#637381]">
                       Approach Notes / Complexity
                     </label>
-                    <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Briefly summarize your approach and time/space complexity..." className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none"/>
+                    <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Briefly summarize your approach and time/space complexity..." className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
                   </div>
-                  <button type="submit" className="w-full rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500">
+                  <button type="submit" className="w-full rounded-lg bg-[#006FEE] py-2.5 text-sm font-semibold text-white transition hover:bg-[#0052CC]">
                     Mark Completed &amp; Submit for Verification
                   </button>
                 </div>
@@ -701,12 +701,12 @@ export function PotdPage({ mode = 'member', }) {
 
       {/* Historical POTDs */}
       {!(user?.role === 'mentor' && mode === 'member') && (<GlimpseCard delayMs={400} className="p-5">
-        <h2 className="mb-4 text-base font-semibold text-white">
+        <h2 className="mb-4 text-base font-semibold text-[#1C252E]">
           POTD History
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
+            <thead className="border-b border-slate-200 text-xs uppercase text-[#637381]">
               <tr>
                 <th className="pb-2.5 pr-4">Date</th>
                 <th className="pb-2.5 pr-4">Title</th>
@@ -718,22 +718,22 @@ export function PotdPage({ mode = 'member', }) {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/70">
-              {history.map((p) => (<tr key={p.id}>
-                  <td className="py-3 pr-4 font-num text-xs text-zinc-400">
+            <tbody className="divide-y divide-slate-200/70">
+              {history.map((p) => (<tr key={p.id} className="hover:bg-[#F9FAFB]">
+                  <td className="py-3 pr-4 font-num text-xs text-[#637381]">
                     {p.date}
                   </td>
-                  <td className="py-3 pr-4 font-medium text-zinc-100">
-                    <a href={p.url} target="_blank" rel="noreferrer" className="hover:text-cyan-400">
+                  <td className="py-3 pr-4 font-medium text-[#1C252E]">
+                    <a href={p.url} target="_blank" rel="noreferrer" className="hover:text-[#0052CC]">
                       {p.title}
                     </a>
                     {p.mySubmission?.mentorFeedback && (
-                      <div className="mt-1 text-[11px] font-normal text-cyan-300/90">
+                      <div className="mt-1 text-[11px] font-normal text-[#006C9C]">
                         Mentor Feedback{p.mySubmission.feedbackByName ? ` (${p.mySubmission.feedbackByName})` : ''}: {p.mySubmission.mentorFeedback}
                       </div>
                     )}
                   </td>
-                  <td className="py-3 pr-4 text-zinc-400">{p.platform}</td>
+                  <td className="py-3 pr-4 text-[#637381]">{p.platform}</td>
                   <td className="py-3 pr-4">
                     <StatusBadge status={p.difficulty}/>
                   </td>
@@ -741,7 +741,7 @@ export function PotdPage({ mode = 'member', }) {
                     <StatusBadge status={p.status === 'published' && p.id !== today?.potd?.id && p.date < (today?.todayTurn?.date ?? new Date().toISOString().slice(0, 10)) ? 'expired' : p.status}/>
                   </td>
                   <td className="py-3 text-right">
-                    {mode === 'manage' && p.status !== 'cancelled' ? (<button onClick={() => void handleCancelPotd(p.id)} className="text-xs text-rose-400 hover:underline">
+                    {mode === 'manage' && p.status !== 'cancelled' ? (<button onClick={() => void handleCancelPotd(p.id)} className="text-xs font-medium text-[#B71D18] hover:underline">
                         Cancel
                       </button>) : (
                         <div className="inline-flex flex-wrap items-center justify-end gap-2">
@@ -756,7 +756,7 @@ export function PotdPage({ mode = 'member', }) {
                                   type="button"
                                   disabled={lateDetectingId === p.id}
                                   onClick={() => void handleLateAutoDetect(p)}
-                                  className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#FFAB00]/30 bg-[#FFAB00]/12 px-2 py-1 text-xs font-semibold text-[#B76E00] hover:bg-[#FFAB00]/20 disabled:opacity-50"
                                 >
                                   <RefreshCw className={`h-3 w-3 ${lateDetectingId === p.id ? 'animate-spin' : ''}`}/>
                                   {lateDetectingId === p.id ? 'Checking...' : 'Late Submit'}
@@ -768,7 +768,7 @@ export function PotdPage({ mode = 'member', }) {
                                     setLateProofUrl('');
                                     setLateNotes('');
                                   }}
-                                  className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white"
+                                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-[#637381] hover:border-slate-300 hover:text-[#1C252E]"
                                 >
                                   Manual
                                 </button>
@@ -782,22 +782,22 @@ export function PotdPage({ mode = 'member', }) {
           </table>
         </div>
         {lateTargetPotd && (
-          <form onSubmit={handleLateManualSubmit} className="mt-5 border-t border-zinc-800/80 pt-5">
+          <form onSubmit={handleLateManualSubmit} className="mt-5 border-t border-slate-200 pt-5">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-amber-300">
+              <h3 className="text-sm font-semibold text-[#B76E00]">
                 Manual Late Submission: {lateTargetPotd.title} ({lateTargetPotd.date})
               </h3>
               <button
                 type="button"
                 onClick={() => setLateTargetPotd(null)}
-                className="text-xs text-zinc-400 hover:text-zinc-200"
+                className="text-xs font-medium text-[#637381] hover:text-[#1C252E]"
               >
                 Cancel
               </button>
             </div>
             <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-400">
+                <label className="mb-1 block text-xs font-medium text-[#637381]">
                   Submission Proof URL
                 </label>
                 <input
@@ -806,11 +806,11 @@ export function PotdPage({ mode = 'member', }) {
                   value={lateProofUrl}
                   onChange={(e) => setLateProofUrl(e.target.value)}
                   placeholder="https://leetcode.com/submissions/detail/..."
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-400">
+                <label className="mb-1 block text-xs font-medium text-[#637381]">
                   Approach Notes / Complexity
                 </label>
                 <input
@@ -818,13 +818,13 @@ export function PotdPage({ mode = 'member', }) {
                   value={lateNotes}
                   onChange={(e) => setLateNotes(e.target.value)}
                   placeholder="Briefly summarize your approach..."
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"
                 />
               </div>
             </div>
             <button
               type="submit"
-              className="mt-3 rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-amber-500"
+              className="mt-3 rounded-lg bg-[#FFAB00] px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-[#e69a00]"
             >
               Submit Late Proof for Verification
             </button>

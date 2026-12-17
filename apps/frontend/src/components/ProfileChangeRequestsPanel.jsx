@@ -11,14 +11,14 @@ const PLATFORM_FIELDS = [
 function ChangedHandlesSummary({ current, requested, }) {
     const diffs = PLATFORM_FIELDS.filter(({ key }) => (current[key] ?? '') !== (requested[key] ?? ''));
     if (diffs.length === 0) {
-        return <span className="text-xs text-zinc-500">No handle changes</span>;
+        return <span className="text-xs text-[#919EAB]">No handle changes</span>;
     }
     return (<div className="flex flex-wrap gap-2">
-      {diffs.map(({ key, label }) => (<span key={key} className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-zinc-200">
-          <span className="font-sans font-semibold text-cyan-300">{label}:</span>
-          <span className="text-zinc-500">{current[key] || 'none'}</span>
-          <span className="text-zinc-500">→</span>
-          <span className="text-emerald-300">{requested[key] || 'cleared'}</span>
+      {diffs.map(({ key, label }) => (<span key={key} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] text-[#1C252E]">
+          <span className="font-sans font-semibold text-[#006C9C]">{label}:</span>
+          <span className="text-[#919EAB]">{current[key] || 'none'}</span>
+          <span className="text-[#919EAB]">→</span>
+          <span className="font-semibold text-[#0052CC]">{requested[key] || 'cleared'}</span>
         </span>))}
     </div>);
 }
@@ -53,13 +53,13 @@ export function ProfileChangeRequestsPanel({ requests, title, subtitle, delayMs 
     return (<GlimpseCard delayMs={delayMs} className="p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ShieldAlert className="h-4 w-4 text-amber-400"/>
+          <ShieldAlert className="h-4 w-4 text-[#FFAB00]"/>
           <div>
-            <h2 className="text-base font-semibold text-white">{title}</h2>
-            {subtitle && (<p className="text-xs text-zinc-400">{subtitle}</p>)}
+            <h2 className="text-base font-bold text-[#1C252E]">{title}</h2>
+            {subtitle && (<p className="text-xs text-[#637381]">{subtitle}</p>)}
           </div>
         </div>
-        <span className="font-num rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+        <span className="font-num rounded-full border border-amber-200 bg-[#FFAB00]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#B76E00]">
           {requests.length} pending
         </span>
       </div>
@@ -67,27 +67,27 @@ export function ProfileChangeRequestsPanel({ requests, title, subtitle, delayMs 
       <div className="space-y-3">
         {requests.map((r) => {
             const isBusy = busyId === r.id;
-            return (<div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+            return (<div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-3.5">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-white">
+                  <span className="text-sm font-bold text-[#1C252E]">
                     {r.userName}
                   </span>
                   <StatusBadge status={r.userRole}/>
-                  <span className="font-num text-[11px] text-zinc-500">
+                  <span className="font-num text-[11px] text-[#919EAB]">
                     {r.requestedAt.slice(0, 10)}
                   </span>
                 </div>
                 <ChangedHandlesSummary current={r.currentPlatforms} requested={r.requestedPlatforms}/>
-                {r.reason && (<p className="text-xs text-zinc-400">Reason: {r.reason}</p>)}
+                {r.reason && (<p className="text-xs text-[#637381]">Reason: {r.reason}</p>)}
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                <button type="button" disabled={isBusy} onClick={() => void handleReview(r, 'approved')} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50">
+                <button type="button" disabled={isBusy} onClick={() => void handleReview(r, 'approved')} className="inline-flex items-center gap-1 rounded-lg bg-[#006FEE] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50">
                   <CheckCircle2 className="h-3.5 w-3.5"/>
                   Approve
                 </button>
-                <button type="button" disabled={isBusy} onClick={() => void handleReview(r, 'rejected')} className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/25 disabled:opacity-50">
+                <button type="button" disabled={isBusy} onClick={() => void handleReview(r, 'rejected')} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-[#FF5630]/12 px-3 py-1.5 text-xs font-semibold text-[#B71D18] transition hover:bg-[#FF5630]/20 disabled:opacity-50">
                   <XCircle className="h-3.5 w-3.5"/>
                   Reject
                 </button>

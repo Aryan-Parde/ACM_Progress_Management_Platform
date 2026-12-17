@@ -10,27 +10,27 @@ const PLATFORMS = [
 ];
 const PLATFORM_STYLE = {
     LeetCode: {
-        badge: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
-        chip: 'border-amber-500/30 bg-amber-500/15 text-amber-200',
-        dot: 'bg-amber-400',
+        badge: 'border-[#FFAB00]/30 bg-[#FFAB00]/12 text-[#B76E00]',
+        chip: 'border-[#FFAB00]/30 bg-[#FFAB00]/12 text-[#B76E00]',
+        dot: 'bg-[#FFAB00]',
         short: 'LC',
     },
     Codeforces: {
-        badge: 'border-cyan-500/30 bg-cyan-500/15 text-cyan-300',
-        chip: 'border-cyan-500/30 bg-cyan-500/15 text-cyan-200',
-        dot: 'bg-cyan-400',
+        badge: 'border-[#00B8D9]/30 bg-[#00B8D9]/12 text-[#006C9C]',
+        chip: 'border-[#00B8D9]/30 bg-[#00B8D9]/12 text-[#006C9C]',
+        dot: 'bg-[#00B8D9]',
         short: 'CF',
     },
     CodeChef: {
-        badge: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
-        chip: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-200',
-        dot: 'bg-emerald-400',
+        badge: 'border-[#006FEE]/30 bg-[#006FEE]/12 text-[#0052CC]',
+        chip: 'border-[#006FEE]/30 bg-[#006FEE]/12 text-[#0052CC]',
+        dot: 'bg-[#006FEE]',
         short: 'CC',
     },
     AtCoder: {
-        badge: 'border-indigo-500/30 bg-indigo-500/15 text-indigo-300',
-        chip: 'border-indigo-500/30 bg-indigo-500/15 text-indigo-200',
-        dot: 'bg-indigo-400',
+        badge: 'border-[#8E33FF]/30 bg-[#8E33FF]/12 text-[#5119B7]',
+        chip: 'border-[#8E33FF]/30 bg-[#8E33FF]/12 text-[#5119B7]',
+        dot: 'bg-[#8E33FF]',
         short: 'AC',
     },
 };
@@ -62,9 +62,9 @@ function downloadIcs(event) {
     const ics = [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
-        'PRODID:-//ACM CodeHub//Contest Calendar//EN',
+        'PRODID:-//ACM Ascent//Contest Calendar//EN',
         'BEGIN:VEVENT',
-        `UID:${event.id}@acm-codehub`,
+        `UID:${event.id}@acm-ascent`,
         `DTSTAMP:${toIcsUtcStamp(new Date().toISOString())}`,
         `DTSTART:${toIcsUtcStamp(event.startTime)}`,
         `DTEND:${toIcsUtcStamp(event.endTime)}`,
@@ -209,7 +209,7 @@ export function ContestCalendarPage() {
         year: 'numeric',
     });
     if (loading) {
-        return (<div className="py-12 text-center text-sm text-zinc-400">
+        return (<div className="py-12 text-center text-sm text-[#637381]">
         Loading contest calendar...
       </div>);
     }
@@ -217,20 +217,20 @@ export function ContestCalendarPage() {
       {/* Header & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">Contest Calendar</h1>
-          <p className="text-sm text-zinc-400">
+          <h1 className="text-2xl font-bold text-[#1C252E]">Contest Calendar</h1>
+          <p className="text-sm text-[#637381]">
             Track upcoming and past coding contests across LeetCode, Codeforces,
             CodeChef, and AtCoder.
           </p>
         </div>
 
-        <button type="button" onClick={() => void loadCalendar(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50">
+        <button type="button" onClick={() => void loadCalendar(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50">
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}/>
           {refreshing ? 'Refreshing...' : 'Refresh Schedule'}
         </button>
       </div>
 
-      {error && (<div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+      {error && (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-2.5 text-sm font-medium text-[#B71D18]">
           {error}
         </div>)}
 
@@ -238,21 +238,21 @@ export function ContestCalendarPage() {
       <GlimpseCard delayMs={0} className="flex flex-wrap items-center justify-between gap-3 p-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setSelectedPlatform('ALL')} className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${selectedPlatform === 'ALL'
-            ? 'bg-blue-600 text-white font-semibold'
-            : 'border border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'}`}>
+            ? 'bg-[#1C252E] text-white font-semibold'
+            : 'border border-slate-200 bg-white text-[#637381] hover:border-slate-300 hover:text-[#1C252E]'}`}>
             All Platforms
           </button>
           {PLATFORMS.map((platform) => (<button key={platform} type="button" onClick={() => setSelectedPlatform(platform)} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${selectedPlatform === platform
                 ? PLATFORM_STYLE[platform].badge
-                : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'}`}>
+                : 'border-slate-200 bg-white text-[#637381] hover:border-slate-300 hover:text-[#1C252E]'}`}>
               <span className={`h-2 w-2 rounded-full ${PLATFORM_STYLE[platform].dot}`}/>
               {platform}
             </button>))}
         </div>
 
         <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-zinc-500"/>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contests..." className="w-full rounded-lg border border-zinc-800 bg-zinc-950 py-1.5 pl-8 pr-3 text-xs text-zinc-100 placeholder-zinc-500 focus:border-cyan-500 focus:outline-none"/>
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#919EAB]"/>
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contests..." className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
         </div>
       </GlimpseCard>
 
@@ -268,31 +268,31 @@ export function ContestCalendarPage() {
                       {ev.platform}
                     </span>
                     <span className={`font-num inline-flex items-center gap-1 text-[11px] font-semibold ${countdown === 'LIVE NOW'
-                        ? 'text-emerald-400'
-                        : 'text-cyan-300'}`}>
+                        ? 'text-[#0052CC]'
+                        : 'text-[#006C9C]'}`}>
                       <Clock className="h-3 w-3"/>
                       {countdown}
                     </span>
                   </div>
-                  <h3 className="mt-2.5 line-clamp-2 text-sm font-semibold text-white">
+                  <h3 className="mt-2.5 line-clamp-2 text-sm font-semibold text-[#1C252E]">
                     {ev.title}
                   </h3>
-                  <p className="font-num mt-1.5 text-xs text-zinc-400">
+                  <p className="font-num mt-1.5 text-xs text-[#637381]">
                     {formatLocalTimeRange(ev.startTime, ev.endTime)} ·{' '}
                     {formatDuration(ev.durationMinutes)}
                   </p>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3">
-                  <a href={googleCalendarUrl(ev)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-cyan-500/40 hover:text-cyan-300">
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3">
+                  <a href={googleCalendarUrl(ev)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-[#1C252E] transition hover:border-[#006FEE]/40 hover:text-[#0052CC]">
                     <CalendarPlus className="h-3 w-3"/>
                     Google Cal
                   </a>
-                  <button type="button" onClick={() => downloadIcs(ev)} className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-700">
+                  <button type="button" onClick={() => downloadIcs(ev)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-[#1C252E] transition hover:bg-[#F4F6F8]">
                     <Download className="h-3 w-3"/>
                     .ics
                   </button>
-                  <a href={ev.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-400 hover:text-cyan-300">
+                  <a href={ev.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-[#0052CC] hover:text-[#006FEE]">
                     Open
                     <ExternalLink className="h-3 w-3"/>
                   </a>
@@ -307,12 +307,12 @@ export function ContestCalendarPage() {
         <GlimpseCard delayMs={300} wrapperClassName="lg:col-span-7" className="p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <CalendarIcon className="h-4 w-4 text-cyan-400"/>
-              <h2 className="text-base font-semibold text-white">{monthLabel}</h2>
+              <CalendarIcon className="h-4 w-4 text-[#006FEE]"/>
+              <h2 className="text-base font-semibold text-[#1C252E]">{monthLabel}</h2>
             </div>
 
             <div className="flex items-center gap-1.5">
-              <button type="button" onClick={() => shiftMonth(-1)} className="rounded-lg border border-zinc-800 bg-zinc-950 p-1.5 text-zinc-300 transition hover:border-zinc-700 hover:text-white" aria-label="Previous month">
+              <button type="button" onClick={() => shiftMonth(-1)} className="rounded-lg border border-slate-200 bg-white p-1.5 text-[#637381] transition hover:bg-[#F4F6F8] hover:text-[#1C252E]" aria-label="Previous month">
                 <ChevronLeft className="h-4 w-4"/>
               </button>
               <button type="button" onClick={() => {
@@ -320,16 +320,16 @@ export function ContestCalendarPage() {
             setCurrentMonth(new Date(now.getFullYear(), now.getMonth(), 1));
             setSelectedDate(toLocalDateKey(now));
             setListMode('day');
-        }} className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-cyan-500/40 hover:text-cyan-300">
+        }} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#1C252E] transition hover:border-[#006FEE]/40 hover:text-[#0052CC]">
                 Today
               </button>
-              <button type="button" onClick={() => shiftMonth(1)} className="rounded-lg border border-zinc-800 bg-zinc-950 p-1.5 text-zinc-300 transition hover:border-zinc-700 hover:text-white" aria-label="Next month">
+              <button type="button" onClick={() => shiftMonth(1)} className="rounded-lg border border-slate-200 bg-white p-1.5 text-[#637381] transition hover:bg-[#F4F6F8] hover:text-[#1C252E]" aria-label="Next month">
                 <ChevronRight className="h-4 w-4"/>
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium uppercase text-zinc-500">
+          <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase text-[#637381]">
             {WEEKDAYS.map((day) => (<div key={day} className="py-1">
                 {day}
               </div>))}
@@ -338,7 +338,7 @@ export function ContestCalendarPage() {
           <div className="mt-1 grid grid-cols-7 gap-1.5">
             {calendarCells.map((cell, idx) => {
             if (!cell.dateKey || cell.dayNumber === null) {
-                return (<div key={`empty-${idx}`} className="min-h-[76px] rounded-lg border border-zinc-900 bg-zinc-950/30"/>);
+                return (<div key={`empty-${idx}`} className="min-h-[76px] rounded-lg border border-slate-100 bg-[#F9FAFB]/60"/>);
             }
             const dayEvents = eventsByDay.get(cell.dateKey) ?? [];
             const isToday = cell.dateKey === todayKey;
@@ -347,15 +347,15 @@ export function ContestCalendarPage() {
                     setSelectedDate(cell.dateKey);
                     setListMode('day');
                 }} className={`flex min-h-[76px] flex-col rounded-lg border p-1.5 text-left transition ${isSelected
-                    ? 'border-cyan-400 bg-cyan-500/15'
+                    ? 'border-[#006FEE] bg-[#006FEE]/10'
                     : isToday
-                        ? 'border-cyan-500/40 bg-zinc-950/90'
-                        : 'border-zinc-800/80 bg-zinc-950/60 hover:border-zinc-700'}`}>
+                        ? 'border-[#006FEE]/40 bg-white'
+                        : 'border-slate-200/80 bg-[#F9FAFB] hover:border-slate-300'}`}>
                   <div className="flex w-full items-center justify-between">
-                    <span className={`font-num text-xs font-semibold ${isToday ? 'text-cyan-300' : 'text-zinc-200'}`}>
+                    <span className={`font-num text-xs font-semibold ${isToday ? 'text-[#0052CC]' : 'text-[#1C252E]'}`}>
                       {cell.dayNumber}
                     </span>
-                    {dayEvents.length > 0 && (<span className="font-num text-[10px] text-zinc-400">
+                    {dayEvents.length > 0 && (<span className="font-num text-[10px] text-[#637381]">
                         {dayEvents.length}
                       </span>)}
                   </div>
@@ -364,7 +364,7 @@ export function ContestCalendarPage() {
                     {dayEvents.slice(0, 2).map((ev) => (<div key={ev.id} className={`truncate rounded border px-1 py-0.5 text-[10px] font-medium ${PLATFORM_STYLE[ev.platform].chip}`} title={`${ev.platform}: ${ev.title}`}>
                         {PLATFORM_STYLE[ev.platform].short} · {ev.title}
                       </div>))}
-                    {dayEvents.length > 2 && (<span className="text-[10px] text-zinc-400">
+                    {dayEvents.length > 2 && (<span className="text-[10px] text-[#637381]">
                         +{dayEvents.length - 2} more
                       </span>)}
                   </div>
@@ -376,15 +376,15 @@ export function ContestCalendarPage() {
         {/* Right Side: Upcoming / Selected Day Contests */}
         <GlimpseCard delayMs={650} wrapperClassName="lg:col-span-5" className="flex flex-col p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-2">
-            <div className="flex gap-1.5 rounded-lg bg-zinc-950 p-1">
+            <div className="flex gap-1.5 rounded-lg bg-[#F4F6F8] p-1">
               <button type="button" onClick={() => setListMode('upcoming')} className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${listMode === 'upcoming'
-            ? 'bg-blue-600 text-white'
-            : 'text-zinc-400 hover:text-zinc-200'}`}>
+            ? 'bg-[#1C252E] text-white'
+            : 'text-[#637381] hover:text-[#1C252E]'}`}>
                 Upcoming (<span className="font-num">{upcomingEvents.length}</span>)
               </button>
               <button type="button" onClick={() => setListMode('day')} className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${listMode === 'day'
-            ? 'bg-blue-600 text-white'
-            : 'text-zinc-400 hover:text-zinc-200'}`}>
+            ? 'bg-[#1C252E] text-white'
+            : 'text-[#637381] hover:text-[#1C252E]'}`}>
                 <span className="font-num">{selectedDate}</span> (
                 <span className="font-num">{selectedDayEvents.length}</span>)
               </button>
@@ -392,46 +392,46 @@ export function ContestCalendarPage() {
           </div>
 
           <div className="max-h-[480px] space-y-2.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {(listMode === 'upcoming' ? upcomingEvents : selectedDayEvents).length === 0 ? (<p className="py-10 text-center text-sm text-zinc-500">
+            {(listMode === 'upcoming' ? upcomingEvents : selectedDayEvents).length === 0 ? (<p className="py-10 text-center text-sm text-[#919EAB]">
                 {listMode === 'day'
                 ? `No contests found on ${selectedDate}.`
                 : 'No upcoming contests match your filter.'}
               </p>) : ((listMode === 'upcoming' ? upcomingEvents : selectedDayEvents).map((ev) => {
             const style = PLATFORM_STYLE[ev.platform];
             const countdown = formatCountdown(ev.startTime, ev.endTime, nowMs);
-            return (<div key={ev.id} className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+            return (<div key={ev.id} className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${style.badge}`}>
                             {ev.platform}
                           </span>
-                          <span className="rounded bg-black/50 px-1.5 py-0.5 text-[10px] capitalize text-zinc-400">
+                          <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] capitalize text-[#637381]">
                             {ev.source === 'history' ? 'Past' : ev.source}
                           </span>
                         </div>
-                        <span className="font-num text-[11px] text-cyan-300">
+                        <span className="font-num text-[11px] font-semibold text-[#006C9C]">
                           {countdown}
                         </span>
                       </div>
 
-                      <p className="mt-1.5 text-sm font-semibold text-zinc-100">
+                      <p className="mt-1.5 text-sm font-semibold text-[#1C252E]">
                         {ev.title}
                       </p>
-                      <p className="font-num mt-0.5 text-xs text-zinc-400">
+                      <p className="font-num mt-0.5 text-xs text-[#637381]">
                         {formatLocalTimeRange(ev.startTime, ev.endTime)} ·{' '}
                         {formatDuration(ev.durationMinutes)}
                       </p>
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                        <a href={googleCalendarUrl(ev)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-300 hover:border-cyan-500/40 hover:text-cyan-300">
+                        <a href={googleCalendarUrl(ev)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-[#1C252E] hover:border-[#006FEE]/40 hover:text-[#0052CC]">
                           <CalendarPlus className="h-3 w-3"/>
                           Google Cal
                         </a>
-                        <button type="button" onClick={() => downloadIcs(ev)} className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-700">
+                        <button type="button" onClick={() => downloadIcs(ev)} className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-[#1C252E] hover:bg-[#F4F6F8]">
                           <Download className="h-3 w-3"/>
                           .ics
                         </button>
-                        <a href={ev.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-400 hover:text-cyan-300">
+                        <a href={ev.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-[#0052CC] hover:text-[#006FEE]">
                           Contest
                           <ExternalLink className="h-3 w-3"/>
                         </a>

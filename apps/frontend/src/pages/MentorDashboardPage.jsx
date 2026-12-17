@@ -141,7 +141,7 @@ export function MentorDashboardPage({ view = 'overview', }) {
         URL.revokeObjectURL(url);
     };
     if (!data) {
-        return (<div className="py-12 text-center text-sm text-zinc-400">
+        return (<div className="py-12 text-center text-sm text-[#637381]">
         Loading mentor analytics...
       </div>);
     }
@@ -166,35 +166,35 @@ export function MentorDashboardPage({ view = 'overview', }) {
     return (<div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="text-2xl font-bold text-[#1C252E]">
             {isMenteeView
             ? 'Mentee Performance & Analytics'
             : 'Mentor Group Overview'}
           </h1>
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-[#637381]">
             {isMenteeView
             ? "Inspect each mentee's ratings, topics, heatmap, contests, and POTD progress."
             : 'Combined progress of all your mentees.'}
           </p>
-          {!isMenteeView && (<p className="mt-1 text-xs text-zinc-500">
+          {!isMenteeView && (<p className="mt-1 text-xs text-[#919EAB]">
               Stats from {syncable.length} of {data.memberSummaries.length} mentees
               {oldestSync && ` · last updated ${new Date(oldestSync).toLocaleString()}`}
-              {failedSyncs.length > 0 && (<span className="text-rose-400"> · last sync failed for {failedSyncs.join(', ')}</span>)}
+              {failedSyncs.length > 0 && (<span className="text-[#B71D18]"> · last sync failed for {failedSyncs.join(', ')}</span>)}
             </p>)}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setNoticeComposerOpen((v) => !v)} disabled={isMenteeView && !selectedMentee} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="button" onClick={() => setNoticeComposerOpen((v) => !v)} disabled={isMenteeView && !selectedMentee} className="inline-flex items-center gap-2 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:cursor-not-allowed disabled:opacity-50">
             <Megaphone className="h-3.5 w-3.5"/>
             {isMenteeView ? 'Message Mentee' : 'Post Notice'}
           </button>
-          <button type="button" onClick={() => void syncMentees(syncable)} disabled={!!syncProgress || syncable.length === 0} title={syncable.length === 0 ? 'No mentee has linked LeetCode, Codeforces or CodeChef yet' : undefined} className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-50">
-            <RefreshCw className={`h-3.5 w-3.5 text-cyan-400 ${syncProgress ? 'animate-spin' : ''}`}/>
+          <button type="button" onClick={() => void syncMentees(syncable)} disabled={!!syncProgress || syncable.length === 0} title={syncable.length === 0 ? 'No mentee has linked LeetCode, Codeforces or CodeChef yet' : undefined} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8] disabled:cursor-not-allowed disabled:opacity-50">
+            <RefreshCw className={`h-3.5 w-3.5 text-[#006FEE] ${syncProgress ? 'animate-spin' : ''}`}/>
             {syncProgress
             ? `Syncing ${syncProgress.name} (${syncProgress.done + 1}/${syncProgress.total})`
             : isMenteeView ? 'Sync Mentees' : 'Sync Group'}
           </button>
-          {!isMenteeView && (<button type="button" onClick={() => void handleExportCsv()} className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-900">
-            <Download className="h-3.5 w-3.5 text-cyan-400"/>
+          {!isMenteeView && (<button type="button" onClick={() => void handleExportCsv()} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
+            <Download className="h-3.5 w-3.5 text-[#006FEE]"/>
             Export Group CSV
           </button>)}
         </div>
@@ -204,32 +204,32 @@ export function MentorDashboardPage({ view = 'overview', }) {
           <form onSubmit={handlePostNotice} className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Megaphone className="h-4 w-4 text-amber-400"/>
-                <h2 className="text-sm font-semibold text-white">
+                <Megaphone className="h-4 w-4 text-[#FFAB00]"/>
+                <h2 className="text-sm font-semibold text-[#1C252E]">
                   {isMenteeView ? 'Message Mentee' : 'Publish Notice'}
                 </h2>
               </div>
-              <span className="text-xs text-zinc-400">
+              <span className="text-xs text-[#637381]">
                 To:{' '}
-                <span className="font-semibold text-zinc-200">
+                <span className="font-semibold text-[#1C252E]">
                   {isMenteeView ? selectedMentee?.name : 'All Members'}
                 </span>
               </span>
             </div>
-            <input required value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder="Notice title..." className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"/>
-            <textarea required rows={2} value={noticeMessage} onChange={(e) => setNoticeMessage(e.target.value)} placeholder="Write announcement or notice details..." className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"/>
+            <input required value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder="Notice title..." className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+            <textarea required rows={2} value={noticeMessage} onChange={(e) => setNoticeMessage(e.target.value)} placeholder="Write announcement or notice details..." className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setNoticeComposerOpen(false)} className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900">
+              <button type="button" onClick={() => setNoticeComposerOpen(false)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#637381] hover:bg-[#F4F6F8]">
                 Cancel
               </button>
-              <button type="submit" className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-500">
+              <button type="submit" className="rounded-lg bg-[#006FEE] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
                 Send Notice
               </button>
             </div>
           </form>
         </GlimpseCard>)}
 
-      {notice && (<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+      {notice && (<div className="rounded-xl border border-[#006FEE]/25 bg-[#006FEE]/10 px-4 py-2.5 text-sm font-medium text-[#0052CC]">
           {notice}
         </div>)}
 
@@ -248,20 +248,22 @@ export function MentorDashboardPage({ view = 'overview', }) {
           </div>
 
           <GlimpseCard delayMs={0} className="p-5">
-            <h2 className="mb-4 text-base font-semibold text-white">
+            <h2 className="mb-4 text-base font-semibold text-[#1C252E]">
               Group Topic Coverage
             </h2>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={groupTopicData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272a"/>
-                  <XAxis dataKey="topic" stroke="#a1a1aa" fontSize={11}/>
-                  <YAxis stroke="#a1a1aa" fontSize={11}/>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--minimals-chart-grid)"/>
+                  <XAxis dataKey="topic" stroke="var(--minimals-chart-axis)" fontSize={11}/>
+                  <YAxis stroke="var(--minimals-chart-axis)" fontSize={11}/>
                   <Tooltip contentStyle={{
-                backgroundColor: '#09090b',
-                borderColor: '#27272a',
+                backgroundColor: 'var(--minimals-tooltip-bg)',
+                borderColor: 'var(--minimals-tooltip-border)',
+                borderRadius: '12px',
+                color: 'var(--minimals-ink)',
             }}/>
-                  <Bar dataKey="count" fill="#22d3ee" radius={[4, 4, 0, 0]}/>
+                  <Bar dataKey="count" fill="#006FEE" radius={[6, 6, 0, 0]}/>
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -270,16 +272,16 @@ export function MentorDashboardPage({ view = 'overview', }) {
 
       {/* Assigned Mentees Roster (click any mentee to inspect full analytics) */}
       {isMenteeView && (<GlimpseCard delayMs={300} className="p-5">
-        <h2 className="mb-4 text-base font-semibold text-white">
+        <h2 className="mb-4 text-base font-semibold text-[#1C252E]">
           My Assigned Mentees (
           <span className="font-num">{data.memberSummaries.length}</span>)
-          <span className="ml-2 text-xs font-normal text-zinc-400">
+          <span className="ml-2 text-xs font-normal text-[#637381]">
             <span className="font-num">{data.overview.linkedCount}</span> with linked profiles
           </span>
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
+            <thead className="border-b border-slate-200 text-xs uppercase text-[#637381]">
               <tr>
                 <th className="pb-2.5 pr-4">Mentee</th>
                 <th className="pb-2.5 pr-4">Linked Profiles</th>
@@ -292,41 +294,41 @@ export function MentorDashboardPage({ view = 'overview', }) {
                 <th className="pb-2.5 text-right">Analytics</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/70">
+            <tbody className="divide-y divide-slate-200/70">
               {data.memberSummaries.map((m) => {
             const selected = m.memberId === selectedMemberId;
-            return (<tr key={m.memberId} className={selected ? 'bg-cyan-500/5' : undefined}>
+            return (<tr key={m.memberId} className={selected ? 'bg-[#006FEE]/[0.06]' : 'hover:bg-[#F9FAFB]'}>
                     <td className="py-3 pr-4">
-                      <p className="font-medium text-zinc-100">{m.name}</p>
-                      <p className="text-xs text-zinc-500">
+                      <p className="font-medium text-[#1C252E]">{m.name}</p>
+                      <p className="text-xs text-[#637381]">
                         {m.branch} · {m.academicYear}
                       </p>
                     </td>
                     <td className="py-3 pr-4">
                       <MenteeProfileLinks platforms={m.platforms} needsSync={m.needsSync} syncFailed={m.syncFailed} lastSyncedAt={m.lastSyncedAt}/>
                     </td>
-                    <td className="font-num py-3 pr-4 text-zinc-200">
+                    <td className="font-num py-3 pr-4 font-semibold text-[#1C252E]">
                       {m.totalSolved}
                     </td>
-                    <td className="font-num py-3 pr-4 text-amber-300">
+                    <td className="font-num py-3 pr-4 font-medium text-[#B76E00]">
                       {m.leetcodeRating ?? '—'}
                     </td>
-                    <td className="font-num py-3 pr-4 text-cyan-300">
+                    <td className="font-num py-3 pr-4 font-medium text-[#006C9C]">
                       {m.codeforcesRating ?? '—'}
                     </td>
-                    <td className="font-num py-3 pr-4 text-emerald-300">
+                    <td className="font-num py-3 pr-4 font-medium text-[#0052CC]">
                       {m.codechefRating ?? '—'}
                     </td>
-                    <td className="font-num py-3 pr-4 text-emerald-400">
+                    <td className="font-num py-3 pr-4 font-semibold text-[#0052CC]">
                       {m.potdsVerified}
                     </td>
-                    <td className="font-num py-3 pr-4 text-amber-400">
+                    <td className="font-num py-3 pr-4 font-medium text-[#B76E00]">
                       {m.currentStreak}d
                     </td>
                     <td className="py-3 text-right">
-                      <button onClick={() => setSelectedMemberId(m.memberId)} className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${selected
-                    ? 'bg-blue-600 text-white'
-                    : 'border border-zinc-700 bg-zinc-800 text-zinc-200 hover:border-cyan-500/50'}`}>
+                      <button onClick={() => setSelectedMemberId(m.memberId)} className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${selected
+                    ? 'bg-[#1C252E] text-white'
+                    : 'border border-slate-200 bg-white text-[#1C252E] hover:border-[#006FEE]/50 hover:text-[#0052CC]'}`}>
                         <BarChart3 className="h-3.5 w-3.5"/>
                         {selected ? 'Inspecting' : 'View Analytics'}
                       </button>
@@ -340,32 +342,32 @@ export function MentorDashboardPage({ view = 'overview', }) {
 
       {/* Full Mentee Performance & Analytics Inspector */}
       {isMenteeView && menteeAnalytics && (<GlimpseCard delayMs={600} className="space-y-6 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-cyan-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#006FEE]">
                 Mentee Deep-Dive Analytics
               </p>
-              <h2 className="text-xl font-bold text-white">
+              <h2 className="text-xl font-bold text-[#1C252E]">
                 {menteeAnalytics.member.name}
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-[#637381]">
                 {menteeAnalytics.member.email} · {menteeAnalytics.member.branch}{' '}
                 · Class of {menteeAnalytics.member.academicYear}
               </p>
             </div>
-            <div className="font-num flex flex-wrap gap-3 text-xs">
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
-                <span className="text-amber-300">LC:</span>{' '}
+            <div className="font-num flex flex-wrap gap-3 text-xs text-[#1C252E]">
+              <div className="rounded-lg border border-slate-200/80 bg-[#F9FAFB] px-3 py-2">
+                <span className="font-semibold text-[#B76E00]">LC:</span>{' '}
                 {menteeCp.leetcode?.contestRating ?? '—'} (
                 {menteeCp.leetcode?.totalSolved ?? 0} solved)
               </div>
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
-                <span className="text-cyan-300">CF:</span>{' '}
+              <div className="rounded-lg border border-slate-200/80 bg-[#F9FAFB] px-3 py-2">
+                <span className="font-semibold text-[#006C9C]">CF:</span>{' '}
                 {menteeCp.codeforces?.rating ?? '—'} (
                 {menteeCp.codeforces?.solvedCount ?? 0} solved)
               </div>
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
-                <span className="text-emerald-300">CC:</span>{' '}
+              <div className="rounded-lg border border-slate-200/80 bg-[#F9FAFB] px-3 py-2">
+                <span className="font-semibold text-[#0052CC]">CC:</span>{' '}
                 {menteeCp.codechef?.rating ??
                 menteeCp.codechef?.highestRating ??
                 '—'}{' '}
@@ -394,62 +396,66 @@ export function MentorDashboardPage({ view = 'overview', }) {
 
           {/* Mentee Charts */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-              <h3 className="mb-3 text-sm font-semibold text-white">
+            <div className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-4">
+              <h3 className="mb-3 text-sm font-semibold text-[#1C252E]">
                 Rating Progression
               </h3>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={menteeAnalytics.snapshots}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272a"/>
-                    <XAxis dataKey="date" stroke="#a1a1aa" fontSize={11}/>
-                    <YAxis stroke="#a1a1aa" fontSize={11}/>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--minimals-chart-grid)"/>
+                    <XAxis dataKey="date" stroke="var(--minimals-chart-axis)" fontSize={11}/>
+                    <YAxis stroke="var(--minimals-chart-axis)" fontSize={11}/>
                     <Tooltip contentStyle={{
-                backgroundColor: '#09090b',
-                borderColor: '#27272a',
+                backgroundColor: 'var(--minimals-tooltip-bg)',
+                borderColor: 'var(--minimals-tooltip-border)',
+                borderRadius: '12px',
+                color: 'var(--minimals-ink)',
             }}/>
                     <Legend />
-                    <Line type="monotone" dataKey="leetcodeRating" name="LeetCode" stroke="#fbbf24" strokeWidth={2}/>
-                    <Line type="monotone" dataKey="codeforcesRating" name="Codeforces" stroke="#22d3ee" strokeWidth={2}/>
-                    <Line type="monotone" dataKey="codechefRating" name="CodeChef" stroke="#34d399" strokeWidth={2}/>
+                    <Line type="monotone" dataKey="leetcodeRating" name="LeetCode" stroke="#FFAB00" strokeWidth={2}/>
+                    <Line type="monotone" dataKey="codeforcesRating" name="Codeforces" stroke="#00B8D9" strokeWidth={2}/>
+                    <Line type="monotone" dataKey="codechefRating" name="CodeChef" stroke="#006FEE" strokeWidth={2}/>
                   </LineChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-              <h3 className="mb-3 text-sm font-semibold text-white">
+            <div className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-4">
+              <h3 className="mb-3 text-sm font-semibold text-[#1C252E]">
                 Mentee Topic Breakdown
               </h3>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={menteeTopicData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272a"/>
-                    <XAxis dataKey="topic" stroke="#a1a1aa" fontSize={10}/>
-                    <YAxis stroke="#a1a1aa" fontSize={11}/>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--minimals-chart-grid)"/>
+                    <XAxis dataKey="topic" stroke="var(--minimals-chart-axis)" fontSize={10}/>
+                    <YAxis stroke="var(--minimals-chart-axis)" fontSize={11}/>
                     <Tooltip contentStyle={{
-                backgroundColor: '#09090b',
-                borderColor: '#27272a',
+                backgroundColor: 'var(--minimals-tooltip-bg)',
+                borderColor: 'var(--minimals-tooltip-border)',
+                borderRadius: '12px',
+                color: 'var(--minimals-ink)',
             }}/>
-                    <Bar dataKey="solved" fill="#22d3ee" radius={[4, 4, 0, 0]}/>
+                    <Bar dataKey="solved" fill="#006FEE" radius={[6, 6, 0, 0]}/>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-            <h3 className="mb-3 text-sm font-semibold text-white">
+          <div className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-4">
+            <h3 className="mb-3 text-sm font-semibold text-[#1C252E]">
               Activity Heatmap &amp; POTD History
             </h3>
             <CodingActivityOverview key={menteeAnalytics.member.id} menteeView cpProfile={menteeCp} contests={menteeAnalytics.contests} submissions={menteeAnalytics.submissions}/>
             <div className="mt-4 space-y-2">
               {menteeAnalytics.submissions.slice(0, 4).map((s) => {
                 const subId = s.submissionId || s.proofUrl?.match(/(?:submissions\/detail|submission|viewsolution)\/(\d+)/i)?.[1];
-                return (<div key={s.id} className="flex items-center justify-between gap-2 rounded border border-zinc-800 px-3 py-1.5 text-xs">
-                  <span className="text-zinc-200">
+                return (<div key={s.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-3 py-2 text-xs">
+                  <span className="text-[#1C252E]">
                     {s.date} · {s.potdTitle ?? s.potdId}
-                    {subId && <span className="ml-2 font-mono text-cyan-300">#{subId}</span>}
+                    {subId && <span className="ml-2 font-mono font-semibold text-[#0052CC]">#{subId}</span>}
                   </span>
                   <StatusBadge status={s.status}/>
                 </div>);

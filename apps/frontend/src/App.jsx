@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { DashboardLayout } from './layouts/DashboardLayout';
 import { LoginPage } from './pages/LoginPage';
 import { MemberDashboardPage } from './pages/MemberDashboardPage';
@@ -18,8 +19,8 @@ function AppShell() {
     const { user, loading } = useAuth();
     const [activeNav, setActiveNav] = useState('dashboard');
     if (loading) {
-        return (<div className="flex min-h-screen items-center justify-center bg-zinc-950 text-sm text-zinc-400">
-        Initializing ACM CodeHub...
+        return (<div className="flex min-h-screen items-center justify-center bg-[#F9FAFB] text-sm font-medium text-[#637381]">
+        Loading your workspace…
       </div>);
     }
     if (!user) {
@@ -70,13 +71,15 @@ function AppShell() {
         return <MemberDashboardPage onNavigate={setActiveNav}/>;
     };
     return (<DashboardLayout activeNav={activeNav} onNavigate={setActiveNav}>
-      <Suspense fallback={<div className="py-12 text-center text-sm text-zinc-400">Loading…</div>}>
+      <Suspense fallback={<div className="py-12 text-center text-sm text-[#637381]">Loading…</div>}>
         {renderPage()}
       </Suspense>
     </DashboardLayout>);
 }
 export default function App() {
-    return (<AuthProvider>
-      <AppShell />
-    </AuthProvider>);
+    return (<ThemeProvider>
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>
+    </ThemeProvider>);
 }
