@@ -27,15 +27,15 @@ function connectedPlatformLabels(platforms) {
 function yearGroupBadgeTone(yearLabel) {
   const lower = String(yearLabel ?? '').toLowerCase();
   if (lower.includes('4th') || lower.includes('final')) {
-    return 'bg-[#8E33FF]/12 text-[#5119B7] border-[#8E33FF]/25';
+    return 'bg-[#8E33FF]/12 text-[#5119B7] border-[#8E33FF]/25 dark:bg-[#8E33FF]/20 dark:text-[#C4B5FD] dark:border-[#8E33FF]/45';
   }
   if (lower.includes('3rd')) {
-    return 'bg-[#006FEE]/12 text-[#0052CC] border-[#006FEE]/25';
+    return 'bg-[#006FEE]/12 text-[#0052CC] border-[#006FEE]/25 dark:bg-[#006FEE]/20 dark:text-[#93C5FD] dark:border-[#006FEE]/45';
   }
   if (lower.includes('2nd')) {
-    return 'bg-[#00B8D9]/12 text-[#006C9C] border-[#00B8D9]/25';
+    return 'bg-[#00B8D9]/12 text-[#006C9C] border-[#00B8D9]/25 dark:bg-[#00B8D9]/20 dark:text-[#67E8F9] dark:border-[#00B8D9]/45';
   }
-  return 'bg-slate-100 text-[#637381] border-slate-200';
+  return 'bg-slate-100 text-[#637381] border-slate-200 dark:bg-[#18181D] dark:text-[#CBD5E1] dark:border-[#2A2C36]';
 }
 
 function MemberLeafCard({ member, matched, isUnassigned = false }) {
@@ -95,7 +95,7 @@ function MemberLeafCard({ member, matched, isUnassigned = false }) {
 
 export function ClubHierarchyTree({ coreMembers = [], mentors = [], members = [] }) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [collapsedIds, setCollapsedIds] = useState({});
+  const [expandedIds, setExpandedIds] = useState({});
 
   const hierarchy = useMemo(
     () =>
@@ -110,6 +110,7 @@ export function ClubHierarchyTree({ coreMembers = [], mentors = [], members = []
 
   const branchIds = useMemo(() => {
     const ids = [
+      'root:core',
       ...hierarchy.mentorYearGroups.map((g) => g.id),
       ...hierarchy.mentorBranches.map((b) => b.id),
     ];
@@ -119,20 +120,20 @@ export function ClubHierarchyTree({ coreMembers = [], mentors = [], members = []
 
   const isExpanded = (branchId) => {
     if (hierarchy.isSearching) return true;
-    return !collapsedIds[branchId];
+    return Boolean(expandedIds[branchId]);
   };
 
   const toggleBranch = (branchId) => {
     if (hierarchy.isSearching) return;
-    setCollapsedIds((prev) => ({ ...prev, [branchId]: !prev[branchId] }));
+    setExpandedIds((prev) => ({ ...prev, [branchId]: !prev[branchId] }));
   };
 
-  const expandAll = () => setCollapsedIds({});
-  const collapseAll = () => {
+  const expandAll = () => {
     const next = {};
     for (const id of branchIds) next[id] = true;
-    setCollapsedIds(next);
+    setExpandedIds(next);
   };
+  const collapseAll = () => setExpandedIds({});
 
   return (
     <GlimpseCard delayMs={150} className="p-5">
@@ -216,8 +217,19 @@ export function ClubHierarchyTree({ coreMembers = [], mentors = [], members = []
         <div className="mt-5 space-y-4">
           {/* Level 0 Root Node: ACM Core */}
           <div className="rounded-xl border border-[#006FEE]/25 bg-gradient-to-r from-[#006FEE]/10 via-[#006FEE]/5 to-transparent p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => toggleBranch('root:core')}
+              className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
+            >
               <div className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/90 text-[#637381] shadow-xs dark:bg-[#18181D] dark:text-[#CBD5E1]">
+                  {isExpanded('root:core') ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4" />
+                  )}
+                </span>
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#006FEE] text-white shadow-xs">
                   <Crown className="h-4 w-4" />
                 </div>
@@ -230,12 +242,12 @@ export function ClubHierarchyTree({ coreMembers = [], mentors = [], members = []
                   </p>
                 </div>
               </div>
-              <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-[#1C252E] shadow-xs">
+              <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-[#1C252E] shadow-xs dark:bg-[#18181D] dark:text-[#F8FAFC]">
                 {hierarchy.coreMembers.length} Core
               </span>
-            </div>
+            </button>
 
-            {hierarchy.coreMembers.length > 0 && (
+            {isExpanded('root:core') && hierarchy.coreMembers.length > 0 && (
               <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                 {hierarchy.coreMembers.map((core) => {
                   const matched = hierarchy.matchedCoreIds.has(core.id);
@@ -288,14 +300,14 @@ export function ClubHierarchyTree({ coreMembers = [], mentors = [], members = []
                       aria-hidden="true"
                       className="absolute -left-5 top-5 h-0.5 w-5 bg-slate-200 sm:-left-6 sm:w-6"
                     />
-                    <div className="rounded-xl border border-slate-200/90 bg-[#F9FAFB]/70 p-3.5">
+                    <div className="rounded-xl border border-slate-200 bg-[#F9FAFB] p-3.5 dark:border-[#1F2028] dark:bg-[#0D0E13]">
                       <button
                         type="button"
                         onClick={() => toggleBranch(yearGroup.id)}
                         className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
                       >
                         <div className="flex items-center gap-2.5">
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white text-[#637381] shadow-xs">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white text-[#637381] shadow-xs dark:bg-[#18181D] dark:text-[#CBD5E1]">
                             {yearOpen ? (
                               <ChevronDown className="h-4 w-4" />
                             ) : (
@@ -311,12 +323,12 @@ export function ClubHierarchyTree({ coreMembers = [], mentors = [], members = []
                             {yearGroup.yearLabel} Mentors
                           </span>
                         </div>
-                        <div className="flex items-center gap-2 text-[11px] font-semibold text-[#637381]">
-                          <span className="rounded-full bg-white px-2.5 py-0.5 shadow-xs">
+                        <div className="flex items-center gap-2 text-[11px] font-semibold text-[#637381] dark:text-[#CBD5E1]">
+                          <span className="rounded-full bg-white px-2.5 py-0.5 shadow-xs dark:bg-[#18181D]">
                             {yearGroup.mentorCount}{' '}
                             {yearGroup.mentorCount === 1 ? 'mentor' : 'mentors'}
                           </span>
-                          <span className="rounded-full bg-white px-2.5 py-0.5 shadow-xs">
+                          <span className="rounded-full bg-white px-2.5 py-0.5 shadow-xs dark:bg-[#18181D]">
                             {yearGroup.menteeCount}{' '}
                             {yearGroup.menteeCount === 1 ? 'mentee' : 'mentees'}
                           </span>

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { buildClubHierarchy } from './clubHierarchy';
+import { ClubHierarchyTree } from '../components/ClubHierarchyTree';
 
 const CORE = [
   { id: 'core-001', name: 'Ananya Verma', title: 'ACM Chair', branch: 'CSE', academicYear: '2026', enrollmentId: 'BT23CSE001' },
@@ -77,5 +80,21 @@ describe('buildClubHierarchy', () => {
     expect(tree.mentorBranches).toHaveLength(1);
     expect(tree.mentorBranches[0].mentorMatched).toBe(true);
     expect(tree.mentorBranches[0].mentees.map((m) => m.name)).toEqual(['Sneha Rao']);
+  });
+
+  it('renders ClubHierarchyTree collapsed by default', () => {
+    const html = renderToStaticMarkup(
+      createElement(ClubHierarchyTree, {
+        coreMembers: CORE,
+        mentors: MENTORS,
+        members: MEMBERS,
+      })
+    );
+    expect(html).toContain('ACM Core Leadership');
+    expect(html).toContain('3rd Year Mentors');
+    expect(html).toContain('2nd Year Mentors');
+    expect(html).not.toContain('Vikram Nair');
+    expect(html).not.toContain('Arjun Mehta');
+    expect(html).not.toContain('Ananya Verma');
   });
 });

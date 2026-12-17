@@ -192,6 +192,9 @@
 html.dark [class~="bg-[#F9FAFB]"] {
   background-color: #111115;
 }
+html.dark [class~="bg-[#F9FAFB]/70"] {
+  background-color: #0D0E13;
+}
 html.dark [class~="min-h-screen"][class~="bg-[#F9FAFB]"],
 html.dark [class~="flex-col"][class~="bg-[#F9FAFB]"] {
   background-color: #000000;
@@ -207,6 +210,9 @@ html.dark [class~="bg-white"] {
 }
 html.dark [class~="bg-white/85"] {
   background-color: rgba(5, 5, 7, 0.88);
+}
+html.dark [class~="bg-white/90"] {
+  background-color: rgba(20, 20, 24, 0.92);
 }
 html.dark [class~="bg-white/95"] {
   background-color: rgba(10, 10, 12, 0.96);
@@ -225,11 +231,13 @@ html.dark [class~="border-[#1C252E]"] {
 }
 html.dark [class~="hover:bg-[#F9FAFB]"]:hover,
 html.dark [class~="hover:bg-[#F4F6F8]"]:hover,
+html.dark [class~="hover:bg-white"]:hover,
 html.dark [class~="hover:bg-slate-100"]:hover,
 html.dark [class~="hover:bg-slate-200/70"]:hover {
   background-color: #1C1C22;
 }
 html.dark [class~="border-slate-200"],
+html.dark [class~="border-slate-200/90"],
 html.dark [class~="border-slate-200/80"],
 html.dark [class~="border-slate-200/70"],
 html.dark [class~="border-slate-100"] {

@@ -561,7 +561,7 @@ export function CoreDashboardPage({ tab }) {
                   </div>);
             }
             return (<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {visibleMembers.map((m) => (<div key={m.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3.5 py-3 transition hover:border-[#006FEE]/35 hover:bg-white">
+                  {visibleMembers.map((m) => (<div key={m.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3.5 py-3 transition hover:border-[#006FEE]/35 hover:bg-white dark:hover:bg-[#141418]">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="truncate text-sm font-semibold text-[#1C252E]">
@@ -612,7 +612,7 @@ export function CoreDashboardPage({ tab }) {
             return (<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {visibleCores.map((c) => {
                     const isSelf = c.id === currentUser?.id;
-                    return (<div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3.5 py-3 transition hover:border-[#006FEE]/35 hover:bg-white">
+                    return (<div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3.5 py-3 transition hover:border-[#006FEE]/35 hover:bg-white dark:hover:bg-[#141418]">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <p className="truncate text-sm font-semibold text-[#1C252E]">
