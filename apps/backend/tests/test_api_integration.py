@@ -442,6 +442,50 @@ class TestApiIntegration(unittest.TestCase):
             "vikram_cf",
         )
 
+    def test_new_link_request_keeps_earlier_pending_links(self) -> None:
+        member = {"Authorization": f"Bearer {self.login_as('aarav@college.edu')}"}
+        mentor = {"Authorization": f"Bearer {self.login_as('mentor.a@acm.college.edu')}"}
+
+        def connect(body):
+            return self.client.post("/api/profiles/connect", headers=member, json=body)
+
+        def pending():
+            res = self.client.get("/api/profiles/change-requests", headers=mentor)
+            return res.json()["pendingApprovals"]
+
+        saved_lc = connect({"github": "aarav-gh", "reason": "first"}).json()["platforms"]["leetcode"]
+        self.assertEqual(connect({"kaggle": "aarav-kg", "reason": "second"}).status_code, 202)
+        self.assertEqual(connect({"leetcode": "aarav_new_lc"}).status_code, 202)
+
+        # All three links wait together in one request.
+        reqs = pending()
+        self.assertEqual(len(reqs), 1)
+        wanted = reqs[0]["requestedPlatforms"]
+        self.assertEqual(wanted["github"], "aarav-gh")
+        self.assertEqual(wanted["kaggle"], "aarav-kg")
+        self.assertEqual(wanted["leetcode"], "aarav_new_lc")
+        self.assertEqual(reqs[0]["reason"], "first; second")
+
+        # Asking for the saved handle again drops only that link.
+        self.assertEqual(connect({"leetcode": saved_lc}).status_code, 202)
+        wanted = pending()[0]["requestedPlatforms"]
+        self.assertEqual(wanted["leetcode"], saved_lc)
+        self.assertEqual(wanted["github"], "aarav-gh")
+
+        res = self.client.post(
+            f"/api/profiles/change-requests/{pending()[0]['id']}/review",
+            headers=mentor,
+            json={"decision": "approved"},
+        )
+        self.assertEqual(res.status_code, 200, res.text)
+        saved = connect({}).json()["platforms"]
+        self.assertEqual((saved["github"], saved["kaggle"]), ("aarav-gh", "aarav-kg"))
+
+        # Undoing the only pending change withdraws the request.
+        self.assertEqual(connect({"github": "other-gh"}).status_code, 202)
+        self.assertFalse(connect({"github": "aarav-gh"}).json()["pendingApproval"])
+        self.assertEqual(pending(), [])
+
     def test_mentor_analytics_follow_linked_profiles(self) -> None:
         async def seed() -> None:
             # LeetCode stats match the linked handle; Codeforces ones are from an old handle.

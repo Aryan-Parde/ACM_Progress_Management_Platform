@@ -77,12 +77,28 @@ async def connect_profiles(
         target_profile = user_rec
 
     current_platforms = _normalize_handles(target_profile.get("platforms") or {})
+    # Links are submitted one at a time, so build on the changes already waiting
+    # for approval; saving a new request replaces the pending one.
+    pending_req = next(
+        (
+            r
+            for r in await state.repo.get_profile_change_requests()
+            if r.get("userId") == auth.user_id and r.get("status") == "pending"
+        ),
+        None,
+    )
+    base_platforms = dict(current_platforms)
+    if pending_req and auth.role != "core":
+        before = _normalize_handles(pending_req.get("currentPlatforms") or {})
+        wanted = _normalize_handles(pending_req.get("requestedPlatforms") or {})
+        base_platforms.update({k: v for k, v in wanted.items() if v != before[k]})
+
     requested_platforms = _normalize_handles(
         {
             key: (
                 getattr(body, key)
                 if getattr(body, key, None) is not None
-                else current_platforms.get(key)
+                else base_platforms.get(key)
             )
             for key in PLATFORM_KEYS
         }
@@ -97,6 +113,11 @@ async def connect_profiles(
         )
 
     if _handles_equal(current_platforms, requested_platforms):
+        if pending_req:
+            # The member undid their only pending change: nothing left to approve.
+            await state.repo.delete_pending_profile_change_request(
+                pending_req["id"], auth.user_id
+            )
         return {
             "changed": False,
             "pendingApproval": False,
@@ -135,6 +156,7 @@ async def connect_profiles(
         target_profile.get("mentorId") if approver_role == "mentor" else None
     )
 
+    reasons = [(pending_req or {}).get("reason"), body.reason]
     change_req = {
         "id": f"pcr-{uuid.uuid4().hex[:8]}",
         "userId": auth.user_id,
@@ -144,7 +166,7 @@ async def connect_profiles(
         "requestedPlatforms": requested_platforms,
         "approverRole": approver_role,
         "approverMentorId": approver_mentor_id,
-        "reason": body.reason or None,
+        "reason": "; ".join(dict.fromkeys(r for r in reasons if r)) or None,
         "status": "pending",
         "requestedAt": _utc_now_iso(),
     }

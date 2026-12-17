@@ -2,20 +2,17 @@ import { useState } from 'react';
 import { CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { GlimpseCard } from './GlimpseCard';
+import { PLATFORM_GROUPS } from './PlatformHandlesPanel';
 import { StatusBadge } from './StatusBadge';
-const PLATFORM_FIELDS = [
-    { key: 'leetcode', label: 'LC' },
-    { key: 'codeforces', label: 'CF' },
-    { key: 'codechef', label: 'CC' },
-];
+const PLATFORMS = PLATFORM_GROUPS.flatMap((g) => g.platforms);
 function ChangedHandlesSummary({ current, requested, }) {
-    const diffs = PLATFORM_FIELDS.filter(({ key }) => (current[key] ?? '') !== (requested[key] ?? ''));
+    const diffs = PLATFORMS.filter(({ key }) => (current[key] ?? '') !== (requested[key] ?? ''));
     if (diffs.length === 0) {
         return <span className="text-xs text-[#919EAB]">No handle changes</span>;
     }
     return (<div className="flex flex-wrap gap-2">
-      {diffs.map(({ key, label }) => (<span key={key} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] text-[#1C252E]">
-          <span className="font-sans font-semibold text-[#006C9C]">{label}:</span>
+      {diffs.map(({ key, name }) => (<span key={key} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] text-[#1C252E]">
+          <span className="font-sans font-semibold text-[#006C9C]">{name}:</span>
           <span className="text-[#919EAB]">{current[key] || 'none'}</span>
           <span className="text-[#919EAB]">→</span>
           <span className="font-semibold text-[#0052CC]">{requested[key] || 'cleared'}</span>

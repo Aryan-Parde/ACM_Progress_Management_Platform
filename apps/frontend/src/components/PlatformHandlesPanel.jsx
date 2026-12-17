@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, BadgeCheck, ChevronRight, Clock, Loader2, Trash2 } from 'lucide-react';
 import { GlimpseCard } from './GlimpseCard';
 import { PlatformLogo } from './PlatformLogo';
@@ -148,19 +148,28 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
     const [busyKey, setBusyKey] = useState(null);
     const [reason, setReason] = useState('');
     const needsApproval = user?.role !== 'core';
+    const savedRef = useRef({});
+    // Reset only rows whose saved handle changed, so a reload after submitting
+    // one link keeps what is typed in the others.
     useEffect(() => {
-        const next = {};
-        for (const p of ALL_PLATFORMS)
-            next[p.key] = platforms?.[p.key] ?? '';
-        setDrafts(next);
+        const changed = {};
+        for (const p of ALL_PLATFORMS) {
+            const saved = platforms?.[p.key] ?? '';
+            if (savedRef.current[p.key] !== saved)
+                changed[p.key] = saved;
+        }
+        savedRef.current = { ...savedRef.current, ...changed };
+        setDrafts((d) => ({ ...d, ...changed }));
     }, [platforms]);
     const pending = latestRequest?.status === 'pending' ? latestRequest : null;
     const run = async (key, value) => {
         setBusyKey(key);
         try {
             const ok = await onSubmit({ [key]: value, reason: reason.trim() || undefined });
-            if (ok)
+            if (ok) {
                 setReason('');
+                setDrafts((d) => ({ ...d, [key]: savedRef.current[key] ?? '' }));
+            }
         }
         finally {
             setBusyKey(null);
