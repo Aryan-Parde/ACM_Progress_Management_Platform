@@ -1,0 +1,72 @@
+import { describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { buildUserManageActions, UserManageModal } from './UserManageModal';
+
+describe('UserManageModal', () => {
+  const sampleMember = {
+    id: 'm-1',
+    name: 'Arjun Mehta',
+    email: 'arjun@college.edu',
+    enrollmentId: 'BT25CSE027',
+    branch: 'CSE',
+    academicYear: '2029',
+    membershipType: 'official',
+    mentorId: 'mentor-001',
+    status: 'active',
+  };
+
+  it('renders email, tier, mentor, and enrollment ID inside the small management window', () => {
+    const html = renderToStaticMarkup(
+      <UserManageModal
+        target={sampleMember}
+        kind="member"
+        mentorName="Vikram Nair"
+        onClose={vi.fn()}
+        onResendInvite={vi.fn()}
+        onResetPassword={vi.fn()}
+        onPromoteToMentor={vi.fn()}
+        onPromoteToCore={vi.fn()}
+        onDemoteCore={vi.fn()}
+        onToggleStatus={vi.fn()}
+      />
+    );
+    const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(text).toContain('Arjun Mehta');
+    expect(text).toContain('arjun@college.edu');
+    expect(text).toContain('Official');
+    expect(text).toContain('Vikram Nair');
+    expect(text).toContain('BT25CSE027');
+    expect(text).toContain('Promote to ACM Core');
+  });
+
+  it('builds confirmation-gated actions for members and respects Core self/last-active guards', () => {
+    const onPromoteToCore = vi.fn();
+    const memberActions = buildUserManageActions({
+      target: sampleMember,
+      kind: 'member',
+      onResendInvite: vi.fn(),
+      onResetPassword: vi.fn(),
+      onPromoteToMentor: vi.fn(),
+      onPromoteToCore,
+      onDemoteCore: vi.fn(),
+      onToggleStatus: vi.fn(),
+    });
+    const promoteCore = memberActions.find((a) => a.id === 'promote-core');
+    expect(promoteCore?.confirmText).toContain('Arjun Mehta');
+    promoteCore?.run();
+    expect(onPromoteToCore).toHaveBeenCalledWith('m-1');
+
+    const selfCoreActions = buildUserManageActions({
+      target: { id: 'core-1', name: 'Self Core', status: 'active' },
+      kind: 'core',
+      isSelf: true,
+      onResendInvite: vi.fn(),
+      onResetPassword: vi.fn(),
+      onPromoteToMentor: vi.fn(),
+      onPromoteToCore: vi.fn(),
+      onDemoteCore: vi.fn(),
+      onToggleStatus: vi.fn(),
+    });
+    expect(selfCoreActions.map((a) => a.id)).toEqual(['reset-password']);
+  });
+});

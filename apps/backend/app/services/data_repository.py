@@ -41,11 +41,13 @@ class DataRepository:
 
     async def get_members(self) -> List[Dict[str, Any]]:
         items = await self.storage.read_prefix_json("users/members")
-        return [data for _path, data in items]
+        return [{**data, "enrollmentId": data.get("enrollmentId")} for _path, data in items]
 
     async def get_member_by_id(self, member_id: str) -> Optional[Dict[str, Any]]:
         res = await self.storage.read_json(f"users/members/{member_id}.json")
-        return res.data if res else None
+        if not res or not res.data:
+            return None
+        return {**res.data, "enrollmentId": res.data.get("enrollmentId")}
 
     async def save_member(self, member: Dict[str, Any]) -> None:
         await self.storage.update_json(
@@ -59,6 +61,7 @@ class DataRepository:
         return {
             **user,
             "role": role,
+            "enrollmentId": user.get("enrollmentId"),
             "platforms": user.get("platforms", {}),
             "emailVerified": user.get("emailVerified", True),
         }
@@ -103,6 +106,18 @@ class DataRepository:
             if u["email"].lower() == target:
                 return u
         return None
+
+    async def is_enrollment_id_taken(
+        self, enrollment_id: str, exclude_user_id: Optional[str] = None
+    ) -> bool:
+        target = enrollment_id.strip().upper()
+        for u in await self.get_all_users():
+            if exclude_user_id and u["id"] == exclude_user_id:
+                continue
+            existing = (u.get("enrollmentId") or "").strip().upper()
+            if existing and existing == target:
+                return True
+        return False
 
     async def get_current_assignments(self) -> List[Dict[str, Any]]:
         res = await self.storage.read_json("assignments/current.json")

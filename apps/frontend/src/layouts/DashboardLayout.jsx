@@ -3,6 +3,7 @@ import { Bell, Calendar, CalendarDays, CheckCheck, Code2, Flame, GraduationCap, 
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
+import { parseEnrollmentId } from '../utils/enrollment';
 const NAV_BY_ROLE = {
     member: [
         { key: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4"/> },
@@ -53,6 +54,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     const [unreadCount, setUnreadCount] = useState(0);
     const [currentPw, setCurrentPw] = useState('');
     const [newPw, setNewPw] = useState('');
+    const [enrollmentIdInput, setEnrollmentIdInput] = useState('');
     const [pwError, setPwError] = useState(null);
     const [pwSaving, setPwSaving] = useState(false);
     const loadNotifications = async () => {
@@ -91,21 +93,37 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
         await apiRequest('/notifications/read-all', { method: 'POST' });
         await loadNotifications();
     };
+    const needsEnrollmentId = !user?.enrollmentId;
+    const needsOnboarding = Boolean(user?.mustChangePassword || needsEnrollmentId);
+    const parsedEnrollment = parseEnrollmentId(enrollmentIdInput);
     const handleForcePasswordChange = async (e) => {
         e.preventDefault();
         setPwError(null);
+        const payload = {};
+        if (user.mustChangePassword) {
+            payload.currentPassword = currentPw;
+            payload.newPassword = newPw;
+        }
+        if (needsEnrollmentId) {
+            if (!parsedEnrollment.valid) {
+                setPwError(parsedEnrollment.error);
+                return;
+            }
+            payload.enrollmentId = parsedEnrollment.normalized;
+        }
         setPwSaving(true);
         try {
             await apiRequest('/auth/profile', {
                 method: 'PATCH',
-                body: JSON.stringify({ currentPassword: currentPw, newPassword: newPw }),
+                body: JSON.stringify(payload),
             });
             setCurrentPw('');
             setNewPw('');
+            setEnrollmentIdInput('');
             await refreshUser();
         }
         catch (err) {
-            setPwError(err instanceof Error ? err.message : 'Failed to update password');
+            setPwError(err instanceof Error ? err.message : 'Failed to complete first-login setup');
         }
         finally {
             setPwSaving(false);
@@ -233,19 +251,42 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
         </header>
 
         <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">
-          {user.mustChangePassword ? (<div className="mx-auto max-w-md rounded-2xl border border-amber-200 bg-white p-6 shadow-[0_0_2px_0_rgba(145,158,171,0.2),0_12px_24px_-4px_rgba(145,158,171,0.12)]">
+          {needsOnboarding ? (<div className="mx-auto max-w-md rounded-2xl border border-amber-200 bg-white p-6 shadow-[0_0_2px_0_rgba(145,158,171,0.2),0_12px_24px_-4px_rgba(145,158,171,0.12)]">
               <h2 className="text-base font-bold text-[#B76E00]">
-                Change Temporary Password
+                {user.mustChangePassword
+            ? 'Complete First-Login Security Setup'
+            : 'Add Your Enrollment ID'}
               </h2>
               <p className="mt-1 text-xs text-[#637381]">
-                You signed in with a temporary password. Please set your own password to continue.
+                {user.mustChangePassword && needsEnrollmentId
+            ? 'Please enter your university Enrollment ID and replace your temporary password to continue.'
+            : user.mustChangePassword
+                ? 'You signed in with a temporary password. Please set your own password to continue.'
+                : 'Enter your official Enrollment ID (BT25CSE027) once to finish setting up your account.'}
               </p>
               <form onSubmit={handleForcePasswordChange} className="mt-4 space-y-3">
-                <input type="password" required placeholder="Current (Temporary) Password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
-                <input type="password" required minLength={6} placeholder="New Password (min 6 chars)" value={newPw} onChange={(e) => setNewPw(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+                {needsEnrollmentId && (<div>
+                    <label className="mb-1 block text-xs font-semibold text-[#1C252E]">
+                      Enrollment ID
+                    </label>
+                    <input type="text" required placeholder="BT25CSE027" value={enrollmentIdInput} onChange={(e) => setEnrollmentIdInput(e.target.value.toUpperCase())} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm uppercase text-[#1C252E] placeholder:normal-case placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+                    <p className="mt-1 text-[11px] text-[#637381]">
+                      {parsedEnrollment.valid && parsedEnrollment.parts
+                    ? `Year ${parsedEnrollment.parts.enrollmentYear} · Dept ${parsedEnrollment.parts.department} · ID ${parsedEnrollment.parts.studentNumber}`
+                    : 'Format: 2-letter program + 2-digit year + dept + 3-digit roll (BT25CSE027)'}
+                    </p>
+                  </div>)}
+                {user.mustChangePassword && (<>
+                    <input type="password" required placeholder="Current (Temporary) Password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+                    <input type="password" required minLength={6} placeholder="New Password (min 6 chars)" value={newPw} onChange={(e) => setNewPw(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+                  </>)}
                 {pwError && <p className="text-xs text-[#B71D18]">{pwError}</p>}
                 <button type="submit" disabled={pwSaving} className="w-full rounded-lg bg-[#006FEE] py-2 text-sm font-semibold text-white hover:bg-[#0052CC] disabled:opacity-50">
-                  {pwSaving ? 'Updating...' : 'Save New Password'}
+                  {pwSaving
+            ? 'Saving...'
+            : user.mustChangePassword
+                ? 'Save & Continue'
+                : 'Save Enrollment ID'}
                 </button>
               </form>
             </div>) : children}

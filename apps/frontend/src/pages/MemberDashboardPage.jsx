@@ -147,6 +147,9 @@ export function MemberDashboardPage({ onNavigate, }) {
               Welcome back, {profileData.member.name}
             </h1>
             <p className="mt-1 text-sm text-slate-300">
+              {profileData.member.enrollmentId && (<>
+                  <span className="font-mono font-medium text-white">{profileData.member.enrollmentId}</span> ·{' '}
+                </>)}
               {profileData.member.branch} · Class of {profileData.member.academicYear}
               {profileData.mentor && (<>
                   {' '}

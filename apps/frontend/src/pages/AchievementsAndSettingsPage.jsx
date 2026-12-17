@@ -3,19 +3,27 @@ import { Save } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { GlimpseCard } from '../components/GlimpseCard';
+import { normalizeEnrollmentId, parseEnrollmentId } from '../utils/enrollment';
 export function SettingsPage() {
     const { user, refreshUser } = useAuth();
     const [name, setName] = useState(user?.name ?? '');
     const [branch, setBranch] = useState(user?.branch ?? '');
     const [academicYear, setAcademicYear] = useState(user?.academicYear ?? '');
+    const [enrollmentId, setEnrollmentId] = useState(user?.enrollmentId ?? '');
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [message, setMessage] = useState(null);
     const [error, setError] = useState(null);
+    const parsedEnrollment = parseEnrollmentId(enrollmentId);
     const handleSave = async (e) => {
         e.preventDefault();
         setMessage(null);
         setError(null);
+        const cleanedEnrollment = normalizeEnrollmentId(enrollmentId);
+        if (cleanedEnrollment && !parsedEnrollment.valid) {
+            setError(parsedEnrollment.error);
+            return;
+        }
         try {
             await apiRequest('/auth/profile', {
                 method: 'PATCH',
@@ -23,6 +31,7 @@ export function SettingsPage() {
                     name,
                     branch,
                     academicYear,
+                    ...(cleanedEnrollment ? { enrollmentId: cleanedEnrollment } : {}),
                     ...(newPassword ? { currentPassword, newPassword } : {}),
                 }),
             });
@@ -66,6 +75,17 @@ export function SettingsPage() {
                 Academic Year
               </label>
               <input value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none"/>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#637381]">
+                Enrollment ID
+              </label>
+              <input placeholder="BT25CSE027" value={enrollmentId} onChange={(e) => setEnrollmentId(e.target.value.toUpperCase())} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm uppercase text-[#1C252E] placeholder:normal-case placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+              {enrollmentId.trim() && (<p className={`mt-1 text-[11px] ${parsedEnrollment.valid ? 'text-[#637381]' : 'text-[#B71D18]'}`}>
+                  {parsedEnrollment.valid && parsedEnrollment.parts
+                    ? `Year ${parsedEnrollment.parts.enrollmentYear} · Dept ${parsedEnrollment.parts.department} · ID ${parsedEnrollment.parts.studentNumber}`
+                    : parsedEnrollment.error}
+                </p>)}
             </div>
           </div>
 

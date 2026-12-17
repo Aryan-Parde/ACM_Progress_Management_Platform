@@ -8,12 +8,34 @@ UserRole = Literal["core", "mentor", "member"]
 UserStatus = Literal["active", "inactive", "invited"]
 MembershipType = Literal["official", "unofficial"]
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+ENROLLMENT_ID_RE = re.compile(r"^([A-Z]{2})(\d{2})([A-Z]{2,6})(\d{3})$")
 
 
 def _normalize_valid_email(value: str) -> str:
     cleaned = value.strip().lower()
     if not _EMAIL_RE.match(cleaned):
         raise ValueError("Invalid email address format")
+    return cleaned
+
+
+def normalize_enrollment_id(value: Optional[str]) -> Optional[str]:
+    """Validate and normalize a student Enrollment ID like BT25CSE027."""
+    if value is None:
+        return None
+    cleaned = value.strip().upper()
+    if not cleaned:
+        return None
+    match = ENROLLMENT_ID_RE.match(cleaned)
+    if not match:
+        raise ValueError(
+            "Invalid Enrollment ID format (expected e.g. BT25CSE027: 2-letter program + 2-digit year + dept + 3-digit roll)"
+        )
+    yy = int(match.group(2))
+    seq = int(match.group(4))
+    if yy < 15 or yy > 35:
+        raise ValueError("Enrollment year in Enrollment ID must be between 15 and 35")
+    if seq < 1:
+        raise ValueError("Student roll number in Enrollment ID must be between 001 and 999")
     return cleaned
 PlatformName = Literal["LeetCode", "Codeforces", "CodeChef", "Other"]
 DifficultyLevel = Literal["Easy", "Medium", "Hard"]
@@ -131,6 +153,12 @@ class AcceptInviteRequest(JsonModel):
     inviteToken: str = Field(min_length=10)
     password: str = Field(min_length=6)
     name: Optional[str] = Field(default=None, min_length=2)
+    enrollmentId: Optional[str] = None
+
+    @field_validator("enrollmentId")
+    @classmethod
+    def _validate_enrollment_id(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_enrollment_id(v)
 
 
 class ForgotPasswordRequest(JsonModel):
@@ -155,15 +183,22 @@ class UpdateOwnProfileRequest(JsonModel):
     name: Optional[str] = Field(default=None, min_length=2)
     branch: Optional[str] = Field(default=None, min_length=2)
     academicYear: Optional[str] = Field(default=None, min_length=2)
+    enrollmentId: Optional[str] = None
     avatarUrl: Optional[str] = None
     currentPassword: Optional[str] = None
     newPassword: Optional[str] = Field(default=None, min_length=6)
+
+    @field_validator("enrollmentId")
+    @classmethod
+    def _validate_enrollment_id(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_enrollment_id(v)
 
 
 class CreateUserRequest(JsonModel):
     name: str = Field(min_length=2)
     email: str
     rollNumber: Optional[str] = None
+    enrollmentId: Optional[str] = None
     role: UserRole = "member"
     branch: str = Field(min_length=2)
     academicYear: str = Field(min_length=2)
@@ -179,6 +214,11 @@ class CreateUserRequest(JsonModel):
     def _validate_email(cls, v: str) -> str:
         return _normalize_valid_email(v)
 
+    @field_validator("enrollmentId")
+    @classmethod
+    def _validate_enrollment_id(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_enrollment_id(v)
+
 
 class PatchUserRequest(JsonModel):
     name: Optional[str] = Field(default=None, min_length=2)
@@ -186,9 +226,15 @@ class PatchUserRequest(JsonModel):
     academicYear: Optional[str] = Field(default=None, min_length=2)
     semester: Optional[str] = None
     rollNumber: Optional[str] = None
+    enrollmentId: Optional[str] = None
     membershipType: Optional[MembershipType] = None
     status: Optional[UserStatus] = None
     title: Optional[str] = None
+
+    @field_validator("enrollmentId")
+    @classmethod
+    def _validate_enrollment_id(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_enrollment_id(v)
 
 
 class DemoteCoreRequest(JsonModel):

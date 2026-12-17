@@ -175,6 +175,8 @@ async def create_user(
     existing = await state.repo.get_user_by_email(body.email)
     if existing:
         raise HTTPException(status_code=409, detail="Email is already registered")
+    if body.enrollmentId and await state.repo.is_enrollment_id_taken(body.enrollmentId):
+        raise HTTPException(status_code=409, detail="Enrollment ID is already registered")
 
     now = _utc_now_iso()
     today = now[:10]
@@ -186,6 +188,7 @@ async def create_user(
             "id": mentor_id,
             "name": body.name,
             "email": body.email.lower(),
+            "enrollmentId": body.enrollmentId,
             "role": "mentor",
             "branch": body.branch,
             "academicYear": body.academicYear,
@@ -229,6 +232,7 @@ async def create_user(
             "id": core_id,
             "name": body.name,
             "email": body.email.lower(),
+            "enrollmentId": body.enrollmentId,
             "role": "core",
             "title": body.title or "ACM Core Coordinator",
             "branch": body.branch,
@@ -268,6 +272,7 @@ async def create_user(
         "name": body.name,
         "email": body.email.lower(),
         "rollNumber": body.rollNumber,
+        "enrollmentId": body.enrollmentId,
         "role": "member",
         "membershipType": _resolve_membership_type(body.membershipType, body.mentorId),
         "branch": body.branch,
@@ -330,6 +335,8 @@ async def invite_user(
     existing = await state.repo.get_user_by_email(body.email)
     if existing:
         raise HTTPException(status_code=409, detail="User with this email already exists")
+    if body.enrollmentId and await state.repo.is_enrollment_id_taken(body.enrollmentId):
+        raise HTTPException(status_code=409, detail="Enrollment ID is already registered")
 
     members = await state.repo.get_members()
     member_id = f"member-{str(len(members) + 1).zfill(3)}-{os.urandom(2).hex()}"
@@ -338,6 +345,7 @@ async def invite_user(
         "name": body.name,
         "email": body.email.lower(),
         "rollNumber": body.rollNumber,
+        "enrollmentId": body.enrollmentId,
         "role": "member",
         "membershipType": _resolve_membership_type(body.membershipType, body.mentorId),
         "branch": body.branch,
@@ -378,6 +386,10 @@ async def patch_user(
     state: AppState = Depends(get_state),
 ):
     patch_dict = patch.model_dump(exclude_none=True)
+    if patch.enrollmentId and await state.repo.is_enrollment_id_taken(
+        patch.enrollmentId, exclude_user_id=target_id
+    ):
+        raise HTTPException(status_code=409, detail="Enrollment ID is already registered")
     member = await state.repo.get_member_by_id(target_id)
     if member:
         updated = {**member, **patch_dict}
@@ -441,6 +453,7 @@ async def promote_member(
         "id": mentor_id,
         "name": member["name"],
         "email": member["email"],
+        "enrollmentId": member.get("enrollmentId"),
         "role": "mentor",
         "branch": member["branch"],
         "academicYear": member["academicYear"],
@@ -566,6 +579,8 @@ async def demote_mentor(
     if existing_member:
         demoted_member = {
             **existing_member,
+            "enrollmentId": existing_member.get("enrollmentId")
+            or target_mentor.get("enrollmentId"),
             "role": "member",
             "alsoMember": False,
             "status": "active",
@@ -575,6 +590,7 @@ async def demote_mentor(
             "id": target_id,
             "name": target_mentor["name"],
             "email": target_mentor["email"],
+            "enrollmentId": target_mentor.get("enrollmentId"),
             "role": "member",
             "branch": target_mentor.get("branch", "CSE"),
             "academicYear": target_mentor.get("academicYear", "2nd Year"),
@@ -671,6 +687,7 @@ async def promote_to_core(
         "id": core_id,
         "name": target_user["name"],
         "email": target_user["email"],
+        "enrollmentId": target_user.get("enrollmentId"),
         "role": "core",
         "title": (
             existing_core.get("title")
@@ -786,6 +803,8 @@ async def demote_core_member(
             "id": target_id,
             "name": target_core["name"],
             "email": target_core["email"],
+            "enrollmentId": target_core.get("enrollmentId")
+            or (existing_member or {}).get("enrollmentId"),
             "role": "mentor",
             "branch": target_core.get("branch", "CSE"),
             "academicYear": target_core.get("academicYear", "3rd Year"),
@@ -820,6 +839,8 @@ async def demote_core_member(
             "id": target_id,
             "name": target_core["name"],
             "email": target_core["email"],
+            "enrollmentId": target_core.get("enrollmentId")
+            or (existing_member or {}).get("enrollmentId"),
             "role": "member",
             "alsoMember": False,
             "branch": target_core.get("branch", "CSE"),

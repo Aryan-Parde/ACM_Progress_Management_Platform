@@ -34,10 +34,15 @@ export function AuthProvider({ children }) {
         setStoredToken(res.token);
         setUser(res.user);
     };
-    const acceptInvite = async (inviteToken, password, name) => {
+    const acceptInvite = async (inviteToken, password, name, enrollmentId) => {
         const res = await apiRequest('/auth/register-invite', {
             method: 'POST',
-            body: JSON.stringify({ inviteToken, password, name }),
+            body: JSON.stringify({
+                inviteToken,
+                password,
+                name,
+                ...(enrollmentId ? { enrollmentId } : {}),
+            }),
         });
         setStoredToken(res.token);
         setUser(res.user);

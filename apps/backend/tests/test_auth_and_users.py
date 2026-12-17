@@ -357,3 +357,120 @@ class TestAuthAndUserManagement(unittest.TestCase):
 
         ad_res = self.client.post("/api/potd/auto-detect", headers=core_headers, json={})
         self.assertEqual(ad_res.status_code, 200, ad_res.text)
+
+    def test_enrollment_id_validation_uniqueness_and_first_login_save(self) -> None:
+        core_token = self.login_as("core@acm.college.edu")["token"]
+        core_headers = {"Authorization": f"Bearer {core_token}"}
+
+        # Create a member with a temporary password and no enrollmentId yet
+        created = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "Arjun Mehta",
+                "email": "arjun@acm.college.edu",
+                "branch": "CSE",
+                "academicYear": "2029",
+                "password": "TempPass123",
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+
+        # 1) User starts without enrollmentId -> login reports needsEnrollmentId=True
+        member_login = self.login_as("arjun@acm.college.edu", "TempPass123")
+        self.assertTrue(member_login["needsEnrollmentId"])
+        member_headers = {"Authorization": f"Bearer {member_login['token']}"}
+
+        # 2) Invalid formats rejected (400 Validation failed)
+        for bad in ("bt25", "BT99CSE027", "BT25CSE000", "1225CSE027", "BT25C027"):
+            res = self.client.patch(
+                "/api/auth/profile",
+                headers=member_headers,
+                json={"enrollmentId": bad},
+            )
+            self.assertEqual(res.status_code, 400, f"{bad}: {res.text}")
+
+        # 3) Valid Enrollment ID is normalized & saved across DB for member
+        ok = self.client.patch(
+            "/api/auth/profile",
+            headers=member_headers,
+            json={"enrollmentId": "  bt25cse027  "},
+        )
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertEqual(ok.json()["user"]["enrollmentId"], "BT25CSE027")
+
+        # Subsequent /me reflects enrollmentId stored in DB
+        me = self.client.get("/api/auth/me", headers=member_headers)
+        self.assertEqual(me.status_code, 200, me.text)
+        self.assertFalse(me.json()["needsEnrollmentId"])
+        self.assertEqual(me.json()["user"]["enrollmentId"], "BT25CSE027")
+
+        # 4) Duplicate Enrollment ID across any role returns 409 Conflict
+        dup_patch = self.client.patch(
+            "/api/auth/profile",
+            headers=core_headers,
+            json={"enrollmentId": "bt25cse027"},
+        )
+        self.assertEqual(dup_patch.status_code, 409, dup_patch.text)
+
+        # Core can save their own unique Enrollment ID (e.g. BT23CSE001)
+        core_ok = self.client.patch(
+            "/api/auth/profile",
+            headers=core_headers,
+            json={"enrollmentId": "bt23cse001"},
+        )
+        self.assertEqual(core_ok.status_code, 200, core_ok.text)
+        self.assertEqual(core_ok.json()["user"]["enrollmentId"], "BT23CSE001")
+
+        # Admin user creation validates & stores normalized Enrollment ID
+        dup_create = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "Duplicate Roll",
+                "email": "duproll@acm.college.edu",
+                "branch": "CSE",
+                "academicYear": "2029",
+                "enrollmentId": "BT25CSE027",
+            },
+        )
+        self.assertEqual(dup_create.status_code, 409, dup_create.text)
+
+        mentor_create = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "New Mentor",
+                "email": "newmentor.enroll@acm.college.edu",
+                "branch": "ECE",
+                "academicYear": "2027",
+                "role": "mentor",
+                "enrollmentId": "bt24ece014",
+            },
+        )
+        self.assertEqual(mentor_create.status_code, 201, mentor_create.text)
+        self.assertEqual(mentor_create.json()["user"]["enrollmentId"], "BT24ECE014")
+
+        # Invite creation & redemption work cleanly when enrollmentId is omitted/blank
+        invited = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "Invited Optional",
+                "email": "invite.optional@acm.college.edu",
+                "branch": "CSE",
+                "academicYear": "2029",
+            },
+        )
+        self.assertEqual(invited.status_code, 201, invited.text)
+        self.assertIsNone(invited.json()["user"]["enrollmentId"])
+        accept = self.client.post(
+            "/api/auth/register-invite",
+            json={
+                "inviteToken": invited.json()["inviteToken"],
+                "password": "UserPass123",
+                "enrollmentId": "",
+            },
+        )
+        self.assertEqual(accept.status_code, 200, accept.text)
+        self.assertIsNone(accept.json()["user"].get("enrollmentId"))

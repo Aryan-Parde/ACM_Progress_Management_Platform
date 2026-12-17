@@ -75,6 +75,7 @@ async def login(body: LoginRequest, state: AppState = Depends(get_state)):
         "token": token,
         "user": user,
         "mustChangePassword": bool(user.get("mustChangePassword", False)),
+        "needsEnrollmentId": not bool(user.get("enrollmentId")),
     }
 
 
@@ -90,7 +91,10 @@ async def logout(
 
 @router.get("/me")
 async def get_me(auth: AuthContext = Depends(get_current_auth)):
-    return {"user": auth.user}
+    return {
+        "user": auth.user,
+        "needsEnrollmentId": not bool(auth.user.get("enrollmentId")),
+    }
 
 
 @router.post("/register-invite")
@@ -108,6 +112,15 @@ async def register_invite(
     }
     if body.name:
         invite_updates["name"] = body.name
+    if body.enrollmentId:
+        if await state.repo.is_enrollment_id_taken(
+            body.enrollmentId, exclude_user_id=cred["userId"]
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Enrollment ID is already registered to another user",
+            )
+        invite_updates["enrollmentId"] = body.enrollmentId
     user = await _update_user_record(state, cred["userId"], invite_updates)
     if not user:
         raise HTTPException(status_code=404, detail="User profile not found")
@@ -187,6 +200,15 @@ async def update_own_profile(
         updates["branch"] = body.branch
     if body.academicYear:
         updates["academicYear"] = body.academicYear
+    if body.enrollmentId:
+        if await state.repo.is_enrollment_id_taken(
+            body.enrollmentId, exclude_user_id=user["id"]
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Enrollment ID is already registered to another user",
+            )
+        updates["enrollmentId"] = body.enrollmentId
     if body.avatarUrl is not None:
         updates["avatarUrl"] = body.avatarUrl
 

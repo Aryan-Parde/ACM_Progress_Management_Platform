@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Download, GripVertical, RefreshCw, RotateCcw, Save, Shield, Sliders, UserCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, GripVertical, RefreshCw, RotateCcw, Save, Search, Shield, Sliders, UserCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis, } from 'recharts';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +8,10 @@ import { StatusBadge } from '../components/StatusBadge';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { ProfileChangeRequestsPanel } from '../components/ProfileChangeRequestsPanel';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { ClubHierarchyTree } from '../components/ClubHierarchyTree';
+import { UserManageModal } from '../components/UserManageModal';
+import { matchesUserQuery } from '../utils/clubHierarchy';
+import { normalizeEnrollmentId, parseEnrollmentId } from '../utils/enrollment';
 export function CoreDashboardPage({ tab }) {
     const { user: currentUser } = useAuth();
     const [club, setClub] = useState(null);
@@ -25,6 +29,7 @@ export function CoreDashboardPage({ tab }) {
     // Create member/invite form
     const [newName, setNewName] = useState('');
     const [newEmail, setNewEmail] = useState('');
+    const [newEnrollmentId, setNewEnrollmentId] = useState('');
     const [newBranch, setNewBranch] = useState('CSE');
     const [newYear, setNewYear] = useState('2027');
     const [newMentorId, setNewMentorId] = useState('mentor-001');
@@ -32,6 +37,9 @@ export function CoreDashboardPage({ tab }) {
     const [newMembershipType, setNewMembershipType] = useState('official');
     const [newPassword, setNewPassword] = useState('');
     const [tierFilter, setTierFilter] = useState('all');
+    const [memberSearch, setMemberSearch] = useState('');
+    const [coreSearch, setCoreSearch] = useState('');
+    const [managedTarget, setManagedTarget] = useState(null);
     const [lastInviteToken, setLastInviteToken] = useState(null);
     const [lastTempPassword, setLastTempPassword] = useState(null);
     // Assign mentor form
@@ -106,12 +114,21 @@ export function CoreDashboardPage({ tab }) {
         setError(null);
         setMessage(null);
         setLastTempPassword(null);
+        const cleanedEnrollment = normalizeEnrollmentId(newEnrollmentId);
+        if (cleanedEnrollment) {
+            const parsed = parseEnrollmentId(cleanedEnrollment);
+            if (!parsed.valid) {
+                setError(parsed.error);
+                return;
+            }
+        }
         try {
             const res = await apiRequest('/users', {
                 method: 'POST',
                 body: JSON.stringify({
                     name: newName,
                     email: newEmail,
+                    enrollmentId: cleanedEnrollment || undefined,
                     branch: newBranch,
                     academicYear: newYear,
                     role: newRole,
@@ -122,6 +139,7 @@ export function CoreDashboardPage({ tab }) {
             });
             setNewName('');
             setNewEmail('');
+            setNewEnrollmentId('');
             setNewPassword('');
             setLastInviteToken(res.inviteToken ?? null);
             setMessage(res.inviteToken
@@ -455,6 +473,8 @@ export function CoreDashboardPage({ tab }) {
               </ResponsiveContainer>
             </div>
           </GlimpseCard>
+
+          {tab === 'overview' && (<ClubHierarchyTree coreMembers={coreMembers} mentors={mentors} members={members}/>)}
         </>)}
 
       {tab === 'members-admin' && (<div className="space-y-6">
@@ -469,6 +489,7 @@ export function CoreDashboardPage({ tab }) {
             <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
               <input required placeholder="Full Name" value={newName} onChange={(e) => setNewName(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
               <input required type="email" placeholder="College Email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+              <input placeholder="Enrollment ID (optional, BT25CSE027)" value={newEnrollmentId} onChange={(e) => setNewEnrollmentId(e.target.value.toUpperCase())} className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm uppercase text-[#1C252E] placeholder:normal-case placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
               <input required placeholder="Branch" value={newBranch} onChange={(e) => setNewBranch(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
               <input required placeholder="Academic Year" value={newYear} onChange={(e) => setNewYear(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
               <select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
@@ -478,7 +499,7 @@ export function CoreDashboardPage({ tab }) {
               </select>
               {newRole === 'member' && (<>
                   <select value={newMembershipType} onChange={(e) => setNewMembershipType(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
-                    <option value="official">Official Member (Mentee)</option>
+                    <option value="official">Official Member</option>
                     <option value="unofficial">Unofficial / Basic Member</option>
                   </select>
                   <select value={newMentorId} onChange={(e) => setNewMentorId(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
@@ -503,92 +524,68 @@ export function CoreDashboardPage({ tab }) {
           </GlimpseCard>
 
           <GlimpseCard delayMs={300} className="p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-[#1C252E]">
-                All Club Members
-              </h2>
-              <div className="flex gap-1.5 rounded-lg bg-[#F4F6F8] p-1 text-xs">
-                {[['all', 'All'], ['official', 'Official (Mentees)'], ['unofficial', 'Unofficial']].map(([val, label]) => (<button key={val} type="button" onClick={() => setTierFilter(val)} className={`rounded-md px-2.5 py-1 font-medium transition ${tierFilter === val
+            <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-semibold text-[#1C252E]">
+                  All Club Members
+                </h2>
+                <span className="rounded-full bg-[#F4F6F8] px-2.5 py-0.5 text-xs font-semibold text-[#637381]">
+                  {members.length}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[210px] flex-1 sm:flex-initial">
+                  <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#919EAB]"/>
+                  <input type="search" aria-label="Search club members by name" placeholder="Search member by name..." value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-8 text-xs text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none sm:w-60"/>
+                  {memberSearch && (<button type="button" aria-label="Clear member search" onClick={() => setMemberSearch('')} className="absolute right-2 top-2 rounded p-0.5 text-[#919EAB] hover:text-[#1C252E]">
+                      <X className="h-3.5 w-3.5"/>
+                    </button>)}
+                </div>
+                <div className="flex gap-1.5 rounded-lg bg-[#F4F6F8] p-1 text-xs">
+                  {[['all', 'All'], ['official', 'Official'], ['unofficial', 'Unofficial']].map(([val, label]) => (<button key={val} type="button" onClick={() => setTierFilter(val)} className={`rounded-md px-2.5 py-1 font-medium transition ${tierFilter === val
             ? 'bg-[#1C252E] text-white'
             : 'text-[#637381] hover:text-[#1C252E]'}`}>
-                    {label}
-                  </button>))}
+                      {label}
+                    </button>))}
+                </div>
               </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 text-xs uppercase text-[#637381]">
-                  <tr>
-                    <th className="pb-2.5 pr-4">Name</th>
-                    <th className="pb-2.5 pr-4">Email</th>
-                    <th className="pb-2.5 pr-4">Tier</th>
-                    <th className="pb-2.5 pr-4">Branch</th>
-                    <th className="pb-2.5 pr-4">Mentor</th>
-                    <th className="pb-2.5 pr-4">Status</th>
-                    <th className="pb-2.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200/70">
-                  {members
-            .filter((m) => {
-            const tier = m.membershipType ?? (m.mentorId ? 'official' : 'unofficial');
-            return tierFilter === 'all' || tier === tierFilter;
-        })
-            .map((m) => {
-            const tier = m.membershipType ?? (m.mentorId ? 'official' : 'unofficial');
-            return (<tr key={m.id} className="hover:bg-[#F9FAFB]">
-                      <td className="py-3 pr-4 font-medium text-[#1C252E]">
-                        {m.name}
-                      </td>
-                      <td className="py-3 pr-4 text-xs text-[#637381]">
-                        {m.email}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${tier === 'official'
-                    ? 'bg-[#006FEE]/15 text-[#0052CC]'
-                    : 'bg-slate-200/80 text-[#637381]'}`}>
-                          {tier === 'official' ? 'Official' : 'Unofficial'}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-4 text-xs text-[#637381]">
-                        {m.branch} ·{' '}
-                        <span className="font-num">{m.academicYear}</span>
-                      </td>
-                      <td className="py-3 pr-4 text-xs font-medium text-[#006C9C]">
-                        {mentors.find((mt) => mt.id === m.mentorId)?.name ??
-                    'Unassigned'}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <StatusBadge status={m.status}/>
-                      </td>
-                      <td className="py-3 text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-1.5">
-                          {m.status === 'invited' && (<button onClick={() => void handleResendInvite(m)} className="rounded-lg border border-[#FFAB00]/30 bg-[#FFAB00]/12 px-2 py-1 text-xs font-medium text-[#B76E00] hover:bg-[#FFAB00]/20">
-                              Resend Invite
-                            </button>)}
-                          <button onClick={() => void handleResetPassword(m)} className="rounded-lg border border-[#00B8D9]/30 bg-[#00B8D9]/12 px-2 py-1 text-xs font-medium text-[#006C9C] hover:bg-[#00B8D9]/20">
-                            Reset Password
-                          </button>
-                          <button onClick={() => void handlePromote(m.id)} className="rounded-lg border border-[#8E33FF]/30 bg-[#8E33FF]/12 px-2 py-1 text-xs font-medium text-[#5119B7] hover:bg-[#8E33FF]/20">
-                            Mentor
-                          </button>
-                          <button onClick={() => void handlePromoteToCore(m.id)} className="rounded-lg border border-[#006FEE]/30 bg-[#006FEE]/10 px-2 py-1 text-xs font-medium text-[#0052CC] hover:bg-[#006FEE]/20">
-                            Core
-                          </button>
-                          <button onClick={() => void handleToggleStatus(m)} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]">
-                            {m.status === 'active' ? 'Deactivate' : 'Activate'}
-                          </button>
+            {(() => {
+            const visibleMembers = members.filter((m) => {
+                const tier = m.membershipType ?? (m.mentorId ? 'official' : 'unofficial');
+                return (tierFilter === 'all' || tier === tierFilter) && matchesUserQuery(m, memberSearch);
+            });
+            if (visibleMembers.length === 0) {
+                return (<div className="py-8 text-center text-sm text-[#637381]">
+                    No members match your current filter.
+                  </div>);
+            }
+            return (<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {visibleMembers.map((m) => (<div key={m.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3.5 py-3 transition hover:border-[#006FEE]/35 hover:bg-white">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-semibold text-[#1C252E]">
+                            {m.name}
+                          </p>
+                          <StatusBadge status={m.status}/>
                         </div>
-                      </td>
-                    </tr>);
-        })}
-                </tbody>
-              </table>
-            </div>
+                        <p className="mt-1 truncate text-xs text-[#637381]">
+                          {m.enrollmentId && (<span className="mr-1.5 rounded bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#1C252E]">
+                              {m.enrollmentId}
+                            </span>)}
+                          {m.branch} · <span className="font-num">{m.academicYear}</span>
+                        </p>
+                      </div>
+                      <button type="button" onClick={() => setManagedTarget({ kind: 'member', user: m })} className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C252E] transition hover:border-[#006FEE] hover:text-[#0052CC]">
+                        Actions
+                      </button>
+                    </div>))}
+                </div>);
+        })()}
           </GlimpseCard>
 
           <GlimpseCard delayMs={450} className="p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-base font-semibold text-[#1C252E]">
                   ACM Core Team ({coreMembers.length})
@@ -597,68 +594,59 @@ export function CoreDashboardPage({ tab }) {
                   All active ACM Core members share full administrative authority and can track their own self progress.
                 </p>
               </div>
+              <div className="relative min-w-[200px] sm:flex-initial">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#919EAB]"/>
+                <input type="search" aria-label="Search ACM Core team by name" placeholder="Search Core member..." value={coreSearch} onChange={(e) => setCoreSearch(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-8 text-xs text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none sm:w-56"/>
+                {coreSearch && (<button type="button" aria-label="Clear Core search" onClick={() => setCoreSearch('')} className="absolute right-2 top-2 rounded p-0.5 text-[#919EAB] hover:text-[#1C252E]">
+                    <X className="h-3.5 w-3.5"/>
+                  </button>)}
+              </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 text-xs uppercase text-[#637381]">
-                  <tr>
-                    <th className="pb-2.5 pr-4">Name</th>
-                    <th className="pb-2.5 pr-4">Email</th>
-                    <th className="pb-2.5 pr-4">Title</th>
-                    <th className="pb-2.5 pr-4">Branch</th>
-                    <th className="pb-2.5 pr-4">Status</th>
-                    <th className="pb-2.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200/70">
-                  {coreMembers.map((c) => {
-            const isSelf = c.id === currentUser?.id;
-            const activeCoreCount = coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length;
-            const isLastActiveCore = (c.status ?? 'active') === 'active' && activeCoreCount <= 1;
-            return (<tr key={c.id} className="hover:bg-[#F9FAFB]">
-                      <td className="py-3 pr-4 font-medium text-[#1C252E]">
-                        {c.name}
-                        {isSelf && (<span className="ml-2 rounded-full bg-[#006FEE]/15 px-2 py-0.5 text-[10px] font-semibold text-[#0052CC]">
-                            You
-                          </span>)}
-                      </td>
-                      <td className="py-3 pr-4 text-xs text-[#637381]">{c.email}</td>
-                      <td className="py-3 pr-4 text-xs text-[#0052CC]">
-                        {c.title ?? 'ACM Core Coordinator'}
-                      </td>
-                      <td className="py-3 pr-4 text-xs text-[#637381]">
-                        {c.branch} · <span className="font-num">{c.academicYear}</span>
-                      </td>
-                      <td className="py-3 pr-4">
-                        <StatusBadge status={c.status ?? 'active'}/>
-                      </td>
-                      <td className="py-3 text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-1.5">
-                          {c.status === 'invited' && (<button onClick={() => void handleResendInvite(c)} className="rounded-lg border border-[#FFAB00]/30 bg-[#FFAB00]/12 px-2 py-1 text-xs font-medium text-[#B76E00] hover:bg-[#FFAB00]/20">
-                              Resend Invite
-                            </button>)}
-                          <button onClick={() => void handleResetPassword(c)} className="rounded-lg border border-[#00B8D9]/30 bg-[#00B8D9]/12 px-2 py-1 text-xs font-medium text-[#006C9C] hover:bg-[#00B8D9]/20">
-                            Reset Password
-                          </button>
-                          {!isSelf && !isLastActiveCore && (<>
-                              <button onClick={() => void handleDemoteCore(c.id, 'mentor')} className="rounded-lg border border-[#FFAB00]/30 bg-[#FFAB00]/12 px-2 py-1 text-xs font-medium text-[#B76E00] hover:bg-[#FFAB00]/20">
-                                Demote → Mentor
-                              </button>
-                              <button onClick={() => void handleDemoteCore(c.id, 'member')} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]">
-                                Demote → Member
-                              </button>
-                              <button onClick={() => void handleToggleStatus(c)} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]">
-                                {c.status === 'active' ? 'Deactivate' : 'Activate'}
-                              </button>
-                            </>)}
+            {(() => {
+            const visibleCores = coreMembers.filter((c) => matchesUserQuery(c, coreSearch));
+            if (visibleCores.length === 0) {
+                return (<div className="py-8 text-center text-sm text-[#637381]">
+                    No ACM Core members match &ldquo;{coreSearch}&rdquo;.
+                  </div>);
+            }
+            return (<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {visibleCores.map((c) => {
+                    const isSelf = c.id === currentUser?.id;
+                    return (<div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3.5 py-3 transition hover:border-[#006FEE]/35 hover:bg-white">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-sm font-semibold text-[#1C252E]">
+                              {c.name}
+                            </p>
+                            {isSelf && (<span className="rounded-full bg-[#006FEE]/15 px-2 py-0.5 text-[10px] font-semibold text-[#0052CC]">
+                                You
+                              </span>)}
+                            <StatusBadge status={c.status ?? 'active'}/>
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] font-medium text-[#0052CC]">
+                            {c.title ?? 'ACM Core Coordinator'}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-[#637381]">
+                            {c.enrollmentId && (<span className="mr-1.5 rounded bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#1C252E]">
+                                {c.enrollmentId}
+                              </span>)}
+                            {c.branch} · <span className="font-num">{c.academicYear}</span>
+                          </p>
                         </div>
-                      </td>
-                    </tr>);
-        })}
-                </tbody>
-              </table>
-            </div>
+                        <button type="button" onClick={() => setManagedTarget({ kind: 'core', user: c })} className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C252E] transition hover:border-[#006FEE] hover:text-[#0052CC]">
+                          Actions
+                        </button>
+                      </div>);
+                })}
+                </div>);
+        })()}
           </GlimpseCard>
+
+          <UserManageModal target={managedTarget?.user ?? null} kind={managedTarget?.kind ?? 'member'} mentorName={managedTarget?.user?.mentorId
+            ? mentors.find((mt) => mt.id === managedTarget.user.mentorId)?.name ?? null
+            : null} isSelf={managedTarget?.user?.id === currentUser?.id} isLastActiveCore={managedTarget?.kind === 'core' &&
+            (managedTarget?.user?.status ?? 'active') === 'active' &&
+            coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length <= 1} onClose={() => setManagedTarget(null)} onResendInvite={handleResendInvite} onResetPassword={handleResetPassword} onPromoteToMentor={handlePromote} onPromoteToCore={handlePromoteToCore} onDemoteCore={handleDemoteCore} onToggleStatus={handleToggleStatus}/>
         </div>)}
 
       {tab === 'mentors-admin' && (<div className="space-y-6">
