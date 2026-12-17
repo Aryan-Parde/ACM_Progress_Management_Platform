@@ -1,15 +1,9 @@
 import { useState } from 'react';
-import { ChevronDown, KeyRound, Lock, Mail, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Lock, Mail, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
 import { normalizeEnrollmentId, parseEnrollmentId } from '../utils/enrollment';
-const QUICK_ACCESS_USERS = [
-    { label: 'Aryan Parde', email: 'aryan@college.edu', role: '2nd Yr · Mentor' },
-    { label: 'ACM Core', email: 'core@acm.college.edu', role: 'Platform Authority' },
-    { label: 'Divyansh Sir', email: 'divyansh@acm.college.edu', role: '3rd Yr Mentor' },
-    { label: 'Kush Hariani', email: 'kush.hariani@college.edu', role: '1st Yr Member' },
-];
 export function LoginPage() {
     const { login, acceptInvite } = useAuth();
     const { isDark, toggleTheme } = useTheme();
@@ -19,7 +13,6 @@ export function LoginPage() {
     const [inviteToken, setInviteToken] = useState('');
     const [name, setName] = useState('');
     const [enrollmentId, setEnrollmentId] = useState('');
-    const [showQuickAccess, setShowQuickAccess] = useState(false);
     const [error, setError] = useState(null);
     const [info, setInfo] = useState(null);
     const [submitting, setSubmitting] = useState(false);
@@ -194,33 +187,6 @@ export function LoginPage() {
                   </button>
                 </div>)}
             </form>
-
-            {/* Quick Access button + collapsible presets */}
-            <div className="border-t border-slate-200/80 pt-4">
-              <button type="button" onClick={() => setShowQuickAccess((v) => !v)} className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-[#F9FAFB] px-3.5 py-2.5 text-xs font-semibold text-[#1C252E] transition hover:bg-slate-100">
-                <span className="inline-flex items-center gap-1.5">
-                  <KeyRound className="h-3.5 w-3.5 text-[#006FEE]"/>
-                  Quick Access
-                </span>
-                <ChevronDown className={`h-3.5 w-3.5 text-[#637381] transition-transform ${showQuickAccess ? 'rotate-180' : ''}`}/>
-              </button>
-
-              {showQuickAccess && (<div className="mt-2.5 grid grid-cols-2 gap-2">
-                  {QUICK_ACCESS_USERS.map((demo) => (<button key={demo.email} type="button" onClick={() => {
-                    setMode('login');
-                    setEmail(demo.email);
-                    setPassword('CodeHub@123');
-                    setShowQuickAccess(false);
-                }} className="rounded-xl border border-slate-200 bg-white p-2.5 text-left transition hover:border-[#006FEE]/50 hover:bg-[#006FEE]/[0.04]">
-                      <p className="text-xs font-semibold text-[#1C252E]">
-                        {demo.label}
-                      </p>
-                      <p className="text-[10px] text-[#637381]">
-                        {demo.role}
-                      </p>
-                    </button>))}
-                </div>)}
-            </div>
           </div>
         </div>
       </div>
