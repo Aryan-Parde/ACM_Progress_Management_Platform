@@ -54,6 +54,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     const [unreadCount, setUnreadCount] = useState(0);
     const [currentPw, setCurrentPw] = useState('');
     const [newPw, setNewPw] = useState('');
+    const [emailInput, setEmailInput] = useState('');
     const [enrollmentIdInput, setEnrollmentIdInput] = useState('');
     const [pwError, setPwError] = useState(null);
     const [pwSaving, setPwSaving] = useState(false);
@@ -93,8 +94,9 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
         await apiRequest('/notifications/read-all', { method: 'POST' });
         await loadNotifications();
     };
+    const needsEmail = !String(user?.email ?? '').trim();
     const needsEnrollmentId = !user?.enrollmentId;
-    const needsOnboarding = Boolean(user?.mustChangePassword || needsEnrollmentId);
+    const needsOnboarding = Boolean(user?.mustChangePassword || needsEmail || needsEnrollmentId);
     const parsedEnrollment = parseEnrollmentId(enrollmentIdInput);
     const handleForcePasswordChange = async (e) => {
         e.preventDefault();
@@ -103,6 +105,14 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
         if (user.mustChangePassword) {
             payload.currentPassword = currentPw;
             payload.newPassword = newPw;
+        }
+        if (needsEmail) {
+            const cleanedEmail = emailInput.trim().toLowerCase();
+            if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanedEmail)) {
+                setPwError('Please enter a valid college email address.');
+                return;
+            }
+            payload.email = cleanedEmail;
         }
         if (needsEnrollmentId) {
             if (!parsedEnrollment.valid) {
@@ -119,6 +129,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
             });
             setCurrentPw('');
             setNewPw('');
+            setEmailInput('');
             setEnrollmentIdInput('');
             await refreshUser();
         }
@@ -255,16 +266,28 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
               <h2 className="text-base font-bold text-[#B76E00]">
                 {user.mustChangePassword
             ? 'Complete First-Login Security Setup'
-            : 'Add Your Enrollment ID'}
+            : needsEmail && needsEnrollmentId
+                ? 'Complete Your Account Profile'
+                : needsEmail
+                    ? 'Add Your College Email'
+                    : 'Add Your Enrollment ID'}
               </h2>
               <p className="mt-1 text-xs text-[#637381]">
-                {user.mustChangePassword && needsEnrollmentId
-            ? 'Please enter your university Enrollment ID and replace your temporary password to continue.'
-            : user.mustChangePassword
-                ? 'You signed in with a temporary password. Please set your own password to continue.'
-                : 'Enter your official Enrollment ID (BT25CSE027) once to finish setting up your account.'}
+                {user.mustChangePassword
+            ? 'Complete the required details below and replace your temporary password to continue.'
+            : needsEmail && needsEnrollmentId
+                ? 'Enter your college email and official Enrollment ID (BT25CSE027) to finish setting up your account.'
+                : needsEmail
+                    ? 'Enter your college email address to finish setting up your account.'
+                    : 'Enter your official Enrollment ID (BT25CSE027) once to finish setting up your account.'}
               </p>
               <form onSubmit={handleForcePasswordChange} className="mt-4 space-y-3">
+                {needsEmail && (<div>
+                    <label className="mb-1 block text-xs font-semibold text-[#1C252E]">
+                      College Email
+                    </label>
+                    <input type="email" required placeholder="you@college.edu" value={emailInput} onChange={(e) => setEmailInput(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+                  </div>)}
                 {needsEnrollmentId && (<div>
                     <label className="mb-1 block text-xs font-semibold text-[#1C252E]">
                       Enrollment ID
@@ -284,9 +307,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
                 <button type="submit" disabled={pwSaving} className="w-full rounded-lg bg-[#006FEE] py-2 text-sm font-semibold text-white hover:bg-[#0052CC] disabled:opacity-50">
                   {pwSaving
             ? 'Saving...'
-            : user.mustChangePassword
-                ? 'Save & Continue'
-                : 'Save Enrollment ID'}
+            : 'Save & Continue'}
                 </button>
               </form>
             </div>) : children}

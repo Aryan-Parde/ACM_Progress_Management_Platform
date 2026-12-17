@@ -21,6 +21,8 @@ from ..models import (
     CreateUserRequest,
     DemoteCoreRequest,
     PatchUserRequest,
+    is_pending_email,
+    make_pending_email,
 )
 from ..services import generate_temp_password, hash_password
 
@@ -172,12 +174,20 @@ async def create_user(
     auth: AuthContext = Depends(require_roles("core")),
     state: AppState = Depends(get_state),
 ):
-    existing = await state.repo.get_user_by_email(body.email)
-    if existing:
-        raise HTTPException(status_code=409, detail="Email is already registered")
+    if body.password and not body.email:
+        raise HTTPException(
+            status_code=400,
+            detail="Email is required when creating a user with a temporary password",
+        )
+    if body.email:
+        existing = await state.repo.get_user_by_email(body.email)
+        existing_cred = await state.auth_store.find_by_email(body.email)
+        if existing or existing_cred:
+            raise HTTPException(status_code=409, detail="Email is already registered")
     if body.enrollmentId and await state.repo.is_enrollment_id_taken(body.enrollmentId):
         raise HTTPException(status_code=409, detail="Enrollment ID is already registered")
 
+    normalized_email = body.email.lower() if body.email else ""
     now = _utc_now_iso()
     today = now[:10]
 
@@ -187,7 +197,7 @@ async def create_user(
         mentor = {
             "id": mentor_id,
             "name": body.name,
-            "email": body.email.lower(),
+            "email": normalized_email,
             "enrollmentId": body.enrollmentId,
             "role": "mentor",
             "branch": body.branch,
@@ -206,7 +216,7 @@ async def create_user(
             await state.auth_store.upsert_credential(
                 {
                     "userId": mentor_id,
-                    "email": mentor["email"],
+                    "email": normalized_email,
                     "passwordHash": hash_password(body.password),
                     "role": "mentor",
                     "emailVerified": True,
@@ -215,10 +225,12 @@ async def create_user(
             )
         else:
             invite_token = await state.auth_store.create_invite(
-                mentor_id, mentor["email"], "mentor"
+                mentor_id,
+                normalized_email or make_pending_email(mentor_id),
+                "mentor",
             )
         await state.audit.log(
-            auth.user, "users.create_mentor", "mentor", mentor_id, {"email": mentor["email"]}
+            auth.user, "users.create_mentor", "mentor", mentor_id, {"email": normalized_email}
         )
         return JSONResponse(
             status_code=201,
@@ -231,7 +243,7 @@ async def create_user(
         core = {
             "id": core_id,
             "name": body.name,
-            "email": body.email.lower(),
+            "email": normalized_email,
             "enrollmentId": body.enrollmentId,
             "role": "core",
             "title": body.title or "ACM Core Coordinator",
@@ -249,7 +261,7 @@ async def create_user(
             await state.auth_store.upsert_credential(
                 {
                     "userId": core_id,
-                    "email": core["email"],
+                    "email": normalized_email,
                     "passwordHash": hash_password(body.password),
                     "role": "core",
                     "emailVerified": True,
@@ -258,7 +270,9 @@ async def create_user(
             )
         else:
             invite_token = await state.auth_store.create_invite(
-                core_id, core["email"], "core"
+                core_id,
+                normalized_email or make_pending_email(core_id),
+                "core",
             )
         await state.audit.log(auth.user, "users.create_core", "core", core_id)
         return JSONResponse(
@@ -270,7 +284,7 @@ async def create_user(
     member = {
         "id": member_id,
         "name": body.name,
-        "email": body.email.lower(),
+        "email": normalized_email,
         "rollNumber": body.rollNumber,
         "enrollmentId": body.enrollmentId,
         "role": "member",
@@ -301,7 +315,9 @@ async def create_user(
         )
     else:
         invite_token = await state.auth_store.create_invite(
-            member_id, member["email"], "member"
+            member_id,
+            normalized_email or make_pending_email(member_id),
+            "member",
         )
 
     if body.mentorId:
@@ -332,18 +348,21 @@ async def invite_user(
     auth: AuthContext = Depends(require_roles("core")),
     state: AppState = Depends(get_state),
 ):
-    existing = await state.repo.get_user_by_email(body.email)
-    if existing:
-        raise HTTPException(status_code=409, detail="User with this email already exists")
+    if body.email:
+        existing = await state.repo.get_user_by_email(body.email)
+        existing_cred = await state.auth_store.find_by_email(body.email)
+        if existing or existing_cred:
+            raise HTTPException(status_code=409, detail="User with this email already exists")
     if body.enrollmentId and await state.repo.is_enrollment_id_taken(body.enrollmentId):
         raise HTTPException(status_code=409, detail="Enrollment ID is already registered")
 
+    normalized_email = body.email.lower() if body.email else ""
     members = await state.repo.get_members()
     member_id = f"member-{str(len(members) + 1).zfill(3)}-{os.urandom(2).hex()}"
     member = {
         "id": member_id,
         "name": body.name,
-        "email": body.email.lower(),
+        "email": normalized_email,
         "rollNumber": body.rollNumber,
         "enrollmentId": body.enrollmentId,
         "role": "member",
@@ -359,7 +378,9 @@ async def invite_user(
     }
     await state.repo.save_member(member)
     invite_token = await state.auth_store.create_invite(
-        member_id, member["email"], "member"
+        member_id,
+        normalized_email or make_pending_email(member_id),
+        "member",
     )
     if body.mentorId:
         await state.repo.assign_member_to_mentor(
@@ -437,11 +458,13 @@ async def promote_member(
         raise HTTPException(status_code=404, detail="Member not found for promotion")
 
     mentors = await state.repo.get_mentors()
+    member_email = (member.get("email") or "").strip().lower()
     existing_mentor = next(
         (
             m
             for m in mentors
-            if m["id"] == member["id"] or m["email"].lower() == member["email"].lower()
+            if m["id"] == member["id"]
+            or (member_email and (m.get("email") or "").strip().lower() == member_email)
         ),
         None,
     )
@@ -566,12 +589,13 @@ async def demote_mentor(
 
     # Reactivate or create member record
     existing_member = await state.repo.get_member_by_id(target_id)
-    if not existing_member:
+    mentor_email = (target_mentor.get("email") or "").strip().lower()
+    if not existing_member and mentor_email:
         existing_member = next(
             (
                 m
                 for m in all_members
-                if m.get("email", "").lower() == target_mentor["email"].lower()
+                if (m.get("email") or "").strip().lower() == mentor_email
             ),
             None,
         )
@@ -669,12 +693,13 @@ async def promote_to_core(
         raise HTTPException(status_code=404, detail="User not found for Core promotion")
 
     cores = await state.repo.get_core_users()
+    target_email = (target_user.get("email") or "").strip().lower()
     existing_core = next(
         (
             c
             for c in cores
             if c["id"] == target_user["id"]
-            or c["email"].lower() == target_user["email"].lower()
+            or (target_email and (c.get("email") or "").strip().lower() == target_email)
         ),
         None,
     )
@@ -932,6 +957,11 @@ async def core_reset_password(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    if is_pending_email(user.get("email")):
+        raise HTTPException(
+            status_code=400,
+            detail="User has not added an email yet; resend their invitation token instead",
+        )
     temp_password = body.password or generate_temp_password()
     await state.auth_store.upsert_credential(
         {
@@ -973,7 +1003,9 @@ async def resend_invite(
             status_code=400, detail="Can only resend invite for users with invited status"
         )
     invite_token = await state.auth_store.create_invite(
-        user["id"], user["email"], user["role"]
+        user["id"],
+        (user.get("email") or "").lower() or make_pending_email(user["id"]),
+        user["role"],
     )
     await state.audit.log(
         auth.user, "users.resend_invite", user.get("role", "user"), user["id"]

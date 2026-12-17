@@ -9,13 +9,32 @@ UserStatus = Literal["active", "inactive", "invited"]
 MembershipType = Literal["official", "unofficial"]
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 ENROLLMENT_ID_RE = re.compile(r"^([A-Z]{2})(\d{2})([A-Z]{2,6})(\d{3})$")
+PENDING_EMAIL_SUFFIX = "@pending.acm.local"
+
+
+def make_pending_email(user_id: str) -> str:
+    return f"pending+{user_id}{PENDING_EMAIL_SUFFIX}"
+
+
+def is_pending_email(value: Optional[str]) -> bool:
+    cleaned = (value or "").strip().lower()
+    return not cleaned or cleaned.endswith(PENDING_EMAIL_SUFFIX)
 
 
 def _normalize_valid_email(value: str) -> str:
     cleaned = value.strip().lower()
-    if not _EMAIL_RE.match(cleaned):
+    if not _EMAIL_RE.match(cleaned) or cleaned.endswith(PENDING_EMAIL_SUFFIX):
         raise ValueError("Invalid email address format")
     return cleaned
+
+
+def _normalize_optional_email(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip().lower()
+    if not cleaned:
+        return None
+    return _normalize_valid_email(cleaned)
 
 
 def normalize_enrollment_id(value: Optional[str]) -> Optional[str]:
@@ -153,7 +172,13 @@ class AcceptInviteRequest(JsonModel):
     inviteToken: str = Field(min_length=10)
     password: str = Field(min_length=6)
     name: Optional[str] = Field(default=None, min_length=2)
+    email: Optional[str] = None
     enrollmentId: Optional[str] = None
+
+    @field_validator("email")
+    @classmethod
+    def _validate_email(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_optional_email(v)
 
     @field_validator("enrollmentId")
     @classmethod
@@ -181,12 +206,18 @@ class CoreResetPasswordRequest(JsonModel):
 
 class UpdateOwnProfileRequest(JsonModel):
     name: Optional[str] = Field(default=None, min_length=2)
+    email: Optional[str] = None
     branch: Optional[str] = Field(default=None, min_length=2)
     academicYear: Optional[str] = Field(default=None, min_length=2)
     enrollmentId: Optional[str] = None
     avatarUrl: Optional[str] = None
     currentPassword: Optional[str] = None
     newPassword: Optional[str] = Field(default=None, min_length=6)
+
+    @field_validator("email")
+    @classmethod
+    def _validate_email(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_optional_email(v)
 
     @field_validator("enrollmentId")
     @classmethod
@@ -196,7 +227,7 @@ class UpdateOwnProfileRequest(JsonModel):
 
 class CreateUserRequest(JsonModel):
     name: str = Field(min_length=2)
-    email: str
+    email: Optional[str] = None
     rollNumber: Optional[str] = None
     enrollmentId: Optional[str] = None
     role: UserRole = "member"
@@ -211,8 +242,8 @@ class CreateUserRequest(JsonModel):
 
     @field_validator("email")
     @classmethod
-    def _validate_email(cls, v: str) -> str:
-        return _normalize_valid_email(v)
+    def _validate_email(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_optional_email(v)
 
     @field_validator("enrollmentId")
     @classmethod

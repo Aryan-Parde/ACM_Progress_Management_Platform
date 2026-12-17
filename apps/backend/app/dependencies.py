@@ -76,7 +76,7 @@ async def get_current_auth(
     return AuthContext(
         user_id=user["id"],
         role=user["role"],
-        email=user["email"],
+        email=user.get("email") or "",
         jti=payload["jti"],
         user=user,
     )

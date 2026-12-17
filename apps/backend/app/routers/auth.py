@@ -12,6 +12,7 @@ from ..models import (
     LoginRequest,
     ResetPasswordRequest,
     UpdateOwnProfileRequest,
+    is_pending_email,
 )
 from ..services import hash_password, verify_password
 
@@ -75,6 +76,7 @@ async def login(body: LoginRequest, state: AppState = Depends(get_state)):
         "token": token,
         "user": user,
         "mustChangePassword": bool(user.get("mustChangePassword", False)),
+        "needsEmail": is_pending_email(user.get("email")),
         "needsEnrollmentId": not bool(user.get("enrollmentId")),
     }
 
@@ -93,6 +95,7 @@ async def logout(
 async def get_me(auth: AuthContext = Depends(get_current_auth)):
     return {
         "user": auth.user,
+        "needsEmail": is_pending_email(auth.user.get("email")),
         "needsEnrollmentId": not bool(auth.user.get("enrollmentId")),
     }
 
@@ -112,6 +115,24 @@ async def register_invite(
     }
     if body.name:
         invite_updates["name"] = body.name
+    if body.email:
+        existing_user = await state.repo.get_user_by_email(body.email)
+        existing_cred = await state.auth_store.find_by_email(body.email)
+        if (existing_user and existing_user["id"] != cred["userId"]) or (
+            existing_cred and existing_cred["userId"] != cred["userId"]
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Email is already registered to another user",
+            )
+        await state.auth_store.upsert_credential(
+            {
+                **cred,
+                "email": body.email,
+                "updatedAt": _utc_now_iso(),
+            }
+        )
+        invite_updates["email"] = body.email
     if body.enrollmentId:
         if await state.repo.is_enrollment_id_taken(
             body.enrollmentId, exclude_user_id=cred["userId"]
@@ -126,10 +147,15 @@ async def register_invite(
         raise HTTPException(status_code=404, detail="User profile not found")
 
     token = state.auth_store.sign_token(
-        {"sub": user["id"], "email": user["email"], "role": user["role"]}
+        {"sub": user["id"], "email": user.get("email") or "", "role": user["role"]}
     )
     await state.audit.log(user, "auth.invite_accepted", "user", user["id"])
-    return {"token": token, "user": user}
+    return {
+        "token": token,
+        "user": user,
+        "needsEmail": is_pending_email(user.get("email")),
+        "needsEnrollmentId": not bool(user.get("enrollmentId")),
+    }
 
 
 @router.post("/forgot-password")
@@ -177,6 +203,8 @@ async def update_own_profile(
 ):
     user = auth.user
     updates: Dict[str, Any] = {}
+    cred_updates: Dict[str, Any] = {}
+
     if body.newPassword:
         cred = await state.auth_store.find_by_user_id(user["id"])
         if (
@@ -185,14 +213,34 @@ async def update_own_profile(
             or not verify_password(body.currentPassword, cred["passwordHash"])
         ):
             raise HTTPException(status_code=400, detail="Current password is incorrect")
+        cred_updates["passwordHash"] = hash_password(body.newPassword)
+        updates["mustChangePassword"] = False
+
+    if body.email:
+        existing_user = await state.repo.get_user_by_email(body.email)
+        existing_cred = await state.auth_store.find_by_email(body.email)
+        if (existing_user and existing_user["id"] != user["id"]) or (
+            existing_cred and existing_cred["userId"] != user["id"]
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Email is already registered to another user",
+            )
+        cred_updates["email"] = body.email
+        updates["email"] = body.email
+        updates["emailVerified"] = True
+
+    if cred_updates:
+        cred = await state.auth_store.find_by_user_id(user["id"])
+        if not cred:
+            raise HTTPException(status_code=404, detail="User credential record not found")
         await state.auth_store.upsert_credential(
             {
                 **cred,
-                "passwordHash": hash_password(body.newPassword),
+                **cred_updates,
                 "updatedAt": _utc_now_iso(),
             }
         )
-        updates["mustChangePassword"] = False
 
     if body.name:
         updates["name"] = body.name

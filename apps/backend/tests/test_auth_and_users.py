@@ -474,3 +474,50 @@ class TestAuthAndUserManagement(unittest.TestCase):
         )
         self.assertEqual(accept.status_code, 200, accept.text)
         self.assertIsNone(accept.json()["user"].get("enrollmentId"))
+
+        # Invite without email + enrollmentId -> both prompted and saved on first login
+        no_email_invite = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "No Email Invite",
+                "branch": "CSE",
+                "academicYear": "2029",
+            },
+        )
+        self.assertEqual(no_email_invite.status_code, 201, no_email_invite.text)
+        self.assertEqual(no_email_invite.json()["user"]["email"], "")
+
+        activated = self.client.post(
+            "/api/auth/register-invite",
+            json={
+                "inviteToken": no_email_invite.json()["inviteToken"],
+                "password": "FirstLoginPass1",
+            },
+        )
+        self.assertEqual(activated.status_code, 200, activated.text)
+        self.assertTrue(activated.json()["needsEmail"])
+        self.assertTrue(activated.json()["needsEnrollmentId"])
+
+        first_headers = {"Authorization": f"Bearer {activated.json()['token']}"}
+        # Duplicate email rejected (409)
+        dup_email_patch = self.client.patch(
+            "/api/auth/profile",
+            headers=first_headers,
+            json={"email": "core@acm.college.edu", "enrollmentId": "BT25CSE099"},
+        )
+        self.assertEqual(dup_email_patch.status_code, 409, dup_email_patch.text)
+
+        # Save both email & enrollmentId on first login -> subsequent login with new email succeeds
+        onboarded = self.client.patch(
+            "/api/auth/profile",
+            headers=first_headers,
+            json={"email": "no.email.member@acm.college.edu", "enrollmentId": "bt25cse099"},
+        )
+        self.assertEqual(onboarded.status_code, 200, onboarded.text)
+        self.assertEqual(onboarded.json()["user"]["email"], "no.email.member@acm.college.edu")
+        self.assertEqual(onboarded.json()["user"]["enrollmentId"], "BT25CSE099")
+
+        relogin = self.login_as("no.email.member@acm.college.edu", "FirstLoginPass1")
+        self.assertFalse(relogin["needsEmail"])
+        self.assertFalse(relogin["needsEnrollmentId"])

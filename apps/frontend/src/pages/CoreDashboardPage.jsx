@@ -114,6 +114,10 @@ export function CoreDashboardPage({ tab }) {
         setError(null);
         setMessage(null);
         setLastTempPassword(null);
+        if (newPassword.trim() && !newEmail.trim()) {
+            setError('College email is required when creating an account with a temporary password.');
+            return;
+        }
         const cleanedEnrollment = normalizeEnrollmentId(newEnrollmentId);
         if (cleanedEnrollment) {
             const parsed = parseEnrollmentId(cleanedEnrollment);
@@ -127,7 +131,7 @@ export function CoreDashboardPage({ tab }) {
                 method: 'POST',
                 body: JSON.stringify({
                     name: newName,
-                    email: newEmail,
+                    email: newEmail.trim() || undefined,
                     enrollmentId: cleanedEnrollment || undefined,
                     branch: newBranch,
                     academicYear: newYear,
@@ -488,7 +492,7 @@ export function CoreDashboardPage({ tab }) {
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
               <input required placeholder="Full Name" value={newName} onChange={(e) => setNewName(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
-              <input required type="email" placeholder="College Email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+              <input type="email" placeholder={newPassword.trim() ? 'College Email' : 'College Email (optional)'} value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
               <input placeholder="Enrollment ID (optional, BT25CSE027)" value={newEnrollmentId} onChange={(e) => setNewEnrollmentId(e.target.value.toUpperCase())} className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm uppercase text-[#1C252E] placeholder:normal-case placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
               <input required placeholder="Branch" value={newBranch} onChange={(e) => setNewBranch(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
               <input required placeholder="Academic Year" value={newYear} onChange={(e) => setNewYear(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>

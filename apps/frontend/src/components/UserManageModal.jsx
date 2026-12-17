@@ -207,7 +207,7 @@ export function UserManageModal({
               <Mail className="h-3 w-3" /> Email
             </dt>
             <dd className="mt-0.5 break-all font-medium text-[#1C252E]">
-              {target.email}
+              {target.email?.trim() || 'Pending (added on first login)'}
             </dd>
           </div>
           <div>

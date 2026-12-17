@@ -101,9 +101,12 @@ class DataRepository:
         return None
 
     async def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
-        target = email.strip().lower()
+        target = (email or "").strip().lower()
+        if not target:
+            return None
         for u in await self.get_all_users():
-            if u["email"].lower() == target:
+            existing = (u.get("email") or "").strip().lower()
+            if existing and existing == target:
                 return u
         return None
 
