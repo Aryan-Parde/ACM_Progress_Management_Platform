@@ -275,3 +275,85 @@ class TestAuthAndUserManagement(unittest.TestCase):
         act = self.client.post("/api/users/mentor-001/activate", headers=core_headers)
         self.assertEqual(act.status_code, 200)
         self.assertEqual(act.json()["user"]["status"], "active")
+
+    def test_promote_to_core_and_demote_with_guards(self) -> None:
+        core_token = self.login_as("core@acm.college.edu")["token"]
+        core_headers = {"Authorization": f"Bearer {core_token}"}
+
+        # Cannot demote the only active Core user or self
+        self.assertEqual(
+            self.client.post(
+                "/api/users/core-001/demote-core",
+                headers=core_headers,
+                json={"targetRole": "mentor"},
+            ).status_code,
+            400,
+        )
+
+        # Promote mentor-001 to ACM Core
+        prom = self.client.post("/api/users/mentor-001/promote-core", headers=core_headers)
+        self.assertEqual(prom.status_code, 200, prom.text)
+        self.assertEqual(prom.json()["core"]["role"], "core")
+
+        # Promoted user logs in with full Core authority
+        new_core_token = self.login_as("mentor.a@acm.college.edu")["token"]
+        new_core_headers = {"Authorization": f"Bearer {new_core_token}"}
+        club_res = self.client.get("/api/analytics/club", headers=new_core_headers)
+        self.assertEqual(club_res.status_code, 200)
+
+        # Core users list includes both Core members
+        core_list = self.client.get("/api/users?role=core", headers=new_core_headers)
+        self.assertEqual(core_list.status_code, 200)
+        core_ids = {u["id"] for u in core_list.json()["items"]}
+        self.assertEqual(core_ids, {"core-001", "mentor-001"})
+
+        # Demote mentor-001 back to mentor using core-001 authority
+        dem = self.client.post(
+            "/api/users/mentor-001/demote-core",
+            headers=core_headers,
+            json={"targetRole": "mentor"},
+        )
+        self.assertEqual(dem.status_code, 200, dem.text)
+        self.assertEqual(dem.json()["user"]["role"], "mentor")
+
+        demoted_token = self.login_as("mentor.a@acm.college.edu")["token"]
+        self.assertEqual(
+            self.client.get(
+                "/api/analytics/club",
+                headers={"Authorization": f"Bearer {demoted_token}"},
+            ).status_code,
+            403,
+        )
+
+    def test_core_member_self_progress_and_profile_sync(self) -> None:
+        core_token = self.login_as("core@acm.college.edu")["token"]
+        core_headers = {"Authorization": f"Bearer {core_token}"}
+
+        # Connect CP handles directly as Core (no approval needed, stays Core)
+        conn = self.client.post(
+            "/api/profiles/connect",
+            headers=core_headers,
+            json={"leetcode": "ananya_lc", "codeforces": "ananya_cf"},
+        )
+        self.assertEqual(conn.status_code, 200, conn.text)
+        self.assertFalse(conn.json()["pendingApproval"])
+        self.assertEqual(conn.json()["platforms"]["leetcode"], "ananya_lc")
+
+        # Core user must not leak into student member list
+        members_res = self.client.get("/api/users?role=member", headers=core_headers)
+        self.assertNotIn("core-001", {u["id"] for u in members_res.json()["items"]})
+
+        # Core can open own profile, stats, analytics, sync, and POTD auto-detect
+        for path in (
+            "/api/profiles/core-001",
+            "/api/profiles/core-001/stats",
+            "/api/analytics/member/core-001",
+        ):
+            r = self.client.get(path, headers=core_headers)
+            self.assertEqual(r.status_code, 200, f"{path}: {r.text}")
+
+        sync_res = self.client.post("/api/profiles/core-001/sync", headers=core_headers)
+        self.assertEqual(sync_res.status_code, 200, sync_res.text)
+
+        ad_res = self.client.post("/api/potd/auto-detect", headers=core_headers, json={})
+        self.assertEqual(ad_res.status_code, 200, ad_res.text)

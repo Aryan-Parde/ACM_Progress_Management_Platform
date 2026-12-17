@@ -62,8 +62,8 @@ async def get_member_analytics(
     state: AppState = Depends(get_state),
 ):
     member = await state.repo.get_member_by_id(member_id)
-    if not member and auth.user_id == member_id:
-        # Mentors have no member record until their first profiles are approved.
+    if not member and (auth.user_id == member_id or auth.role == "core"):
+        # Core/mentor accounts without a member record can still inspect self analytics.
         member = await state.repo.get_user_by_id(member_id)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")

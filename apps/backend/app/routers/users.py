@@ -16,7 +16,12 @@ from ..dependencies import (
     get_state,
     require_roles,
 )
-from ..models import CoreResetPasswordRequest, CreateUserRequest, PatchUserRequest
+from ..models import (
+    CoreResetPasswordRequest,
+    CreateUserRequest,
+    DemoteCoreRequest,
+    PatchUserRequest,
+)
 from ..services import generate_temp_password, hash_password
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -34,14 +39,26 @@ def _resolve_membership_type(
     return "official" if mentor_id else "unofficial"
 
 
+def _next_sequential_id(prefix: str, records: list[Dict[str, Any]]) -> str:
+    max_num = 0
+    for rec in records:
+        raw_id = str(rec.get("id") or "")
+        if raw_id.startswith(f"{prefix}-"):
+            tail = raw_id[len(prefix) + 1 :].split("-", 1)[0]
+            if tail.isdigit():
+                max_num = max(max_num, int(tail))
+    return f"{prefix}-{str(max_num + 1).zfill(3)}"
+
+
 async def _update_any_user(
     state: AppState, target_id: str, updates: Dict[str, Any]
 ) -> Optional[Dict[str, Any]]:
+    updated_primary: Optional[Dict[str, Any]] = None
+
     member = await state.repo.get_member_by_id(target_id)
     if member:
-        updated = {**member, **updates}
-        await state.repo.save_member(updated)
-        return updated
+        updated_primary = {**member, **updates}
+        await state.repo.save_member(updated_primary)
 
     mentors = await state.repo.get_mentors()
     idx = next((i for i, m in enumerate(mentors) if m["id"] == target_id), -1)
@@ -50,7 +67,7 @@ async def _update_any_user(
         copy = list(mentors)
         copy[idx] = updated
         await state.repo.save_mentors(copy)
-        return updated
+        updated_primary = updated
 
     cores = await state.repo.get_core_users()
     idx = next((i for i, c in enumerate(cores) if c["id"] == target_id), -1)
@@ -59,9 +76,9 @@ async def _update_any_user(
         copy = list(cores)
         copy[idx] = updated
         await state.repo.save_core_users(copy)
-        return updated
+        updated_primary = updated
 
-    return None
+    return updated_primary
 
 
 @router.get("")
@@ -164,7 +181,7 @@ async def create_user(
 
     if body.role == "mentor":
         mentors = await state.repo.get_mentors()
-        mentor_id = f"mentor-{str(len(mentors) + 1).zfill(3)}"
+        mentor_id = _next_sequential_id("mentor", mentors)
         mentor = {
             "id": mentor_id,
             "name": body.name,
@@ -175,7 +192,9 @@ async def create_user(
             "specialization": body.specialization or ["DSA", "Competitive Programming"],
             "maxCapacity": 15,
             "joinedAt": today,
+            "platforms": {},
             "status": "active" if body.password else "invited",
+            "emailVerified": bool(body.password),
             "mustChangePassword": bool(body.password),
         }
         await state.repo.save_mentors(mentors + [mentor])
@@ -205,17 +224,19 @@ async def create_user(
 
     if body.role == "core":
         cores = await state.repo.get_core_users()
-        core_id = f"core-{str(len(cores) + 1).zfill(3)}"
+        core_id = _next_sequential_id("core", cores)
         core = {
             "id": core_id,
             "name": body.name,
             "email": body.email.lower(),
             "role": "core",
-            "title": "ACM Core Coordinator",
+            "title": body.title or "ACM Core Coordinator",
             "branch": body.branch,
             "academicYear": body.academicYear,
             "joinedAt": today,
+            "platforms": {},
             "status": "active" if body.password else "invited",
+            "emailVerified": bool(body.password),
             "mustChangePassword": bool(body.password),
         }
         await state.repo.save_core_users(cores + [core])
@@ -375,6 +396,18 @@ async def patch_user(
         await state.repo.save_mentors(copy)
         await state.audit.log(
             auth.user, "users.update_mentor", "mentor", updated["id"], patch_dict
+        )
+        return {"user": updated}
+
+    cores = await state.repo.get_core_users()
+    idx = next((i for i, c in enumerate(cores) if c["id"] == target_id), -1)
+    if idx >= 0:
+        updated = {**cores[idx], **patch_dict}
+        copy = list(cores)
+        copy[idx] = updated
+        await state.repo.save_core_users(copy)
+        await state.audit.log(
+            auth.user, "users.update_core", "core", updated["id"], patch_dict
         )
         return {"user": updated}
 
@@ -609,6 +642,224 @@ async def demote_mentor(
     return {"member": demoted_member}
 
 
+@router.post("/{target_id}/promote-core")
+async def promote_to_core(
+    target_id: str,
+    auth: AuthContext = Depends(require_roles("core")),
+    state: AppState = Depends(get_state),
+):
+    target_user = await state.repo.get_user_by_id(target_id)
+    if not target_user:
+        raise HTTPException(status_code=404, detail="User not found for Core promotion")
+
+    cores = await state.repo.get_core_users()
+    existing_core = next(
+        (
+            c
+            for c in cores
+            if c["id"] == target_user["id"]
+            or c["email"].lower() == target_user["email"].lower()
+        ),
+        None,
+    )
+    if existing_core and existing_core.get("status", "active") == "active":
+        raise HTTPException(status_code=409, detail="User is already an active ACM Core member")
+
+    core_id = existing_core["id"] if existing_core else target_user["id"]
+    now_ts = time.time()
+    new_core = {
+        "id": core_id,
+        "name": target_user["name"],
+        "email": target_user["email"],
+        "role": "core",
+        "title": (
+            existing_core.get("title")
+            if existing_core and existing_core.get("title")
+            else "ACM Core Coordinator"
+        ),
+        "branch": target_user.get("branch", "CSE"),
+        "academicYear": target_user.get("academicYear", "3rd Year"),
+        "joinedAt": target_user.get("joinedAt", _utc_now_iso()[:10]),
+        "platforms": target_user.get("platforms") or {},
+        "status": "active",
+        "emailVerified": True,
+        "tokenValidAfter": now_ts,
+    }
+    updated_cores = (
+        [new_core if c["id"] == existing_core["id"] else c for c in cores]
+        if existing_core
+        else cores + [new_core]
+    )
+    await state.repo.save_core_users(updated_cores)
+
+    # If the promoted user was a Mentor, remove them from mentors list & unassign mentees.
+    mentors = await state.repo.get_mentors()
+    if any(m["id"] == target_id for m in mentors):
+        await state.repo.save_mentors([m for m in mentors if m["id"] != target_id])
+        all_members = await state.repo.get_members()
+        unassigned_members = [m for m in all_members if m.get("mentorId") == target_id]
+        for m in unassigned_members:
+            await state.repo.save_member({**m, "mentorId": None})
+        await state.repo.storage.update_json(
+            "assignments/current.json",
+            lambda curr: [
+                {**a, "mentorId": None, "active": False}
+                if a.get("mentorId") == target_id
+                else a
+                for a in (curr or [])
+            ],
+            f"chore(assignments): unassign mentees of mentor {target_id} promoted to core",
+        )
+        rotation = await state.repo.get_potd_rotation()
+        if target_id in (rotation.get("mentorOrder") or []):
+            next_order = [mid for mid in rotation["mentorOrder"] if mid != target_id]
+            await state.repo.save_potd_rotation({**rotation, "mentorOrder": next_order})
+
+    # If they have a member file, keep its role and valid-after timestamp in sync.
+    existing_member = await state.repo.get_member_by_id(target_id)
+    if existing_member:
+        await state.repo.save_member(
+            {
+                **existing_member,
+                "role": "core",
+                "alsoMember": True,
+                "status": "active",
+                "tokenValidAfter": now_ts,
+            }
+        )
+
+    cred = await state.auth_store.find_by_user_id(
+        target_id
+    ) or await state.auth_store.find_by_email(target_user["email"])
+    if cred:
+        await state.auth_store.upsert_credential(
+            {
+                **cred,
+                "userId": core_id,
+                "role": "core",
+                "updatedAt": _utc_now_iso(),
+            }
+        )
+
+    await state.audit.log(
+        auth.user,
+        "users.promote_to_core",
+        "core",
+        core_id,
+        {"previousRole": target_user.get("role")},
+    )
+    return {"core": new_core}
+
+
+@router.post("/{target_id}/demote-core")
+async def demote_core_member(
+    target_id: str,
+    body: DemoteCoreRequest = DemoteCoreRequest(),
+    auth: AuthContext = Depends(require_roles("core")),
+    state: AppState = Depends(get_state),
+):
+    if target_id == auth.user_id:
+        raise HTTPException(
+            status_code=400, detail="Cannot demote your own ACM Core role"
+        )
+
+    cores = await state.repo.get_core_users()
+    target_core = next((c for c in cores if c["id"] == target_id), None)
+    if not target_core:
+        raise HTTPException(
+            status_code=404, detail="ACM Core member not found for demotion"
+        )
+
+    active_cores = [c for c in cores if c.get("status", "active") == "active"]
+    if target_core.get("status", "active") == "active" and len(active_cores) <= 1:
+        raise HTTPException(
+            status_code=400, detail="Cannot demote the last active ACM Core member"
+        )
+
+    await state.repo.save_core_users([c for c in cores if c["id"] != target_id])
+    now_ts = time.time()
+    existing_member = await state.repo.get_member_by_id(target_id)
+
+    if body.targetRole == "mentor":
+        mentors = await state.repo.get_mentors()
+        new_mentor = {
+            "id": target_id,
+            "name": target_core["name"],
+            "email": target_core["email"],
+            "role": "mentor",
+            "branch": target_core.get("branch", "CSE"),
+            "academicYear": target_core.get("academicYear", "3rd Year"),
+            "specialization": ["DSA", "Competitive Programming"],
+            "maxCapacity": 15,
+            "joinedAt": target_core.get("joinedAt", _utc_now_iso()[:10]),
+            "platforms": target_core.get("platforms") or {},
+            "status": "active",
+            "emailVerified": True,
+            "tokenValidAfter": now_ts,
+        }
+        updated_mentors = (
+            [new_mentor if m["id"] == target_id else m for m in mentors]
+            if any(m["id"] == target_id for m in mentors)
+            else mentors + [new_mentor]
+        )
+        await state.repo.save_mentors(updated_mentors)
+        if existing_member:
+            await state.repo.save_member(
+                {
+                    **existing_member,
+                    "role": "mentor",
+                    "alsoMember": True,
+                    "status": "active",
+                    "tokenValidAfter": now_ts,
+                }
+            )
+        result_user = new_mentor
+    else:
+        demoted_member = {
+            **(existing_member or {}),
+            "id": target_id,
+            "name": target_core["name"],
+            "email": target_core["email"],
+            "role": "member",
+            "alsoMember": False,
+            "branch": target_core.get("branch", "CSE"),
+            "academicYear": target_core.get("academicYear", "2nd Year"),
+            "semester": (existing_member or {}).get("semester", "Fall 2026"),
+            "joinedAt": target_core.get("joinedAt", _utc_now_iso()[:10]),
+            "platforms": target_core.get("platforms")
+            or (existing_member or {}).get("platforms")
+            or {},
+            "mentorId": (existing_member or {}).get("mentorId"),
+            "status": "active",
+            "emailVerified": True,
+            "tokenValidAfter": now_ts,
+        }
+        await state.repo.save_member(demoted_member)
+        result_user = demoted_member
+
+    cred = await state.auth_store.find_by_user_id(
+        target_id
+    ) or await state.auth_store.find_by_email(target_core["email"])
+    if cred:
+        await state.auth_store.upsert_credential(
+            {
+                **cred,
+                "userId": target_id,
+                "role": body.targetRole,
+                "updatedAt": _utc_now_iso(),
+            }
+        )
+
+    await state.audit.log(
+        auth.user,
+        "users.demote_from_core",
+        "core",
+        target_id,
+        {"targetRole": body.targetRole},
+    )
+    return {"user": result_user}
+
+
 @router.post("/{target_id}/deactivate")
 async def deactivate_user(
     target_id: str,
@@ -617,6 +868,12 @@ async def deactivate_user(
 ):
     if target_id == auth.user_id:
         raise HTTPException(status_code=400, detail="Cannot deactivate your own account")
+    cores = await state.repo.get_core_users()
+    active_cores = [c for c in cores if c.get("status", "active") == "active"]
+    if any(c["id"] == target_id and c.get("status", "active") == "active" for c in cores) and len(active_cores) <= 1:
+        raise HTTPException(
+            status_code=400, detail="Cannot deactivate the last active ACM Core member"
+        )
     updated = await _update_any_user(
         state, target_id, {"status": "inactive", "tokenValidAfter": time.time()}
     )

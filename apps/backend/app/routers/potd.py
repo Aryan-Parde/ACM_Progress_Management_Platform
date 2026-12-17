@@ -190,10 +190,12 @@ async def auto_detect_potd(
         else None
     )
     member = await state.repo.get_member_by_id(member_id)
+    if not member and auth.role in ("core", "mentor"):
+        member = await state.repo.get_user_by_id(member_id)
     if not member:
         raise HTTPException(
             status_code=400,
-            detail="Only member/mentoring-member accounts can auto-detect submissions",
+            detail="Only active platform-linked accounts can auto-detect submissions",
         )
 
     sync_result = await state.sync_service.sync_member(member_id)
@@ -257,8 +259,10 @@ async def get_pending_submissions(
     auth: AuthContext = Depends(require_roles("core", "mentor")),
     state: AppState = Depends(get_state),
 ):
-    members, all_subs, potds = await asyncio.gather(
+    members, mentors, cores, all_subs, potds = await asyncio.gather(
         state.repo.get_members(),
+        state.repo.get_mentors(),
+        state.repo.get_core_users(),
         state.repo.get_all_submissions(),
         state.repo.get_potd_history(),
     )
@@ -267,7 +271,11 @@ async def get_pending_submissions(
         for m in members
         if auth.role == "core" or m.get("mentorId") == auth.user_id
     }
-    member_map = {m["id"]: m for m in members}
+    if auth.role == "core":
+        visible_ids |= {u["id"] for u in mentors} | {u["id"] for u in cores}
+    member_map = {
+        u["id"]: u for u in (cores + mentors + members)
+    }
     potd_map = {p["id"]: p for p in potds}
 
     queue = [
@@ -449,6 +457,8 @@ async def verify_submission(
     state: AppState = Depends(get_state),
 ):
     member = await state.repo.get_member_by_id(body.memberId)
+    if not member and auth.role == "core":
+        member = await state.repo.get_user_by_id(body.memberId)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
     if auth.role == "mentor" and member.get("mentorId") != auth.user_id:
@@ -506,6 +516,8 @@ async def add_potd_feedback(
     state: AppState = Depends(get_state),
 ):
     member = await state.repo.get_member_by_id(body.memberId)
+    if not member and auth.role == "core":
+        member = await state.repo.get_user_by_id(body.memberId)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
     if auth.role == "mentor" and member.get("mentorId") != auth.user_id:

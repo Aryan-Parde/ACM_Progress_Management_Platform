@@ -104,12 +104,23 @@ async def connect_profiles(
         }
 
     if auth.role == "core":
-        await state.repo.save_member(
-            {**target_profile, "platforms": requested_platforms}
-        )
+        cores = await state.repo.get_core_users()
+        if any(c.get("id") == auth.user_id for c in cores):
+            updated_cores = [
+                {**c, "platforms": requested_platforms}
+                if c.get("id") == auth.user_id
+                else c
+                for c in cores
+            ]
+            await state.repo.save_core_users(updated_cores)
+        existing_member = await state.repo.get_member_by_id(auth.user_id)
+        if existing_member:
+            await state.repo.save_member(
+                {**existing_member, "platforms": requested_platforms}
+            )
         sync_result = await state.sync_service.sync_member(auth.user_id)
         await state.audit.log(
-            auth.user, "profiles.connect", "member", auth.user_id, requested_platforms
+            auth.user, "profiles.connect", "core", auth.user_id, requested_platforms
         )
         return {
             "platforms": requested_platforms,
@@ -347,8 +358,8 @@ async def get_profile(
     state: AppState = Depends(get_state),
 ):
     member = await state.repo.get_member_by_id(target_id)
-    if not member and auth.user_id == target_id:
-        # Mentors have no member record until their first profiles are approved.
+    if not member and (auth.user_id == target_id or auth.role == "core"):
+        # Core/mentor accounts without a student member record can still view self-profiles.
         member = await state.repo.get_user_by_id(target_id)
     if not member:
         raise HTTPException(status_code=404, detail="Member profile not found")
@@ -395,6 +406,8 @@ async def get_profile_stats(
     state: AppState = Depends(get_state),
 ):
     member = await state.repo.get_member_by_id(target_id)
+    if not member and (auth.user_id == target_id or auth.role == "core"):
+        member = await state.repo.get_user_by_id(target_id)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
     if (
@@ -423,6 +436,8 @@ async def sync_member_profile(
             status_code=403, detail="Members can only sync their own profile"
         )
     member = await state.repo.get_member_by_id(target_id)
+    if not member and (auth.user_id == target_id or auth.role == "core"):
+        member = await state.repo.get_user_by_id(target_id)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
     if (

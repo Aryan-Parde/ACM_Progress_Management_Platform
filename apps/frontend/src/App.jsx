@@ -51,6 +51,9 @@ function AppShell() {
         if (activeNav === 'profiles') {
             return <ProgressAndProfilesPage tab="profiles" onNavigate={setActiveNav}/>;
         }
+        if (activeNav === 'my-dashboard') {
+            return <MemberDashboardPage onNavigate={setActiveNav}/>;
+        }
         if (user.role === 'mentor' && activeNav !== 'dashboard') {
             return (<MentorDashboardPage view={activeNav === 'my-members' ? 'mentees' : 'overview'}/>);
         }

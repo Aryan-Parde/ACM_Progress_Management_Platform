@@ -62,6 +62,11 @@ ROLE_PERMISSIONS: Dict[str, List[str]] = {
         "assignments:manage",
         "potd:manage",
         "potd:verify",
+        "potd:view",
+        "potd:submit",
+        "profile:view_own",
+        "profile:connect_cp",
+        "achievements:view",
         "analytics:club",
         "analytics:mentor",
         "analytics:member",
@@ -167,6 +172,7 @@ class CreateUserRequest(JsonModel):
     membershipType: Optional[MembershipType] = None
     password: Optional[str] = Field(default=None, min_length=6)
     specialization: Optional[List[str]] = None
+    title: Optional[str] = None
 
     @field_validator("email")
     @classmethod
@@ -182,6 +188,11 @@ class PatchUserRequest(JsonModel):
     rollNumber: Optional[str] = None
     membershipType: Optional[MembershipType] = None
     status: Optional[UserStatus] = None
+    title: Optional[str] = None
+
+
+class DemoteCoreRequest(JsonModel):
+    targetRole: Literal["mentor", "member"] = "member"
 
 
 class AssignMentorRequest(JsonModel):

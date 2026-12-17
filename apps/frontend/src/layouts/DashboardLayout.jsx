@@ -25,7 +25,11 @@ const NAV_BY_ROLE = {
     ],
     core: [
         { key: 'dashboard', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4"/> },
-        { key: 'members-admin', label: 'Member Management', icon: <Users className="h-4 w-4"/> },
+        { key: 'my-dashboard', label: 'My Dashboard', section: 'My Workspace', icon: <UserCheck className="h-4 w-4"/> },
+        { key: 'potd', label: 'Daily POTD', icon: <Flame className="h-4 w-4"/> },
+        { key: 'progress', label: 'My Progress', icon: <Code2 className="h-4 w-4"/> },
+        { key: 'profiles', label: 'My Profiles', icon: <UserCheck className="h-4 w-4"/> },
+        { key: 'members-admin', label: 'Member & Core Team', section: 'Club Administration', icon: <Users className="h-4 w-4"/> },
         { key: 'mentors-admin', label: 'Mentor & Rotation', icon: <Shield className="h-4 w-4"/> },
         { key: 'potd-manage', label: 'POTD Management', icon: <Flame className="h-4 w-4"/> },
         { key: 'verify', label: 'Verify Submissions', icon: <CheckCheck className="h-4 w-4"/> },
@@ -140,15 +144,20 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
           </p>
           {navItems.map((item) => {
             const active = activeNav === item.key;
-            return (<button key={item.key} onClick={() => {
+            return (<div key={item.key}>
+                {item.section && (<p className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wider text-[#637381]">
+                    {item.section}
+                  </p>)}
+                <button onClick={() => {
                     onNavigate(item.key);
                     setSidebarOpen(false);
                 }} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition ${active
                     ? 'bg-[#006FEE]/16 text-[#60A5FA]'
                     : 'text-[#919EAB] hover:bg-white/[0.06] hover:text-white'}`}>
-                {item.icon}
-                <span>{item.label}</span>
-              </button>);
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              </div>);
         })}
         </nav>
 

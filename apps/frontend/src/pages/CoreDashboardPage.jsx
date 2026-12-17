@@ -2,15 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Download, GripVertical, RefreshCw, RotateCcw, Save, Shield, Sliders, UserCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis, } from 'recharts';
 import { apiRequest } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { ProfileChangeRequestsPanel } from '../components/ProfileChangeRequestsPanel';
 import { SearchableSelect } from '../components/SearchableSelect';
 export function CoreDashboardPage({ tab }) {
+    const { user: currentUser } = useAuth();
     const [club, setClub] = useState(null);
     const [members, setMembers] = useState([]);
     const [mentors, setMentors] = useState([]);
+    const [coreMembers, setCoreMembers] = useState([]);
     const [history, setHistory] = useState([]);
     const [settings, setSettings] = useState(null);
     const [rotation, setRotation] = useState(null);
@@ -36,9 +39,10 @@ export function CoreDashboardPage({ tab }) {
     const [assignMentorId, setAssignMentorId] = useState('');
     const [assignReason, setAssignReason] = useState('');
     const [memberFilter, setMemberFilter] = useState('all');
-    // Role switch (Member <-> Mentor)
+    // Role switch (Member <-> Mentor <-> Core)
     const [rolePromoteMemberId, setRolePromoteMemberId] = useState('');
     const [roleDemoteMentorId, setRoleDemoteMentorId] = useState('');
+    const [rolePromoteCoreUserId, setRolePromoteCoreUserId] = useState('');
     // POTD rotation sequence editor
     const [draftMentorOrder, setDraftMentorOrder] = useState([]);
     const [draftAnchorDate, setDraftAnchorDate] = useState('');
@@ -50,10 +54,11 @@ export function CoreDashboardPage({ tab }) {
     const [batchSem, setBatchSem] = useState('Spring 2027');
     const loadAll = async () => {
         try {
-            const [clubRes, usersRes, mentorsRes, histRes, settingsRes, rotRes, logsRes, reqRes,] = await Promise.all([
+            const [clubRes, usersRes, mentorsRes, coresRes, histRes, settingsRes, rotRes, logsRes, reqRes,] = await Promise.all([
                 apiRequest('/analytics/club'),
                 apiRequest('/users?role=member&limit=500'),
                 apiRequest('/mentors'),
+                apiRequest('/users?role=core&limit=200'),
                 apiRequest('/mentors/assignments/history'),
                 apiRequest('/admin/settings'),
                 apiRequest('/potd/rotation?days=7'),
@@ -63,6 +68,7 @@ export function CoreDashboardPage({ tab }) {
             setClub(clubRes);
             setMembers(usersRes.items);
             setMentors(mentorsRes.mentors);
+            setCoreMembers(coresRes.items ?? []);
             setHistory(histRes.history);
             setSettings(settingsRes.settings);
             setRotation(rotRes.rotation);
@@ -82,6 +88,10 @@ export function CoreDashboardPage({ tab }) {
             }
             if ((!roleDemoteMentorId || !mentorsRes.mentors.some((m) => m.id === roleDemoteMentorId)) && mentorsRes.mentors[0]) {
                 setRoleDemoteMentorId(mentorsRes.mentors[0].id);
+            }
+            const nonCorePool = [...mentorsRes.mentors, ...usersRes.items];
+            if ((!rolePromoteCoreUserId || !nonCorePool.some((u) => u.id === rolePromoteCoreUserId)) && nonCorePool[0]) {
+                setRolePromoteCoreUserId(nonCorePool[0].id);
             }
         }
         catch (err) {
@@ -190,6 +200,37 @@ export function CoreDashboardPage({ tab }) {
             setError(err instanceof Error ? err.message : 'Failed to demote mentor');
         }
     };
+    const handlePromoteToCore = async (userId) => {
+        if (!userId) return;
+        setError(null);
+        setMessage(null);
+        try {
+            const target = mentors.find((m) => m.id === userId) ?? members.find((m) => m.id === userId);
+            await apiRequest(`/users/${userId}/promote-core`, { method: 'POST' });
+            setMessage(`Promoted ${target?.name ?? userId} to ACM Core.`);
+            await loadAll();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to promote to ACM Core');
+        }
+    };
+    const handleDemoteCore = async (coreId, targetRole = 'mentor') => {
+        if (!coreId) return;
+        setError(null);
+        setMessage(null);
+        try {
+            const target = coreMembers.find((c) => c.id === coreId);
+            await apiRequest(`/users/${coreId}/demote-core`, {
+                method: 'POST',
+                body: JSON.stringify({ targetRole }),
+            });
+            setMessage(`Moved ${target?.name ?? coreId} from ACM Core to ${targetRole === 'mentor' ? 'Mentor' : 'Member'}.`);
+            await loadAll();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to update ACM Core role');
+        }
+    };
     const handleAssignMentor = async (e) => {
         e.preventDefault();
         if (!assignMemberId || !assignMentorId) return;
@@ -275,6 +316,20 @@ export function CoreDashboardPage({ tab }) {
         sublabel: m.email,
         searchText: `${m.rollNumber ?? ''} ${m.id}`,
     })), [members]);
+    const coreCandidateOptions = useMemo(() => [
+        ...mentors.map((mt) => ({
+            value: mt.id,
+            label: `${mt.name} (Mentor)`,
+            sublabel: mt.email,
+            searchText: `${mt.id} mentor`,
+        })),
+        ...members.map((m) => ({
+            value: m.id,
+            label: `${m.name} (${m.academicYear ?? 'Member'})`,
+            sublabel: m.email,
+            searchText: `${m.rollNumber ?? ''} ${m.id} member`,
+        })),
+    ], [mentors, members]);
     const rotationDirty = useMemo(() => {
         if (!rotation) return false;
         if ((draftAnchorDate || '') !== (rotation.anchorDate || '')) return true;
@@ -408,7 +463,7 @@ export function CoreDashboardPage({ tab }) {
             <div className="mb-3 flex items-center gap-2">
               <UserPlus className="h-4 w-4 text-[#006FEE]"/>
               <h2 className="text-base font-semibold text-[#1C252E]">
-                Invite Member or Create Mentor
+                Invite Member, Mentor, or ACM Core
               </h2>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
@@ -419,6 +474,7 @@ export function CoreDashboardPage({ tab }) {
               <select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
                 <option value="member">Member</option>
                 <option value="mentor">Mentor</option>
+                <option value="core">ACM Core</option>
               </select>
               {newRole === 'member' && (<>
                   <select value={newMembershipType} onChange={(e) => setNewMembershipType(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
@@ -514,11 +570,87 @@ export function CoreDashboardPage({ tab }) {
                             Reset Password
                           </button>
                           <button onClick={() => void handlePromote(m.id)} className="rounded-lg border border-[#8E33FF]/30 bg-[#8E33FF]/12 px-2 py-1 text-xs font-medium text-[#5119B7] hover:bg-[#8E33FF]/20">
-                            Promote
+                            Mentor
+                          </button>
+                          <button onClick={() => void handlePromoteToCore(m.id)} className="rounded-lg border border-[#006FEE]/30 bg-[#006FEE]/10 px-2 py-1 text-xs font-medium text-[#0052CC] hover:bg-[#006FEE]/20">
+                            Core
                           </button>
                           <button onClick={() => void handleToggleStatus(m)} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]">
                             {m.status === 'active' ? 'Deactivate' : 'Activate'}
                           </button>
+                        </div>
+                      </td>
+                    </tr>);
+        })}
+                </tbody>
+              </table>
+            </div>
+          </GlimpseCard>
+
+          <GlimpseCard delayMs={450} className="p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-[#1C252E]">
+                  ACM Core Team ({coreMembers.length})
+                </h2>
+                <p className="text-xs text-[#637381]">
+                  All active ACM Core members share full administrative authority and can track their own self progress.
+                </p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 text-xs uppercase text-[#637381]">
+                  <tr>
+                    <th className="pb-2.5 pr-4">Name</th>
+                    <th className="pb-2.5 pr-4">Email</th>
+                    <th className="pb-2.5 pr-4">Title</th>
+                    <th className="pb-2.5 pr-4">Branch</th>
+                    <th className="pb-2.5 pr-4">Status</th>
+                    <th className="pb-2.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70">
+                  {coreMembers.map((c) => {
+            const isSelf = c.id === currentUser?.id;
+            const activeCoreCount = coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length;
+            const isLastActiveCore = (c.status ?? 'active') === 'active' && activeCoreCount <= 1;
+            return (<tr key={c.id} className="hover:bg-[#F9FAFB]">
+                      <td className="py-3 pr-4 font-medium text-[#1C252E]">
+                        {c.name}
+                        {isSelf && (<span className="ml-2 rounded-full bg-[#006FEE]/15 px-2 py-0.5 text-[10px] font-semibold text-[#0052CC]">
+                            You
+                          </span>)}
+                      </td>
+                      <td className="py-3 pr-4 text-xs text-[#637381]">{c.email}</td>
+                      <td className="py-3 pr-4 text-xs text-[#0052CC]">
+                        {c.title ?? 'ACM Core Coordinator'}
+                      </td>
+                      <td className="py-3 pr-4 text-xs text-[#637381]">
+                        {c.branch} · <span className="font-num">{c.academicYear}</span>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <StatusBadge status={c.status ?? 'active'}/>
+                      </td>
+                      <td className="py-3 text-right">
+                        <div className="inline-flex flex-wrap justify-end gap-1.5">
+                          {c.status === 'invited' && (<button onClick={() => void handleResendInvite(c)} className="rounded-lg border border-[#FFAB00]/30 bg-[#FFAB00]/12 px-2 py-1 text-xs font-medium text-[#B76E00] hover:bg-[#FFAB00]/20">
+                              Resend Invite
+                            </button>)}
+                          <button onClick={() => void handleResetPassword(c)} className="rounded-lg border border-[#00B8D9]/30 bg-[#00B8D9]/12 px-2 py-1 text-xs font-medium text-[#006C9C] hover:bg-[#00B8D9]/20">
+                            Reset Password
+                          </button>
+                          {!isSelf && !isLastActiveCore && (<>
+                              <button onClick={() => void handleDemoteCore(c.id, 'mentor')} className="rounded-lg border border-[#FFAB00]/30 bg-[#FFAB00]/12 px-2 py-1 text-xs font-medium text-[#B76E00] hover:bg-[#FFAB00]/20">
+                                Demote → Mentor
+                              </button>
+                              <button onClick={() => void handleDemoteCore(c.id, 'member')} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]">
+                                Demote → Member
+                              </button>
+                              <button onClick={() => void handleToggleStatus(c)} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]">
+                                {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                              </button>
+                            </>)}
                         </div>
                       </td>
                     </tr>);
@@ -656,6 +788,30 @@ export function CoreDashboardPage({ tab }) {
                     className="shrink-0 rounded-lg border border-[#FFAB00]/40 bg-[#FFAB00]/15 px-3.5 py-2 text-xs font-semibold text-[#B76E00] transition hover:bg-[#FFAB00]/25 disabled:opacity-50"
                   >
                     Demote to Member
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-4 md:col-span-2">
+                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#0052CC]">
+                  <Shield className="h-4 w-4" />
+                  Promote Member / Mentor → ACM Core
+                </div>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <SearchableSelect
+                    className="flex-1"
+                    options={coreCandidateOptions}
+                    value={rolePromoteCoreUserId}
+                    onChange={setRolePromoteCoreUserId}
+                    placeholder="Search member or mentor to grant ACM Core authority..."
+                  />
+                  <button
+                    type="button"
+                    disabled={!rolePromoteCoreUserId}
+                    onClick={() => void handlePromoteToCore(rolePromoteCoreUserId)}
+                    className="shrink-0 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50"
+                  >
+                    Promote to ACM Core
                   </button>
                 </div>
               </div>

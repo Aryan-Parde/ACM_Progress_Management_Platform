@@ -94,7 +94,9 @@ class SyncService:
         return result
 
     async def _sync_member_internal(self, member_id: str) -> Dict[str, Any]:
-        user = await self.repo.get_member_by_id(member_id)
+        user = await self.repo.get_member_by_id(member_id) or await self.repo.get_user_by_id(
+            member_id
+        )
         if not user:
             raise ValueError(f"Member {member_id} not found")
 
@@ -291,6 +293,21 @@ class SyncService:
             if only_member_id
             else member_data
         )
+        if only_member_id and not targets:
+            extra_user = await self.repo.get_user_by_id(only_member_id)
+            if extra_user:
+                extra_entry = {
+                    "user": extra_user,
+                    "profile": profiles_map.get(only_member_id),
+                    "submissions": subs_map.get(only_member_id, []),
+                    "snapshots": snaps_map.get(only_member_id, []),
+                    "totalPublishedPotds": published_count,
+                }
+                extra_scores = compute_club_scores(
+                    member_data + [extra_entry], settings.get("scoringWeights")
+                )
+                scores[only_member_id] = extra_scores.get(only_member_id) or {}
+                targets = [extra_entry]
 
         snapshots = []
         for entry in targets:

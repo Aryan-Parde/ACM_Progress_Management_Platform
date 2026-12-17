@@ -25,11 +25,12 @@ def _utc_now_iso() -> str:
 async def _update_user_record(
     state: AppState, user_id: str, updates: Dict[str, Any]
 ) -> Optional[Dict[str, Any]]:
+    updated_primary: Optional[Dict[str, Any]] = None
+
     member = await state.repo.get_member_by_id(user_id)
     if member:
-        updated = {**member, **updates}
-        await state.repo.save_member(updated)
-        return updated
+        updated_primary = {**member, **updates}
+        await state.repo.save_member(updated_primary)
 
     mentors = await state.repo.get_mentors()
     idx = next((i for i, m in enumerate(mentors) if m["id"] == user_id), -1)
@@ -38,7 +39,7 @@ async def _update_user_record(
         copy = list(mentors)
         copy[idx] = updated
         await state.repo.save_mentors(copy)
-        return updated
+        updated_primary = updated
 
     cores = await state.repo.get_core_users()
     idx = next((i for i, c in enumerate(cores) if c["id"] == user_id), -1)
@@ -47,9 +48,9 @@ async def _update_user_record(
         copy = list(cores)
         copy[idx] = updated
         await state.repo.save_core_users(copy)
-        return updated
+        updated_primary = updated
 
-    return None
+    return updated_primary
 
 
 @router.post("/login")
