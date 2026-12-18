@@ -56,6 +56,39 @@ class DataRepository:
             f"feat(users): update member {member['id']}",
         )
 
+    async def remove_invited_user(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Remove an unaccepted invited user record across member, mentor, or core stores."""
+        member_path = f"users/members/{user_id}.json"
+        existing_member = await self.storage.read_json(member_path)
+        if existing_member and existing_member.data:
+            await self.storage.delete(
+                member_path,
+                existing_member.sha,
+                f"chore(users): cancel invite for member {user_id}",
+            )
+            current_assignments = await self.get_current_assignments()
+            if any(a.get("memberId") == user_id for a in current_assignments):
+                await self.storage.update_json(
+                    "assignments/current.json",
+                    lambda curr: [a for a in (curr or []) if a.get("memberId") != user_id],
+                    f"chore(assignments): remove pending invite assignment for {user_id}",
+                )
+            return existing_member.data
+
+        mentors = await self.get_mentors()
+        target_mentor = next((m for m in mentors if m["id"] == user_id), None)
+        if target_mentor:
+            await self.save_mentors([m for m in mentors if m["id"] != user_id])
+            return target_mentor
+
+        cores = await self.get_core_users()
+        target_core = next((c for c in cores if c["id"] == user_id), None)
+        if target_core:
+            await self.save_core_users([c for c in cores if c["id"] != user_id])
+            return target_core
+
+        return None
+
     @staticmethod
     def _format_role_profile(user: Dict[str, Any], role: str) -> Dict[str, Any]:
         return {

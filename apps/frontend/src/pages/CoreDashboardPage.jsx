@@ -187,6 +187,22 @@ export function CoreDashboardPage({ tab }) {
             setError(err instanceof Error ? err.message : 'Resend invite failed');
         }
     };
+    const handleCancelInvite = async (m) => {
+        setError(null);
+        setMessage(null);
+        setLastTempPassword(null);
+        setLastInviteToken(null);
+        try {
+            await apiRequest(`/users/${m.id}/cancel-invite`, {
+                method: 'POST',
+            });
+            setMessage(`Cancelled pending invitation for ${m.name}.`);
+            await loadAll();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Cancel invite failed');
+        }
+    };
     const handleToggleStatus = async (m) => {
         const endpoint = m.status === 'active'
             ? `/users/${m.id}/deactivate`
@@ -650,7 +666,7 @@ export function CoreDashboardPage({ tab }) {
             ? mentors.find((mt) => mt.id === managedTarget.user.mentorId)?.name ?? null
             : null} isSelf={managedTarget?.user?.id === currentUser?.id} isLastActiveCore={managedTarget?.kind === 'core' &&
             (managedTarget?.user?.status ?? 'active') === 'active' &&
-            coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length <= 1} onClose={() => setManagedTarget(null)} onResendInvite={handleResendInvite} onResetPassword={handleResetPassword} onPromoteToMentor={handlePromote} onPromoteToCore={handlePromoteToCore} onDemoteCore={handleDemoteCore} onToggleStatus={handleToggleStatus}/>
+            coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length <= 1} onClose={() => setManagedTarget(null)} onResendInvite={handleResendInvite} onCancelInvite={handleCancelInvite} onResetPassword={handleResetPassword} onPromoteToMentor={handlePromote} onPromoteToCore={handlePromoteToCore} onDemoteCore={handleDemoteCore} onToggleStatus={handleToggleStatus}/>
         </div>)}
 
       {tab === 'mentors-admin' && (<div className="space-y-6">

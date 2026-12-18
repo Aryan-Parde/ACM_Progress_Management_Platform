@@ -187,6 +187,10 @@ class BaseAuthStore(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    async def delete_credential(self, user_id: str) -> bool:
+        raise NotImplementedError
+
+    @abstractmethod
     async def create_invite(self, user_id: str, email: str, role: str) -> str:
         raise NotImplementedError
 
@@ -267,6 +271,20 @@ class AuthStore(BaseAuthStore):
             self._save(data)
 
         await self.write_queue.enqueue("auth-store", _task)
+
+    async def delete_credential(self, user_id: str) -> bool:
+        async def _task() -> bool:
+            data = self._load()
+            before = len(data["credentials"])
+            data["credentials"] = [
+                c for c in data["credentials"] if c.get("userId") != user_id
+            ]
+            if len(data["credentials"]) == before:
+                return False
+            self._save(data)
+            return True
+
+        return await self.write_queue.enqueue("auth-store", _task)
 
     async def create_invite(self, user_id: str, email: str, role: str) -> str:
         token = os.urandom(24).hex()
@@ -522,6 +540,19 @@ class SqlAlchemyAuthStore(BaseAuthStore):
                         row.updated_at = record.get("updatedAt") or _utc_now_iso()
 
         await asyncio.to_thread(_write)
+
+    async def delete_credential(self, user_id: str) -> bool:
+        def _delete() -> bool:
+            with Session(self.engine) as session:
+                with session.begin():
+                    res = session.execute(
+                        delete(AuthCredentialRow).where(
+                            AuthCredentialRow.user_id == user_id
+                        )
+                    )
+                    return (res.rowcount or 0) > 0
+
+        return await asyncio.to_thread(_delete)
 
     async def create_invite(self, user_id: str, email: str, role: str) -> str:
         token = os.urandom(24).hex()

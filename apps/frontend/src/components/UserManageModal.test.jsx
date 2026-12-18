@@ -69,4 +69,31 @@ describe('UserManageModal', () => {
     });
     expect(selfCoreActions.map((a) => a.id)).toEqual(['reset-password']);
   });
+
+  it('includes confirmation-gated Cancel Invite action for pending invited users', () => {
+    const onCancelInvite = vi.fn();
+    const invitedUser = {
+      id: 'm-inv',
+      name: 'Pending Invite',
+      email: '',
+      status: 'invited',
+    };
+    const actions = buildUserManageActions({
+      target: invitedUser,
+      kind: 'member',
+      onResendInvite: vi.fn(),
+      onCancelInvite,
+      onResetPassword: vi.fn(),
+      onPromoteToMentor: vi.fn(),
+      onPromoteToCore: vi.fn(),
+      onDemoteCore: vi.fn(),
+      onToggleStatus: vi.fn(),
+    });
+    const cancelAct = actions.find((a) => a.id === 'cancel-invite');
+    expect(cancelAct).toBeDefined();
+    expect(cancelAct?.confirmText).toContain('Pending Invite');
+    expect(actions.find((a) => a.id === 'reset-password')).toBeUndefined();
+    cancelAct?.run();
+    expect(onCancelInvite).toHaveBeenCalledWith(invitedUser);
+  });
 });

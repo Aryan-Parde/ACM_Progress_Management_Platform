@@ -14,6 +14,7 @@ export function buildUserManageActions({
   isSelf = false,
   isLastActiveCore = false,
   onResendInvite,
+  onCancelInvite,
   onResetPassword,
   onPromoteToMentor,
   onPromoteToCore,
@@ -23,6 +24,7 @@ export function buildUserManageActions({
   if (!target) return [];
   const isMember = kind === 'member';
   const status = target.status ?? 'active';
+  const hasEmail = Boolean(String(target.email ?? '').trim());
   const actions = [];
 
   if (status === 'invited') {
@@ -33,14 +35,25 @@ export function buildUserManageActions({
       tone: 'border-[#FFAB00]/35 bg-[#FFAB00]/12 text-[#B76E00] hover:bg-[#FFAB00]/20',
       run: () => onResendInvite(target),
     });
+    if (!isSelf && onCancelInvite) {
+      actions.push({
+        id: 'cancel-invite',
+        label: 'Cancel Invite',
+        confirmText: `Cancel and remove the pending invitation for ${target.name}? Their invite token will stop working immediately.`,
+        tone: 'border-rose-200 bg-[#FF5630]/10 text-[#B71D18] hover:bg-[#FF5630]/20',
+        run: () => onCancelInvite(target),
+      });
+    }
   }
-  actions.push({
-    id: 'reset-password',
-    label: 'Reset Password',
-    confirmText: `Generate a temporary password for ${target.name}? They will be required to change it on next login.`,
-    tone: 'border-[#00B8D9]/35 bg-[#00B8D9]/12 text-[#006C9C] hover:bg-[#00B8D9]/20',
-    run: () => onResetPassword(target),
-  });
+  if (status !== 'invited' || hasEmail) {
+    actions.push({
+      id: 'reset-password',
+      label: 'Reset Password',
+      confirmText: `Generate a temporary password for ${target.name}? They will be required to change it on next login.`,
+      tone: 'border-[#00B8D9]/35 bg-[#00B8D9]/12 text-[#006C9C] hover:bg-[#00B8D9]/20',
+      run: () => onResetPassword(target),
+    });
+  }
 
   if (isMember) {
     actions.push({
@@ -111,6 +124,7 @@ export function UserManageModal({
   isLastActiveCore = false,
   onClose,
   onResendInvite,
+  onCancelInvite,
   onResetPassword,
   onPromoteToMentor,
   onPromoteToCore,
@@ -147,6 +161,7 @@ export function UserManageModal({
     isSelf,
     isLastActiveCore,
     onResendInvite,
+    onCancelInvite,
     onResetPassword,
     onPromoteToMentor,
     onPromoteToCore,

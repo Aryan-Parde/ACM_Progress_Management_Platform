@@ -1011,3 +1011,31 @@ async def resend_invite(
         auth.user, "users.resend_invite", user.get("role", "user"), user["id"]
     )
     return {"user": user, "inviteToken": invite_token}
+
+
+@router.post("/{target_id}/cancel-invite")
+async def cancel_invite(
+    target_id: str,
+    auth: AuthContext = Depends(require_roles("core")),
+    state: AppState = Depends(get_state),
+):
+    if target_id == auth.user_id:
+        raise HTTPException(status_code=400, detail="Cannot cancel your own account")
+    user = await state.repo.get_user_by_id(target_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.get("status") != "invited":
+        raise HTTPException(
+            status_code=400, detail="Can only cancel invites for users with invited status"
+        )
+
+    await state.auth_store.delete_credential(target_id)
+    await state.repo.remove_invited_user(target_id)
+    await state.audit.log(
+        auth.user,
+        "users.cancel_invite",
+        user.get("role", "user"),
+        user["id"],
+        {"name": user.get("name"), "email": user.get("email") or ""},
+    )
+    return {"ok": True, "cancelledUserId": target_id, "user": user}

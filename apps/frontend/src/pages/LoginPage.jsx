@@ -3,7 +3,6 @@ import { Lock, Mail, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
-import { normalizeEnrollmentId, parseEnrollmentId } from '../utils/enrollment';
 export function LoginPage() {
     const { login, acceptInvite } = useAuth();
     const { isDark, toggleTheme } = useTheme();
@@ -12,7 +11,6 @@ export function LoginPage() {
     const [password, setPassword] = useState('');
     const [inviteToken, setInviteToken] = useState('');
     const [name, setName] = useState('');
-    const [enrollmentId, setEnrollmentId] = useState('');
     const [error, setError] = useState(null);
     const [info, setInfo] = useState(null);
     const [submitting, setSubmitting] = useState(false);
@@ -26,16 +24,7 @@ export function LoginPage() {
                 await login(email, password);
             }
             else if (mode === 'invite') {
-                const cleanedEnrollment = normalizeEnrollmentId(enrollmentId);
-                if (cleanedEnrollment) {
-                    const parsed = parseEnrollmentId(cleanedEnrollment);
-                    if (!parsed.valid) {
-                        setError(parsed.error);
-                        setSubmitting(false);
-                        return;
-                    }
-                }
-                await acceptInvite(inviteToken, password, name || undefined, cleanedEnrollment || undefined);
+                await acceptInvite(inviteToken, password, name || undefined);
             }
             else {
                 const res = await apiRequest('/auth/forgot-password', {
@@ -144,12 +133,6 @@ export function LoginPage() {
                       Full Name (optional)
                     </label>
                     <input value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none"/>
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-[#1C252E]">
-                      Enrollment ID (optional)
-                    </label>
-                    <input placeholder="BT25CSE027 (can also add after login)" value={enrollmentId} onChange={(e) => setEnrollmentId(e.target.value.toUpperCase())} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-sm uppercase text-[#1C252E] placeholder:normal-case placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
                   </div>
                 </>)}
 

@@ -521,3 +521,53 @@ class TestAuthAndUserManagement(unittest.TestCase):
         relogin = self.login_as("no.email.member@acm.college.edu", "FirstLoginPass1")
         self.assertFalse(relogin["needsEmail"])
         self.assertFalse(relogin["needsEnrollmentId"])
+
+        # Cancelling an unaccepted invite deletes the pending account & invalidates token
+        to_cancel = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "Cancel Me",
+                "email": "cancel.me@acm.college.edu",
+                "branch": "CSE",
+                "academicYear": "2029",
+                "enrollmentId": "BT25CSE088",
+            },
+        )
+        self.assertEqual(to_cancel.status_code, 201, to_cancel.text)
+        cancel_uid = to_cancel.json()["user"]["id"]
+        cancel_token = to_cancel.json()["inviteToken"]
+
+        # Active user cannot be invite-cancelled
+        active_cancel = self.client.post(
+            f"/api/users/{activated.json()['user']['id']}/cancel-invite",
+            headers=core_headers,
+        )
+        self.assertEqual(active_cancel.status_code, 400, active_cancel.text)
+
+        cancelled = self.client.post(
+            f"/api/users/{cancel_uid}/cancel-invite",
+            headers=core_headers,
+        )
+        self.assertEqual(cancelled.status_code, 200, cancelled.text)
+        self.assertTrue(cancelled.json()["ok"])
+
+        # Cancelled invite token cannot be redeemed, and email + enrollmentId are freed
+        redeem_cancelled = self.client.post(
+            "/api/auth/register-invite",
+            json={"inviteToken": cancel_token, "password": "Password123"},
+        )
+        self.assertEqual(redeem_cancelled.status_code, 400, redeem_cancelled.text)
+
+        reinvited = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "Reinvited User",
+                "email": "cancel.me@acm.college.edu",
+                "branch": "CSE",
+                "academicYear": "2029",
+                "enrollmentId": "BT25CSE088",
+            },
+        )
+        self.assertEqual(reinvited.status_code, 201, reinvited.text)
