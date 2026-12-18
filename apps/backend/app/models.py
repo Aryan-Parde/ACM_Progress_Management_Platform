@@ -424,6 +424,27 @@ class AnnounceRequest(JsonModel):
     recipientId: str = "all"
 
 
+class AdminNoticeRequest(JsonModel):
+    title: str = Field(min_length=2, max_length=160)
+    message: str = Field(min_length=3, max_length=4000)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _clean_title(cls, v: Any) -> str:
+        text = str(v or "").strip()
+        if len(text) < 2:
+            raise ValueError("Notice title must be at least 2 characters")
+        return text
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def _clean_message(cls, v: Any) -> str:
+        text = str(v or "").strip()
+        if len(text) < 3:
+            raise ValueError("Notice message must be at least 3 characters")
+        return text
+
+
 class SettingsPatchRequest(JsonModel):
     clubName: Optional[str] = Field(default=None, min_length=2)
     chapterName: Optional[str] = Field(default=None, min_length=2)

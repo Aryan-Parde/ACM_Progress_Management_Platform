@@ -578,6 +578,19 @@ class DataRepository:
         ]
         return sorted(visible, key=lambda n: str(n.get("createdAt", "")), reverse=True)
 
+    async def get_club_notices(self, limit: int = 20) -> List[Dict[str, Any]]:
+        res = await self.storage.read_json("notifications/notifications.json")
+        items = res.data if res else []
+        notices = [
+            n
+            for n in items
+            if n.get("recipientId") == "all" and n.get("type") == "announcement"
+        ]
+        ordered = sorted(
+            notices, key=lambda n: str(n.get("createdAt", "")), reverse=True
+        )
+        return ordered[:limit]
+
     async def create_notification(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         item = {
             **payload,

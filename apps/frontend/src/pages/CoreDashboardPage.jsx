@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Download, GripVertical, RefreshCw, RotateCcw, Save, Search, Shield, Sliders, UserCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, GripVertical, Megaphone, RefreshCw, RotateCcw, Save, Search, Shield, Sliders, UserCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis, } from 'recharts';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +10,7 @@ import { ProfileChangeRequestsPanel } from '../components/ProfileChangeRequestsP
 import { SearchableSelect } from '../components/SearchableSelect';
 import { ClubHierarchyTree } from '../components/ClubHierarchyTree';
 import { UserManageModal } from '../components/UserManageModal';
+import { AdminClubNoticesPanel, AdminNoticeComposer } from '../components/AdminClubNoticesCard';
 import { matchesUserQuery } from '../utils/clubHierarchy';
 import { normalizeEnrollmentId, parseEnrollmentId } from '../utils/enrollment';
 import { isMainAdminUser } from '../utils/adminAccess';
@@ -26,6 +27,11 @@ export function CoreDashboardPage({ tab }) {
   const [rotation, setRotation] = useState(null);
   const [rotationHistory, setRotationHistory] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [clubNotices, setClubNotices] = useState([]);
+  const [noticeComposerOpen, setNoticeComposerOpen] = useState(false);
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeMessage, setNoticeMessage] = useState('');
+  const [noticeSubmitting, setNoticeSubmitting] = useState(false);
   const [pendingProfileRequests, setPendingProfileRequests] = useState([]);
   const [message, setMessage] = useState(null);
   const [error, setError] = useState(null);
@@ -66,7 +72,7 @@ export function CoreDashboardPage({ tab }) {
   const [batchSem, setBatchSem] = useState('Spring 2027');
   const loadAll = async () => {
     try {
-      const [clubRes, usersRes, mentorsRes, coresRes, histRes, settingsRes, rotRes, logsRes, reqRes,] = await Promise.all([
+      const [clubRes, usersRes, mentorsRes, coresRes, histRes, settingsRes, rotRes, logsRes, reqRes, noticesRes] = await Promise.all([
         apiRequest('/analytics/club'),
         apiRequest('/users?role=member&limit=500'),
         apiRequest('/mentors'),
@@ -76,6 +82,7 @@ export function CoreDashboardPage({ tab }) {
         apiRequest('/potd/rotation?days=7'),
         isMainAdmin ? apiRequest('/admin/audit-logs?limit=50') : Promise.resolve({ logs: [] }),
         apiRequest('/profiles/change-requests').catch(() => ({ pendingApprovals: [] })),
+        isMainAdmin ? apiRequest('/admin/notices').catch(() => ({ notices: [] })) : Promise.resolve({ notices: [] }),
       ]);
       setClub(clubRes);
       setMembers(usersRes.items);
@@ -88,6 +95,7 @@ export function CoreDashboardPage({ tab }) {
       setDraftMentorOrder(rotRes.rotation?.mentorOrder ?? []);
       setDraftAnchorDate(rotRes.rotation?.anchorDate ?? '');
       setAuditLogs(logsRes.logs);
+      setClubNotices(noticesRes.notices ?? []);
       setPendingProfileRequests(reqRes.pendingApprovals ?? []);
       if ((!assignMemberId || !usersRes.items.some((u) => u.id === assignMemberId)) && usersRes.items[0]) {
         setAssignMemberId(usersRes.items[0].id);
@@ -413,6 +421,33 @@ export function CoreDashboardPage({ tab }) {
     setMessage(`Club sync finished: ${res.syncedCount} synced, ${res.failedCount} failed.`);
     await loadAll();
   };
+  const handlePostClubNotice = async (e) => {
+    e.preventDefault();
+    if (!isMainAdmin || noticeSubmitting) return;
+    setError(null);
+    setMessage(null);
+    setNoticeSubmitting(true);
+    try {
+      const res = await apiRequest('/admin/notices', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: noticeTitle.trim(),
+          message: noticeMessage.trim(),
+        }),
+      });
+      if (res?.notification) {
+        setClubNotices((prev) => [res.notification, ...prev]);
+      }
+      setNoticeTitle('');
+      setNoticeMessage('');
+      setNoticeComposerOpen(false);
+      setMessage('Notice posted to all club members.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to post notice');
+    } finally {
+      setNoticeSubmitting(false);
+    }
+  };
   const handleExportClubCsv = async () => {
     const csv = await apiRequest('/admin/export?format=csv');
     const blob = new Blob([csv], { type: 'text/csv' });
@@ -455,7 +490,13 @@ export function CoreDashboardPage({ tab }) {
           Club-wide administration, mentor hierarchy, scoring, and audit logs.
         </p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        {tab === 'overview' && isMainAdmin && (
+          <button type="button" onClick={() => setNoticeComposerOpen((v) => !v)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
+            <Megaphone className="h-3.5 w-3.5 text-[#FFAB00]" />
+            Post Notice
+          </button>
+        )}
         <button onClick={() => void handleSyncClub()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
           <RefreshCw className="h-3.5 w-3.5" />
           Sync All Members
@@ -473,6 +514,19 @@ export function CoreDashboardPage({ tab }) {
     {error && (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-2.5 text-sm font-medium text-[#B71D18]">
       {error}
     </div>)}
+
+    {tab === 'overview' && isMainAdmin && (
+      <AdminNoticeComposer
+        open={noticeComposerOpen}
+        title={noticeTitle}
+        message={noticeMessage}
+        submitting={noticeSubmitting}
+        onTitleChange={setNoticeTitle}
+        onMessageChange={setNoticeMessage}
+        onCancel={() => setNoticeComposerOpen(false)}
+        onSubmit={handlePostClubNotice}
+      />
+    )}
 
     {(tab === 'overview' ||
       tab === 'mentors-admin' ||
@@ -515,6 +569,13 @@ export function CoreDashboardPage({ tab }) {
       </GlimpseCard>
 
       {tab === 'overview' && (<ClubHierarchyTree coreMembers={coreMembers} mentors={mentors} members={members} />)}
+      {tab === 'overview' && isMainAdmin && (
+        <AdminClubNoticesPanel
+          notices={clubNotices}
+          composerOpen={noticeComposerOpen}
+          onToggleComposer={() => setNoticeComposerOpen((v) => !v)}
+        />
+      )}
     </>)}
 
     {tab === 'members-admin' && (<div className="space-y-6">

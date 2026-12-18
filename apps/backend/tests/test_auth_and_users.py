@@ -681,3 +681,90 @@ class TestAuthAndUserManagement(unittest.TestCase):
         self.assertEqual(lb4_after.json()["entries"], [])
         lb3_after = self.client.get("/api/leaderboard?type=acm-overall&year=3rd", headers=core_headers)
         self.assertEqual([e["memberId"] for e in lb3_after.json()["entries"]], [uid])
+
+    def test_main_admin_can_post_overview_notice_to_all_club_members(self) -> None:
+        main_headers = {
+            "Authorization": f"Bearer {self.login_as('core@acm.college.edu')['token']}"
+        }
+        # Promote mentor.a to secondary Core and create an active member
+        self.assertEqual(
+            self.client.post(
+                "/api/users/mentor-001/promote-core", headers=main_headers
+            ).status_code,
+            200,
+        )
+        member_res = self.client.post(
+            "/api/users",
+            headers=main_headers,
+            json={
+                "name": "Club Member One",
+                "email": "member.one@acm.college.edu",
+                "branch": "CSE",
+                "academicYear": "2028",
+                "password": "UserPass123",
+            },
+        )
+        self.assertEqual(member_res.status_code, 201, member_res.text)
+
+        secondary_headers = {
+            "Authorization": f"Bearer {self.login_as('mentor.a@acm.college.edu')['token']}"
+        }
+        member_headers = {
+            "Authorization": f"Bearer {self.login_as('member.one@acm.college.edu', 'UserPass123')['token']}"
+        }
+
+        # Secondary Core and Members cannot access admin notice endpoints
+        for headers in (secondary_headers, member_headers):
+            self.assertEqual(
+                self.client.get("/api/admin/notices", headers=headers).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    "/api/admin/notices",
+                    headers=headers,
+                    json={"title": "Blocked Notice", "message": "Should fail"},
+                ).status_code,
+                403,
+            )
+
+        # Whitespace-only notice rejected
+        bad = self.client.post(
+            "/api/admin/notices",
+            headers=main_headers,
+            json={"title": "   ", "message": "   "},
+        )
+        self.assertEqual(bad.status_code, 400, bad.text)
+
+        # Main administrative account posts a notice to all club members
+        posted = self.client.post(
+            "/api/admin/notices",
+            headers=main_headers,
+            json={
+                "title": "Mandatory Coding Session",
+                "message": "Report to Auditorium at 5 PM today.",
+            },
+        )
+        self.assertEqual(posted.status_code, 201, posted.text)
+        notif = posted.json()["notification"]
+        self.assertEqual(notif["recipientId"], "all")
+        self.assertEqual(notif["type"], "announcement")
+        self.assertEqual(notif["title"], "Mandatory Coding Session")
+
+        # Visible in admin notices feed and every club member's /notifications feed
+        admin_list = self.client.get("/api/admin/notices", headers=main_headers)
+        self.assertEqual(admin_list.status_code, 200)
+        self.assertTrue(
+            any(n["id"] == notif["id"] for n in admin_list.json()["notices"])
+        )
+
+        for headers in (main_headers, secondary_headers, member_headers):
+            feed = self.client.get("/api/notifications", headers=headers)
+            self.assertEqual(feed.status_code, 200)
+            self.assertTrue(
+                any(
+                    n["id"] == notif["id"]
+                    and n["message"] == "Report to Auditorium at 5 PM today."
+                    for n in feed.json()["notifications"]
+                )
+            )

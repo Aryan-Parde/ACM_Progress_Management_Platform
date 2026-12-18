@@ -15,6 +15,7 @@ from ..dependencies import (
     require_roles,
 )
 from ..models import (
+    AdminNoticeRequest,
     AssignMentorRequest,
     BatchRequest,
     SettingsPatchRequest,
@@ -58,6 +59,41 @@ async def admin_overview(
         "assignmentHistory": list(reversed(assignment_history[-20:])),
         "recentAuditLogs": audit_logs,
     }
+
+
+@router.get("/notices")
+async def list_club_notices(
+    limit: int = Query(20, ge=1, le=100),
+    _auth: AuthContext = Depends(require_main_admin()),
+    state: AppState = Depends(get_state),
+):
+    return {"notices": await state.repo.get_club_notices(limit)}
+
+
+@router.post("/notices")
+async def post_club_notice(
+    body: AdminNoticeRequest,
+    auth: AuthContext = Depends(require_main_admin()),
+    state: AppState = Depends(get_state),
+):
+    notif = await state.repo.create_notification(
+        {
+            "recipientId": "all",
+            "type": "announcement",
+            "title": body.title,
+            "message": body.message,
+            "postedBy": auth.user.get("name") or "ACM Admin",
+            "postedById": auth.user_id,
+        }
+    )
+    await state.audit.log(
+        auth.user,
+        "admin.post_notice",
+        "notification",
+        notif["id"],
+        {"recipientId": "all", "title": body.title},
+    )
+    return JSONResponse(status_code=201, content={"notification": notif})
 
 
 @router.post("/assign-mentor")
