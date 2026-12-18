@@ -190,7 +190,7 @@ class TestRedisStorageAndApiIntegration(unittest.IsolatedAsyncioTestCase):
             res = client.get("/api/health")
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.json()["redis"], "connected")
-            self.assertEqual(res.json()["redisProvider"], "upstash-rest")
+            self.assertNotIn("redisProvider", res.json())
 
             # Simulate 300 prior hits in current window for testclient IP
             rl_keys = [k for k in self.transport.store if k.startswith("acm:rl:ip:")]

@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
+from ..csv_utils import build_csv, sanitize_filename_part
 from ..dependencies import (
     AppState,
     AuthContext,
@@ -268,20 +269,42 @@ async def get_mentor_report(
 
     rows = [build_row(m) for m in members]
     if format == "csv":
-        header = (
-            "memberId,name,email,leetcodeSolved,leetcodeRating,"
-            "codeforcesRating,codechefRating,potdsVerified"
+        await state.audit.log(
+            auth.user,
+            "analytics.export_mentor_report",
+            "mentor",
+            mentor_id,
+            {"format": "csv"},
         )
-        lines = [
-            f"{r['memberId']},\"{r['name']}\",{r['email']},{r['leetcodeSolved']},"
-            f"{r['leetcodeRating']},{r['codeforcesRating']},{r['codechefRating']},{r['potdsVerified']}"
+        header = [
+            "memberId",
+            "name",
+            "email",
+            "leetcodeSolved",
+            "leetcodeRating",
+            "codeforcesRating",
+            "codechefRating",
+            "potdsVerified",
+        ]
+        csv_rows = [
+            [
+                r["memberId"],
+                r["name"],
+                r["email"],
+                r["leetcodeSolved"],
+                r["leetcodeRating"],
+                r["codeforcesRating"],
+                r["codechefRating"],
+                r["potdsVerified"],
+            ]
             for r in rows
         ]
+        safe_mid = sanitize_filename_part(mentor_id, "mentor")
         return Response(
-            content="\n".join([header] + lines),
+            content=build_csv(header, csv_rows),
             media_type="text/csv",
             headers={
-                "Content-Disposition": f'attachment; filename="mentor-{mentor_id}-report.csv"'
+                "Content-Disposition": f'attachment; filename="mentor-{safe_mid}-report.csv"'
             },
         )
 
@@ -379,7 +402,11 @@ async def get_daily_contests(
     _auth: AuthContext = Depends(require_roles("core")),
     state: AppState = Depends(get_state),
 ):
-    target_date = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    target_date = (date or datetime.now(timezone.utc).strftime("%Y-%m-%d")).strip()
+    try:
+        datetime.strptime(target_date, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format (expected YYYY-MM-DD)")
     members, mentors, cores, all_contests = await asyncio.gather(
         state.repo.get_members(),
         state.repo.get_mentors(),
@@ -559,27 +586,68 @@ async def get_daily_contests(
     ]
 
     if format == "csv":
-        header = (
-            "date,memberId,name,branch,mentorName,participated,platform,"
-            "contestName,rank,ratingAfter,ratingDelta,problemsSolved"
+        await state.audit.log(
+            _auth.user,
+            "analytics.export_contest_attendance",
+            "report",
+            target_date,
+            {"format": "csv"},
         )
-        p_lines = [
-            f"{target_date},{p['memberId']},\"{p['name']}\",{p['branch']},"
-            f"\"{p['mentorName'] or ''}\",YES,{c['platform']},\"{c['contestName']}\","
-            f"{c.get('rank') or ''},{c.get('ratingAfter') or ''},{c.get('ratingDelta') or ''},{c.get('problemsSolved', 0)}"
+        header = [
+            "date",
+            "memberId",
+            "name",
+            "branch",
+            "mentorName",
+            "participated",
+            "platform",
+            "contestName",
+            "rank",
+            "ratingAfter",
+            "ratingDelta",
+            "problemsSolved",
+        ]
+        p_rows = [
+            [
+                target_date,
+                p["memberId"],
+                p["name"],
+                p["branch"],
+                p["mentorName"] or "",
+                "YES",
+                c["platform"],
+                c["contestName"],
+                c.get("rank") if c.get("rank") is not None else "",
+                c.get("ratingAfter") if c.get("ratingAfter") is not None else "",
+                c.get("ratingDelta") if c.get("ratingDelta") is not None else "",
+                c.get("problemsSolved", 0),
+            ]
             for p in participants
             for c in p["contests"]
         ]
-        np_lines = [
-            f"{target_date},{m['memberId']},\"{m['name']}\",{m['branch']},"
-            f"\"{m['mentorName'] or ''}\",NO,,,,,"
+        np_rows = [
+            [
+                target_date,
+                m["memberId"],
+                m["name"],
+                m["branch"],
+                m["mentorName"] or "",
+                "NO",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+            ]
             for m in non_participants
         ]
+        safe_date = sanitize_filename_part(target_date, "daily")
         return Response(
-            content="\n".join([header] + p_lines + np_lines),
+            content=build_csv(header, p_rows + np_rows),
             media_type="text/csv",
             headers={
-                "Content-Disposition": f'attachment; filename="contest-attendance-{target_date}.csv"'
+                "Content-Disposition": f'attachment; filename="contest-attendance-{safe_date}.csv"'
             },
         )
 
@@ -612,7 +680,8 @@ async def get_daily_contests(
 @router.get("/contests/calendar")
 async def get_contest_calendar(
     refresh: Optional[str] = Query(None),
-    _auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(get_current_auth),
     state: AppState = Depends(get_state),
 ):
-    return await state.contest_calendar.get_calendar_events(refresh == "1")
+    force_refresh = refresh == "1" and auth.role == "core"
+    return await state.contest_calendar.get_calendar_events(force_refresh)

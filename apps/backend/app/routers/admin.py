@@ -4,9 +4,10 @@ import asyncio
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 
+from ..csv_utils import build_csv
 from ..dependencies import (
     AppState,
     AuthContext,
@@ -102,6 +103,20 @@ async def admin_assign_mentor(
     auth: AuthContext = Depends(require_roles("core")),
     state: AppState = Depends(get_state),
 ):
+    if body.memberId == body.mentorId:
+        raise HTTPException(
+            status_code=400, detail="A user cannot be assigned as their own mentor"
+        )
+    member, mentors = await asyncio.gather(
+        state.repo.get_member_by_id(body.memberId),
+        state.repo.get_mentors(),
+    )
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+    target_mentor = next((m for m in mentors if m["id"] == body.mentorId), None)
+    if not target_mentor or target_mentor.get("status", "active") != "active":
+        raise HTTPException(status_code=404, detail="Active target mentor not found")
+
     assignment = await state.repo.assign_member_to_mentor(
         body.memberId,
         body.mentorId,
@@ -109,6 +124,16 @@ async def admin_assign_mentor(
         body.semester,
         body.academicYear,
         body.reason,
+    )
+    await state.leaderboard_service.invalidate()
+    await state.repo.create_notification(
+        {
+            "recipientId": body.memberId,
+            "type": "announcement",
+            "title": "Mentor Assignment Updated",
+            "message": f"You have been assigned to mentor {target_mentor['name']}.",
+            "link": "/dashboard",
+        }
     )
     await state.audit.log(
         auth.user,
@@ -145,8 +170,24 @@ async def patch_settings(
 ):
     patch_dict = patch.model_dump(exclude_none=True)
     current = await state.repo.get_platform_settings()
+    if "activeBatchId" in patch_dict:
+        known_ids = {b.get("id") for b in (current.get("batches") or [])}
+        if patch_dict["activeBatchId"] not in known_ids:
+            raise HTTPException(status_code=400, detail="activeBatchId does not match an existing batch")
     updated = {**current, **patch_dict}
+    if "integrationsEnabled" in patch_dict:
+        updated["integrationsEnabled"] = {
+            **(current.get("integrationsEnabled") or {}),
+            **patch_dict["integrationsEnabled"],
+        }
+    if "mentorPermissions" in patch_dict:
+        updated["mentorPermissions"] = {
+            **(current.get("mentorPermissions") or {}),
+            **patch_dict["mentorPermissions"],
+        }
     await state.repo.save_platform_settings(updated)
+    if "scoringWeights" in patch_dict:
+        await state.leaderboard_service.invalidate()
     await state.audit.log(
         auth.user, "admin.update_settings", "settings", "platform", patch_dict
     )
@@ -172,7 +213,7 @@ async def create_batch(
     state: AppState = Depends(get_state),
 ):
     settings = await state.repo.get_platform_settings()
-    new_batch = {"id": f"batch-{uuid.uuid4().hex[:8]}", **body.model_dump()}
+    new_batch = {**body.model_dump(), "id": f"batch-{uuid.uuid4().hex[:8]}"}
     batches = [
         {**b, "active": False} if body.active else b
         for b in (settings.get("batches") or [])
@@ -244,26 +285,49 @@ async def sync_contests(
 @router.get("/export")
 async def export_club(
     format: Optional[str] = Query("json"),
-    _auth: AuthContext = Depends(require_roles("core")),
+    auth: AuthContext = Depends(require_roles("core")),
     state: AppState = Depends(get_state),
 ):
     leaderboard = await state.leaderboard_service.get_leaderboard("acm-overall")
+    await state.audit.log(
+        auth.user, "admin.export", "report", "club", {"format": format or "json"}
+    )
     if format == "csv":
-        header = (
-            "rank,memberId,name,branch,academicYear,mentorName,acmScore,"
-            "leetcodeRating,leetcodeSolved,codeforcesRating,codeforcesSolved,"
-            "codechefRating,potdsVerified"
-        )
+        header = [
+            "rank",
+            "memberId",
+            "name",
+            "branch",
+            "academicYear",
+            "mentorName",
+            "acmScore",
+            "leetcodeRating",
+            "leetcodeSolved",
+            "codeforcesRating",
+            "codeforcesSolved",
+            "codechefRating",
+            "potdsVerified",
+        ]
         rows = [
-            f"{e['rank']},{e['memberId']},\"{e['name']}\",{e['branch']},"
-            f"{e['academicYear']},\"{e.get('mentorName') or ''}\",{e['acmScore']},"
-            f"{e.get('leetcodeRating') or ''},{e['leetcodeSolved']},"
-            f"{e.get('codeforcesRating') or ''},{e['codeforcesSolved']},"
-            f"{e.get('codechefRating') or ''},{e['potdsVerified']}"
+            [
+                e["rank"],
+                e["memberId"],
+                e["name"],
+                e["branch"],
+                e["academicYear"],
+                e.get("mentorName") or "",
+                e["acmScore"],
+                e.get("leetcodeRating") if e.get("leetcodeRating") is not None else "",
+                e["leetcodeSolved"],
+                e.get("codeforcesRating") if e.get("codeforcesRating") is not None else "",
+                e["codeforcesSolved"],
+                e.get("codechefRating") if e.get("codechefRating") is not None else "",
+                e["potdsVerified"],
+            ]
             for e in leaderboard["entries"]
         ]
         return Response(
-            content="\n".join([header] + rows),
+            content=build_csv(header, rows),
             media_type="text/csv",
             headers={
                 "Content-Disposition": 'attachment; filename="acm-ascent-club-report.csv"'

@@ -33,20 +33,22 @@ function buildRatingProgression(contests, snapshots, cpProfile) {
         return row;
     };
     for (const c of contests) {
-        if (c.ratingAfter === null || c.platform === 'ACM')
+        if (c.ratingAfter == null || c.platform === 'ACM')
             continue;
         const field = PLATFORM_RATING_FIELD[c.platform];
+        if (!field)
+            continue;
         ensure(c.date)[field] = c.ratingAfter;
     }
     for (const s of snapshots) {
         const row = ensure(s.date);
-        if (s.leetcodeRating !== null && row.leetcodeRating === null) {
+        if (s.leetcodeRating != null && row.leetcodeRating === null) {
             row.leetcodeRating = s.leetcodeRating;
         }
-        if (s.codeforcesRating !== null && row.codeforcesRating === null) {
+        if (s.codeforcesRating != null && row.codeforcesRating === null) {
             row.codeforcesRating = s.codeforcesRating;
         }
-        if (s.codechefRating !== null && row.codechefRating === null) {
+        if (s.codechefRating != null && row.codechefRating === null) {
             row.codechefRating = s.codechefRating;
         }
     }
@@ -54,7 +56,7 @@ function buildRatingProgression(contests, snapshots, cpProfile) {
         const row = ensure((cpProfile.updatedAt || new Date().toISOString()).slice(0, 10));
         const lcRating = cpProfile.leetcode?.contestRating ?? null;
         const cfRating = cpProfile.codeforces?.rating ?? null;
-        const ccRating = cpProfile.codechef?.rating ?? cpProfile.codechef?.highestRating ?? null;
+        const ccRating = cpProfile.codechef?.rating ?? null;
         if (lcRating !== null) {
             row.leetcodeRating = lcRating;
         }

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import asyncio
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..dependencies import (
+    MAIN_ADMIN_EMAIL,
     AppState,
     AuthContext,
     get_current_auth,
@@ -66,7 +69,7 @@ async def login(body: LoginRequest, state: AppState = Depends(get_state)):
     if (
         not cred
         or not cred.get("passwordHash")
-        or not verify_password(body.password, cred["passwordHash"])
+        or not await asyncio.to_thread(verify_password, body.password, cred["passwordHash"])
     ):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
@@ -118,6 +121,12 @@ async def register_invite(
 
     target_user_id = invite_cred["userId"]
     if body.email:
+        if body.email.strip().lower() == MAIN_ADMIN_EMAIL:
+            existing_target = await state.repo.get_user_by_id(target_user_id)
+            if not existing_target or existing_target.get("role") != "core":
+                raise HTTPException(
+                    status_code=403, detail="This email address is reserved"
+                )
         existing_user = await state.repo.get_user_by_email(body.email)
         existing_cred = await state.auth_store.find_by_email(body.email)
         if (existing_user and existing_user["id"] != target_user_id) or (
@@ -162,6 +171,7 @@ async def register_invite(
     user = await _update_user_record(state, cred["userId"], invite_updates)
     if not user:
         raise HTTPException(status_code=404, detail="User profile not found")
+    await state.leaderboard_service.invalidate()
 
     token = state.auth_store.sign_token(
         {"sub": user["id"], "email": user.get("email") or "", "role": user["role"]}
@@ -212,7 +222,9 @@ async def reset_password(
     )
     if not user_id:
         raise HTTPException(status_code=400, detail="Invalid or expired reset token")
-    await _update_user_record(state, user_id, {"mustChangePassword": False})
+    await _update_user_record(
+        state, user_id, {"mustChangePassword": False, "tokenValidAfter": time.time()}
+    )
     return {"ok": True}
 
 
@@ -231,25 +243,42 @@ async def update_own_profile(
         if (
             not cred
             or not body.currentPassword
-            or not verify_password(body.currentPassword, cred["passwordHash"])
+            or not await asyncio.to_thread(
+                verify_password, body.currentPassword, cred["passwordHash"]
+            )
         ):
             raise HTTPException(status_code=400, detail="Current password is incorrect")
-        cred_updates["passwordHash"] = hash_password(body.newPassword)
+        cred_updates["passwordHash"] = await asyncio.to_thread(
+            hash_password, body.newPassword
+        )
         updates["mustChangePassword"] = False
+        updates["tokenValidAfter"] = time.time()
 
     if body.email:
-        existing_user = await state.repo.get_user_by_email(body.email)
-        existing_cred = await state.auth_store.find_by_email(body.email)
-        if (existing_user and existing_user["id"] != user["id"]) or (
-            existing_cred and existing_cred["userId"] != user["id"]
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail="Email is already registered to another user",
-            )
-        cred_updates["email"] = body.email
-        updates["email"] = body.email
-        updates["emailVerified"] = True
+        desired_email = body.email.strip().lower()
+        current_email = (user.get("email") or "").strip().lower()
+        if desired_email != current_email:
+            if not is_pending_email(current_email) and not is_main_admin(user):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Contact ACM Core to change your registered email address",
+                )
+            if desired_email == MAIN_ADMIN_EMAIL and not is_main_admin(user):
+                raise HTTPException(
+                    status_code=403, detail="This email address is reserved"
+                )
+            existing_user = await state.repo.get_user_by_email(desired_email)
+            existing_cred = await state.auth_store.find_by_email(desired_email)
+            if (existing_user and existing_user["id"] != user["id"]) or (
+                existing_cred and existing_cred["userId"] != user["id"]
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Email is already registered to another user",
+                )
+            cred_updates["email"] = desired_email
+            updates["email"] = desired_email
+            updates["emailVerified"] = is_main_admin(user)
 
     if cred_updates:
         cred = await state.auth_store.find_by_user_id(user["id"])
@@ -267,9 +296,19 @@ async def update_own_profile(
         updates["name"] = body.name
     if body.branch:
         updates["branch"] = body.branch
-    if body.academicYear:
+    if body.academicYear and body.academicYear != user.get("academicYear"):
+        if user.get("role") != "core" and user.get("academicYear"):
+            raise HTTPException(
+                status_code=403,
+                detail="Only ACM Core can change academic year after onboarding",
+            )
         updates["academicYear"] = body.academicYear
-    if body.year:
+    if body.year and body.year != user.get("year"):
+        if user.get("role") != "core" and user.get("year"):
+            raise HTTPException(
+                status_code=403,
+                detail="Only ACM Core can change study year after onboarding",
+            )
         updates["year"] = body.year
     if body.enrollmentId:
         if await state.repo.is_enrollment_id_taken(

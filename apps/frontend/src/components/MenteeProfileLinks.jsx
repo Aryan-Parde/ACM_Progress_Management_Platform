@@ -1,5 +1,6 @@
 import { PlatformLogo } from './PlatformLogo';
 import { PLATFORM_GROUPS } from './PlatformHandlesPanel';
+import { safeHttpUrl } from '../utils/safeUrl';
 
 const PLATFORMS = PLATFORM_GROUPS.flatMap((g) => g.platforms);
 const names = (keys) => PLATFORMS.filter((p) => keys.includes(p.key)).map((p) => p.name).join(', ');
@@ -14,7 +15,8 @@ export function MenteeProfileLinks({ platforms, needsSync = [], syncFailed = [],
       <div className="flex flex-wrap gap-1.5">
         {linked.map((p) => {
             const handle = platforms[p.key].trim();
-            return (<a key={p.key} href={p.prefix + handle} target="_blank" rel="noreferrer" title={`${p.name}: ${handle}`} aria-label={`${p.name} profile: ${handle}`}>
+            const profileUrl = safeHttpUrl(p.prefix + encodeURIComponent(handle)) ?? undefined;
+            return (<a key={p.key} href={profileUrl} target="_blank" rel="noreferrer" title={`${p.name}: ${handle}`} aria-label={`${p.name} profile: ${handle}`}>
               <PlatformLogo platform={p} size="sm"/>
             </a>);
         })}

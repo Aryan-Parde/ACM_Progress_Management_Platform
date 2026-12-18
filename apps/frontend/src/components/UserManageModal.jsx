@@ -57,20 +57,22 @@ export function buildUserManageActions({
   }
 
   if (isMember) {
-    actions.push({
-      id: 'promote-mentor',
-      label: 'Promote to Mentor',
-      confirmText: `Promote ${target.name} from Member to Mentor?`,
-      tone: 'border-[#8E33FF]/35 bg-[#8E33FF]/12 text-[#5119B7] hover:bg-[#8E33FF]/20',
-      run: () => onPromoteToMentor(target.id),
-    });
-    actions.push({
-      id: 'promote-core',
-      label: 'Promote to ACM Core',
-      confirmText: `Grant ${target.name} full ACM Core administrative authority?`,
-      tone: 'border-[#006FEE]/35 bg-[#006FEE]/10 text-[#0052CC] hover:bg-[#006FEE]/20',
-      run: () => onPromoteToCore(target.id),
-    });
+    if (status !== 'invited') {
+      actions.push({
+        id: 'promote-mentor',
+        label: 'Promote to Mentor',
+        confirmText: `Promote ${target.name} from Member to Mentor?`,
+        tone: 'border-[#8E33FF]/35 bg-[#8E33FF]/12 text-[#5119B7] hover:bg-[#8E33FF]/20',
+        run: () => onPromoteToMentor(target.id),
+      });
+      actions.push({
+        id: 'promote-core',
+        label: 'Promote to ACM Core',
+        confirmText: `Grant ${target.name} full ACM Core administrative authority?`,
+        tone: 'border-[#006FEE]/35 bg-[#006FEE]/10 text-[#0052CC] hover:bg-[#006FEE]/20',
+        run: () => onPromoteToCore(target.id),
+      });
+    }
     actions.push({
       id: 'toggle-status',
       label: status === 'active' ? 'Deactivate Member' : 'Activate Member',
@@ -136,11 +138,13 @@ export function UserManageModal({
   const [pendingAction, setPendingAction] = useState(null);
   const [draftYear, setDraftYear] = useState(() => inferStudyYear(target));
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState(null);
 
   useEffect(() => {
     setPendingAction(null);
     setDraftYear(inferStudyYear(target));
     setBusy(false);
+    setActionError(null);
   }, [target?.id, target?.year, target?.academicYear, kind]);
 
   useEffect(() => {
@@ -176,9 +180,14 @@ export function UserManageModal({
   const handleConfirm = async () => {
     if (!pendingAction) return;
     setBusy(true);
+    setActionError(null);
     try {
-      await pendingAction.run();
-      onClose();
+      const ok = await pendingAction.run();
+      if (ok !== false) {
+        onClose();
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Action failed.');
     } finally {
       setBusy(false);
     }
@@ -304,7 +313,10 @@ export function UserManageModal({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setPendingAction(null)}
+                onClick={() => {
+                  setPendingAction(null);
+                  setActionError(null);
+                }}
                 className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E] disabled:opacity-50"
               >
                 Cancel
@@ -318,6 +330,9 @@ export function UserManageModal({
                 {busy ? 'Applying...' : 'Confirm'}
               </button>
             </div>
+            {actionError && (
+              <p className="mt-2 text-xs font-medium text-[#B71D18]">{actionError}</p>
+            )}
           </div>
         ) : (
           <div className="mt-4 space-y-2">

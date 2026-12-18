@@ -3,6 +3,7 @@ import { AlertCircle, BadgeCheck, ChevronDown, ExternalLink, LineChart, Plus } f
 import { GlimpseCard } from './GlimpseCard';
 import { PlatformLogo } from './PlatformLogo';
 import { PLATFORM_GROUPS, rowSyncState } from './PlatformHandlesPanel';
+import { safeHttpUrl } from '../utils/safeUrl';
 
 // Dashboard-friendly names for the groups defined on the Profiles page.
 const GROUP_TITLES = {
@@ -54,8 +55,9 @@ export function LinkedPlatformsCard({ platforms, cpProfile, onAddPlatform, onVie
                     {g.linked.map((p) => {
                         const handle = platforms[p.key].trim();
                         const sync = rowSyncState(p, handle, cpProfile, []);
+                        const profileUrl = safeHttpUrl(p.prefix + encodeURIComponent(handle)) ?? undefined;
                         return (<li key={p.key}>
-                          <a href={p.prefix + handle} target="_blank" rel="noreferrer" title={`Open ${p.name} profile (${handle})`} className="group flex items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-[#F4F6F8]">
+                          <a href={profileUrl} target="_blank" rel="noreferrer" title={`Open ${p.name} profile (${handle})`} className="group flex items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-[#F4F6F8]">
                             <PlatformLogo platform={p} size="sm"/>
                             <span className="min-w-0 flex-1">
                               <span className="block text-sm font-semibold text-[#1C252E] group-hover:text-[#0052CC]">

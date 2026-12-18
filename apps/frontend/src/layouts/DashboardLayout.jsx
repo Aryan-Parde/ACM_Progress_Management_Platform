@@ -74,8 +74,14 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
         }
     };
     useEffect(() => {
-        void loadNotifications();
-    }, [activeNav]);
+        if (user?.id) {
+            void loadNotifications();
+        }
+        else {
+            setNotifications([]);
+            setUnreadCount(0);
+        }
+    }, [activeNav, user?.id]);
     // Close the notifications panel on a click outside it, or on Escape.
     useEffect(() => {
         if (!notifOpen)
@@ -96,10 +102,16 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
         };
     }, [notifOpen]);
     const markAllRead = async () => {
-        await apiRequest('/notifications/read-all', { method: 'POST' });
-        await loadNotifications();
+        try {
+            await apiRequest('/notifications/read-all', { method: 'POST' });
+            await loadNotifications();
+        }
+        catch {
+            // ignore transient notification errors
+        }
     };
-    const needsEmail = !String(user?.email ?? '').trim();
+    const rawEmail = String(user?.email ?? '').trim().toLowerCase();
+    const needsEmail = Boolean(user?.needsEmail) || !rawEmail || rawEmail.endsWith('@pending.acm.local');
     const needsEnrollmentId = !user?.enrollmentId;
     const needsStudyYear = !user?.year;
     const needsOnboarding = Boolean(user?.mustChangePassword || needsEmail || needsEnrollmentId);

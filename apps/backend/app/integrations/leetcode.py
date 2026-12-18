@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -38,32 +39,67 @@ def _parse_badges(raw: Any) -> List[Dict[str, Any]]:
     return out
 
 
+def _reject_non_finite(_val: str) -> Any:
+    raise ValueError("Non-finite JSON constant")
+
+
+def _strict_json_loads(raw: str) -> Any:
+    return json.loads(raw, parse_constant=_reject_non_finite)
+
+
+def _safe_finite_float(val: Any) -> Optional[float]:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        f = float(val)
+        return f if math.isfinite(f) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_int(val: Any) -> Optional[int]:
+    f = _safe_finite_float(val)
+    return int(round(f)) if f is not None else None
+
+
 def _build_leetcode_contests(
     member_id: str, raw_history: Any
 ) -> List[Dict[str, Any]]:
-    history = [h for h in (raw_history or []) if h.get("attended")]
+    history: List[Dict[str, Any]] = []
+    for h in raw_history or []:
+        if not isinstance(h, dict) or not h.get("attended"):
+            continue
+        contest = h.get("contest") or {}
+        start_ts = _safe_int(contest.get("startTime"))
+        rating = _safe_finite_float(h.get("rating"))
+        if start_ts is None or rating is None:
+            continue
+        history.append({**h, "_start_ts": start_ts, "_rating": rating})
+    history.sort(key=lambda item: item["_start_ts"])
+
     contests: List[Dict[str, Any]] = []
     for idx, h in enumerate(history):
-        prev_rating = round(history[idx - 1]["rating"]) if idx > 0 else None
-        curr_rating = round(h["rating"])
-        start_ts = h["contest"]["startTime"]
+        prev_rating = round(history[idx - 1]["_rating"]) if idx > 0 else None
+        curr_rating = round(h["_rating"])
+        start_ts = h["_start_ts"]
+        contest = h.get("contest") or {}
         contests.append(
             {
                 "id": f"lc-{member_id}-{start_ts}",
                 "memberId": member_id,
                 "platform": "LeetCode",
                 "contestId": str(start_ts),
-                "contestName": h["contest"]["title"],
+                "contestName": contest.get("title") or f"LeetCode Contest {start_ts}",
                 "date": datetime.fromtimestamp(start_ts, tz=timezone.utc).strftime(
                     "%Y-%m-%d"
                 ),
-                "rank": h.get("ranking"),
+                "rank": _safe_int(h.get("ranking")),
                 "ratingBefore": prev_rating,
                 "ratingAfter": curr_rating,
                 "ratingDelta": (
                     curr_rating - prev_rating if prev_rating is not None else None
                 ),
-                "problemsSolved": h.get("problemsSolved", 0),
+                "problemsSolved": _safe_int(h.get("problemsSolved")) or 0,
             }
         )
     return contests
@@ -193,10 +229,13 @@ class LeetCodeClient:
                 json={"query": query, "variables": {"username": username}},
             )
 
-        if res.status_code >= 400:
+        if res.status_code != 200:
             raise RuntimeError(f"LeetCode GraphQL HTTP {res.status_code}")
 
-        payload = res.json()
+        try:
+            payload = _strict_json_loads(res.text)
+        except Exception as exc:
+            raise RuntimeError(f"LeetCode returned invalid JSON: {exc}") from exc
         data = payload.get("data") or {}
         user = data.get("matchedUser")
         if not user:
@@ -222,8 +261,10 @@ class LeetCodeClient:
                         "variables": {"username": username},
                     },
                 )
-            cal_user = ((cal_res.json().get("data") or {}).get("matchedUser")) or {}
-            cal_info = cal_user.get("userCalendar") or {}
+            if cal_res.status_code == 200:
+                cal_payload = _strict_json_loads(cal_res.text)
+                cal_user = ((cal_payload.get("data") or {}).get("matchedUser")) or {}
+                cal_info = cal_user.get("userCalendar") or {}
         except Exception:
             cal_info = {}
 
@@ -247,18 +288,40 @@ class LeetCodeClient:
                 name = t["tagName"]
                 topics[name] = topics.get(name, 0) + int(t["problemsSolved"])
 
-        submission_calendar: Dict[str, int] = {}
+        ex = existing or {}
+        fresh_calendar: Dict[str, int] = {}
         raw_cal_str = user.get("submissionCalendar")
         if raw_cal_str:
-            raw_cal = json.loads(raw_cal_str)
-            for ts, count in raw_cal.items():
-                iso = datetime.fromtimestamp(float(ts), tz=timezone.utc).strftime(
-                    "%Y-%m-%d"
-                )
-                submission_calendar[iso] = submission_calendar.get(iso, 0) + int(count)
+            try:
+                raw_cal = _strict_json_loads(raw_cal_str) if isinstance(raw_cal_str, str) else raw_cal_str
+            except Exception:
+                raw_cal = {}
+            if isinstance(raw_cal, dict):
+                for ts, count in raw_cal.items():
+                    ts_f = _safe_finite_float(ts)
+                    cnt_i = _safe_int(count)
+                    if ts_f is None or cnt_i is None or cnt_i < 0:
+                        continue
+                    try:
+                        iso = datetime.fromtimestamp(ts_f, tz=timezone.utc).strftime(
+                            "%Y-%m-%d"
+                        )
+                    except (OSError, OverflowError, ValueError):
+                        continue
+                    fresh_calendar[iso] = fresh_calendar.get(iso, 0) + cnt_i
+
+        submission_calendar: Dict[str, int] = {}
+        if isinstance(ex.get("submissionCalendar"), dict):
+            for d, cnt in ex["submissionCalendar"].items():
+                cnt_i = _safe_int(cnt)
+                if cnt_i is not None and cnt_i > 0:
+                    submission_calendar[str(d)] = cnt_i
+        for d, cnt in fresh_calendar.items():
+            prev_cnt = submission_calendar.get(d, 0)
+            submission_calendar[d] = max(prev_cnt, cnt)
 
         contest_info = data.get("userContestRanking") or {}
-        ex = existing or {}
+        contest_rating_f = _safe_finite_float(contest_info.get("rating"))
 
         recent_ac = data.get("recentAcSubmissionList") or []
         details = await self._fetch_question_details(
@@ -292,8 +355,8 @@ class LeetCodeClient:
             "mediumSolved": get_count("Medium"),
             "hardSolved": get_count("Hard"),
             "contestRating": (
-                round(contest_info["rating"])
-                if contest_info.get("rating")
+                round(contest_rating_f)
+                if contest_rating_f is not None
                 else ex.get("contestRating")
             ),
             "contestGlobalRanking": contest_info.get(
@@ -349,10 +412,13 @@ class LeetCodeClient:
                 },
                 json={"query": query, "variables": {"username": username}},
             )
-        if res.status_code >= 400:
+        if res.status_code != 200:
             raise RuntimeError(f"LeetCode GraphQL HTTP {res.status_code}")
 
-        payload = res.json()
+        try:
+            payload = _strict_json_loads(res.text)
+        except Exception as exc:
+            raise RuntimeError(f"LeetCode returned invalid JSON: {exc}") from exc
         data = payload.get("data") or {}
         if data.get("userContestRankingHistory") is None and payload.get("errors"):
             detail = payload["errors"][0].get("message") or "LeetCode contest fetch error"

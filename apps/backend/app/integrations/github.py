@@ -69,16 +69,24 @@ def summarize_repos(repos: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
+_GH_HANDLE_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+_NEXT_LINK_RE = re.compile(r'<([^>]+)>;\s*rel="next"', re.I)
+
+
+def _safe_json(res: httpx.Response) -> Any:
+    try:
+        return res.json()
+    except Exception:
+        return None
+
+
 class GitHubClient:
     web_url = "https://github.com"
     api_url = "https://api.github.com"
 
     def __init__(self, token: Optional[str] = None) -> None:
-        self.token = (
-            token
-            if token is not None
-            else os.getenv("GITHUB_STATS_TOKEN") or os.getenv("GITHUB_TOKEN") or ""
-        )
+        # Never fall back to write-scoped GITHUB_TOKEN used by GitHub storage.
+        self.token = token if token is not None else (os.getenv("GITHUB_STATS_TOKEN") or "")
 
     def _api_headers(self) -> Dict[str, str]:
         headers = {
@@ -108,7 +116,10 @@ class GitHubClient:
                 "contests": [],
             }
 
-        user = quote(handle, safe="")
+        cleaned_handle = (handle or "").strip()
+        if not _GH_HANDLE_RE.fullmatch(cleaned_handle):
+            raise RuntimeError(f'Invalid GitHub username "{handle}"')
+        user = quote(cleaned_handle, safe="")
         year = datetime.now(timezone.utc).year
         web_headers = {"User-Agent": "Mozilla/5.0 (compatible; acm-codehub)"}
         api = self._api_headers()
@@ -127,6 +138,32 @@ class GitHubClient:
                 ),
                 return_exceptions=True,
             )
+            repos_res = results[2]
+            all_repos: Optional[List[Dict[str, Any]]] = None
+            if isinstance(repos_res, httpx.Response) and repos_res.status_code == 200:
+                first_body = _safe_json(repos_res)
+                if isinstance(first_body, list):
+                    all_repos = list(first_body)
+                    next_res = repos_res
+                    for _ in range(4):
+                        link = next_res.headers.get("link") or ""
+                        m = _NEXT_LINK_RE.search(link)
+                        if not m:
+                            break
+                        next_url = m.group(1)
+                        if not next_url.startswith(f"{self.api_url}/"):
+                            break
+                        try:
+                            page_res = await client.get(next_url, headers=api)
+                        except httpx.HTTPError:
+                            break
+                        if page_res.status_code != 200:
+                            break
+                        page_body = _safe_json(page_res)
+                        if not isinstance(page_body, list) or not page_body:
+                            break
+                        all_repos.extend(page_body)
+                        next_res = page_res
             # GitHub refuses search calls sent at the same moment, so these go
             # one after another.
             searches = []
@@ -140,14 +177,14 @@ class GitHubClient:
                     searches.append(await client.get(f"{search}/{path}", headers=api))
                 except httpx.HTTPError as err:
                     searches.append(err)
-        recent, last_year, repos_res = results
+        recent, last_year, _ = results
         commits_res, prs_res, issues_res = searches
 
         def ok(res: Any) -> bool:
-            return isinstance(res, httpx.Response) and res.status_code < 400
+            return isinstance(res, httpx.Response) and res.status_code == 200
 
         if isinstance(recent, httpx.Response) and recent.status_code == 404:
-            raise RuntimeError(f'GitHub user "{handle}" not found')
+            raise RuntimeError(f'GitHub user "{cleaned_handle}" not found')
         if not ok(recent):
             detail = (
                 f"HTTP {recent.status_code}"
@@ -156,36 +193,34 @@ class GitHubClient:
             )
             raise RuntimeError(f"GitHub contributions unavailable ({detail})")
 
+        same_user = (prev.get("username") or "").lower() == cleaned_handle.lower()
         # Keep days from earlier syncs so past years stay viewable.
-        calendar: Dict[str, int] = dict(
-            prev.get("calendar") if prev.get("username") == handle else {}
-        )
+        calendar: Dict[str, int] = dict(prev.get("calendar") if same_user else {})
         if ok(last_year):
             calendar.update(parse_github_contributions(last_year.text))
         calendar.update(parse_github_contributions(recent.text))
         calendar = {d: c for d, c in sorted(calendar.items()) if c > 0}
 
         stats: Dict[str, Any] = {
-            "username": handle,
+            "username": cleaned_handle,
             "calendar": calendar,
             "totalContributions": sum(calendar.values()),
             "activeDays": len(calendar),
         }
-        same_user = prev.get("username") == handle
         for key in _KEPT_FIELDS:
             stats[key] = prev.get(key) if same_user else None
 
-        if ok(repos_res):
-            body = repos_res.json()
-            if isinstance(body, list):
-                stats.update(summarize_repos(body))
+        if all_repos is not None:
+            stats.update(summarize_repos(all_repos))
         for key, res in (
             ("commits", commits_res),
             ("pullRequests", prs_res),
             ("issues", issues_res),
         ):
             if ok(res):
-                stats[key] = int(res.json().get("total_count") or 0)
+                body = _safe_json(res)
+                if isinstance(body, dict) and body.get("total_count") is not None:
+                    stats[key] = int(body["total_count"])
 
         stats.update(
             {"lastSyncedAt": _utc_now_iso(), "syncStatus": "success", "lastError": None}

@@ -1,15 +1,67 @@
 from __future__ import annotations
 
+from datetime import date as _date, datetime as _datetime
 import re
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from urllib.parse import urlparse
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 UserRole = Literal["core", "mentor", "member"]
 UserStatus = Literal["active", "inactive", "invited"]
 MembershipType = Literal["official", "unofficial"]
-_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_EMAIL_RE = re.compile(r"^[^@\s,;\"'<>]+@[^@\s,;\"'<>]+\.[^@\s,;\"'<>]+$")
 ENROLLMENT_ID_RE = re.compile(r"^([A-Z]{2})(\d{2})([A-Z]{2,6})(\d{3})$")
 PENDING_EMAIL_SUFFIX = "@pending.acm.local"
+
+
+def validate_safe_http_url(value: Optional[str], *, allow_empty: bool = True) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        if allow_empty:
+            return None
+        raise ValueError("URL is required")
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc or any(ch.isspace() for ch in cleaned):
+        raise ValueError("URL must be a valid http:// or https:// address")
+    return cleaned
+
+
+def validate_iso_date(value: Optional[str], *, allow_empty: bool = False) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        if allow_empty:
+            return None
+        raise ValueError("Date is required (YYYY-MM-DD)")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", cleaned):
+        raise ValueError("Date must use YYYY-MM-DD format")
+    _date.fromisoformat(cleaned)
+    return cleaned
+
+
+def validate_iso_deadline(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    iso = cleaned.replace("Z", "+00:00")
+    try:
+        _datetime.fromisoformat(iso)
+    except ValueError as exc:
+        raise ValueError("Invalid deadline ISO datetime") from exc
+    return cleaned
+
+
+def validate_non_blank_password(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    if len(value.strip()) < 6:
+        raise ValueError("Password must contain at least 6 non-whitespace characters")
+    return value
 
 
 def make_pending_email(user_id: str) -> str:
@@ -109,16 +161,16 @@ LeaderboardType = Literal[
 
 
 class JsonModel(BaseModel):
-    """Base Pydantic model preserving extra fields from JSON storage files."""
+    """Base Pydantic model for API request DTOs rejecting undeclared fields."""
 
-    model_config = ConfigDict(extra="allow", populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
 class ScoringWeights(JsonModel):
-    problemSolving: float = 0.35
-    contest: float = 0.25
-    consistency: float = 0.25
-    potdParticipation: float = 0.15
+    problemSolving: float = Field(default=0.35, ge=0.0, le=1.0, allow_inf_nan=False)
+    contest: float = Field(default=0.25, ge=0.0, le=1.0, allow_inf_nan=False)
+    consistency: float = Field(default=0.25, ge=0.0, le=1.0, allow_inf_nan=False)
+    potdParticipation: float = Field(default=0.15, ge=0.0, le=1.0, allow_inf_nan=False)
 
 
 DEFAULT_SCORING_WEIGHTS: Dict[str, float] = {
@@ -195,8 +247,8 @@ CORE_TOPICS: List[str] = [
 
 
 class LoginRequest(JsonModel):
-    email: str
-    password: str = Field(min_length=6)
+    email: str = Field(max_length=254)
+    password: str = Field(min_length=6, max_length=128)
 
     @field_validator("email")
     @classmethod
@@ -205,12 +257,17 @@ class LoginRequest(JsonModel):
 
 
 class AcceptInviteRequest(JsonModel):
-    inviteToken: str = Field(min_length=10)
-    password: str = Field(min_length=6)
-    name: Optional[str] = Field(default=None, min_length=2)
-    email: Optional[str] = None
-    enrollmentId: Optional[str] = None
-    year: Optional[str] = None
+    inviteToken: str = Field(min_length=10, max_length=256)
+    password: str = Field(min_length=6, max_length=128)
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    email: Optional[str] = Field(default=None, max_length=254)
+    enrollmentId: Optional[str] = Field(default=None, max_length=32)
+    year: Optional[str] = Field(default=None, max_length=20)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, v: str) -> str:
+        return validate_non_blank_password(v) or v
 
     @field_validator("email")
     @classmethod
@@ -229,7 +286,7 @@ class AcceptInviteRequest(JsonModel):
 
 
 class ForgotPasswordRequest(JsonModel):
-    email: str
+    email: str = Field(max_length=254)
 
     @field_validator("email")
     @classmethod
@@ -238,24 +295,44 @@ class ForgotPasswordRequest(JsonModel):
 
 
 class ResetPasswordRequest(JsonModel):
-    token: str = Field(min_length=8)
-    password: str = Field(min_length=6)
+    token: str = Field(min_length=8, max_length=256)
+    password: str = Field(min_length=6, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, v: str) -> str:
+        return validate_non_blank_password(v) or v
 
 
 class CoreResetPasswordRequest(JsonModel):
-    password: Optional[str] = Field(default=None, min_length=6)
+    password: Optional[str] = Field(default=None, min_length=6, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, v: Optional[str]) -> Optional[str]:
+        return validate_non_blank_password(v)
 
 
 class UpdateOwnProfileRequest(JsonModel):
-    name: Optional[str] = Field(default=None, min_length=2)
-    email: Optional[str] = None
-    branch: Optional[str] = Field(default=None, min_length=2)
-    academicYear: Optional[str] = Field(default=None, min_length=2)
-    year: Optional[str] = None
-    enrollmentId: Optional[str] = None
-    avatarUrl: Optional[str] = None
-    currentPassword: Optional[str] = None
-    newPassword: Optional[str] = Field(default=None, min_length=6)
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    email: Optional[str] = Field(default=None, max_length=254)
+    branch: Optional[str] = Field(default=None, min_length=2, max_length=64)
+    academicYear: Optional[str] = Field(default=None, min_length=2, max_length=32)
+    year: Optional[str] = Field(default=None, max_length=20)
+    enrollmentId: Optional[str] = Field(default=None, max_length=32)
+    avatarUrl: Optional[str] = Field(default=None, max_length=512)
+    currentPassword: Optional[str] = Field(default=None, max_length=128)
+    newPassword: Optional[str] = Field(default=None, min_length=6, max_length=128)
+
+    @field_validator("newPassword")
+    @classmethod
+    def _validate_new_password(cls, v: Optional[str]) -> Optional[str]:
+        return validate_non_blank_password(v)
+
+    @field_validator("avatarUrl")
+    @classmethod
+    def _validate_avatar_url(cls, v: Optional[str]) -> Optional[str]:
+        return validate_safe_http_url(v, allow_empty=True)
 
     @field_validator("email")
     @classmethod
@@ -274,20 +351,25 @@ class UpdateOwnProfileRequest(JsonModel):
 
 
 class CreateUserRequest(JsonModel):
-    name: str = Field(min_length=2)
-    email: Optional[str] = None
-    rollNumber: Optional[str] = None
-    enrollmentId: Optional[str] = None
+    name: str = Field(min_length=2, max_length=120)
+    email: Optional[str] = Field(default=None, max_length=254)
+    rollNumber: Optional[str] = Field(default=None, max_length=64)
+    enrollmentId: Optional[str] = Field(default=None, max_length=32)
     role: UserRole = "member"
-    branch: str = Field(min_length=2)
-    academicYear: str = Field(min_length=2)
-    year: Optional[str] = None
-    semester: Optional[str] = None
-    mentorId: Optional[str] = None
+    branch: str = Field(min_length=2, max_length=64)
+    academicYear: str = Field(min_length=2, max_length=32)
+    year: Optional[str] = Field(default=None, max_length=20)
+    semester: Optional[str] = Field(default=None, max_length=64)
+    mentorId: Optional[str] = Field(default=None, max_length=128)
     membershipType: Optional[MembershipType] = None
-    password: Optional[str] = Field(default=None, min_length=6)
+    password: Optional[str] = Field(default=None, min_length=6, max_length=128)
     specialization: Optional[List[str]] = None
-    title: Optional[str] = None
+    title: Optional[str] = Field(default=None, max_length=120)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, v: Optional[str]) -> Optional[str]:
+        return validate_non_blank_password(v)
 
     @field_validator("email")
     @classmethod
@@ -306,16 +388,16 @@ class CreateUserRequest(JsonModel):
 
 
 class PatchUserRequest(JsonModel):
-    name: Optional[str] = Field(default=None, min_length=2)
-    branch: Optional[str] = Field(default=None, min_length=2)
-    academicYear: Optional[str] = Field(default=None, min_length=2)
-    year: Optional[str] = None
-    semester: Optional[str] = None
-    rollNumber: Optional[str] = None
-    enrollmentId: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    branch: Optional[str] = Field(default=None, min_length=2, max_length=64)
+    academicYear: Optional[str] = Field(default=None, min_length=2, max_length=32)
+    year: Optional[str] = Field(default=None, max_length=20)
+    semester: Optional[str] = Field(default=None, max_length=64)
+    rollNumber: Optional[str] = Field(default=None, max_length=64)
+    enrollmentId: Optional[str] = Field(default=None, max_length=32)
     membershipType: Optional[MembershipType] = None
     status: Optional[UserStatus] = None
-    title: Optional[str] = None
+    title: Optional[str] = Field(default=None, max_length=120)
 
     @field_validator("enrollmentId")
     @classmethod
@@ -333,16 +415,16 @@ class DemoteCoreRequest(JsonModel):
 
 
 class AssignMentorRequest(JsonModel):
-    memberId: str = Field(min_length=1)
-    mentorId: str = Field(min_length=1)
-    semester: str = "Fall 2026"
-    academicYear: str = "2026"
-    reason: str = "Mentor assignment update"
+    memberId: str = Field(min_length=1, max_length=128)
+    mentorId: str = Field(min_length=1, max_length=128)
+    semester: str = Field(default="Fall 2026", max_length=64)
+    academicYear: str = Field(default="2026", max_length=32)
+    reason: str = Field(default="Mentor assignment update", max_length=300)
 
 
 class FeedbackRequest(JsonModel):
-    memberId: str = Field(min_length=1)
-    message: str = Field(min_length=3)
+    memberId: str = Field(min_length=1, max_length=128)
+    message: str = Field(min_length=3, max_length=2000)
     focusTopics: List[str] = Field(default_factory=list)
 
 
@@ -350,12 +432,12 @@ class ConnectProfilesRequest(JsonModel):
     github: Optional[str] = Field(default=None, max_length=100)
     tensortonic: Optional[str] = Field(default=None, max_length=100)
     kaggle: Optional[str] = Field(default=None, max_length=100)
-    leetcode: Optional[str] = None
+    leetcode: Optional[str] = Field(default=None, max_length=100)
     codestudio: Optional[str] = Field(default=None, max_length=100)
     geeksforgeeks: Optional[str] = Field(default=None, max_length=100)
     interviewbit: Optional[str] = Field(default=None, max_length=100)
-    codechef: Optional[str] = None
-    codeforces: Optional[str] = None
+    codechef: Optional[str] = Field(default=None, max_length=100)
+    codeforces: Optional[str] = Field(default=None, max_length=100)
     hackerrank: Optional[str] = Field(default=None, max_length=100)
     hackerearth: Optional[str] = Field(default=None, max_length=100)
     atcoder: Optional[str] = Field(default=None, max_length=100)
@@ -369,59 +451,123 @@ class ReviewProfileRequest(JsonModel):
 
 
 class CreatePotdRequest(JsonModel):
-    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
-    title: str = Field(min_length=2)
+    date: str
+    title: str = Field(min_length=2, max_length=200)
     platform: PlatformName
-    url: str = Field(pattern=r"^https?://.+")
-    difficulty: str = Field(min_length=1)
+    url: str = Field(max_length=1000)
+    difficulty: str = Field(min_length=1, max_length=32)
     topics: List[str] = Field(min_length=1)
-    description: Optional[str] = None
+    description: Optional[str] = Field(default=None, max_length=4000)
     hints: List[str] = Field(default_factory=list)
-    deadline: Optional[str] = None
+    deadline: Optional[str] = Field(default=None, max_length=64)
     status: PotdStatus = "published"
+
+    @field_validator("date")
+    @classmethod
+    def _validate_date(cls, v: str) -> str:
+        return validate_iso_date(v) or v
+
+    @field_validator("url")
+    @classmethod
+    def _validate_url(cls, v: str) -> str:
+        return validate_safe_http_url(v, allow_empty=False) or v
+
+    @field_validator("deadline")
+    @classmethod
+    def _validate_deadline(cls, v: Optional[str]) -> Optional[str]:
+        return validate_iso_deadline(v)
 
 
 class PatchPotdRequest(JsonModel):
     status: Optional[PotdStatus] = None
-    title: Optional[str] = Field(default=None, min_length=2)
-    url: Optional[str] = Field(default=None, pattern=r"^https?://.+")
-    difficulty: Optional[str] = Field(default=None, min_length=1)
+    title: Optional[str] = Field(default=None, min_length=2, max_length=200)
+    url: Optional[str] = Field(default=None, max_length=1000)
+    difficulty: Optional[str] = Field(default=None, min_length=1, max_length=32)
     topics: Optional[List[str]] = None
-    description: Optional[str] = None
+    description: Optional[str] = Field(default=None, max_length=4000)
     hints: Optional[List[str]] = None
-    deadline: Optional[str] = None
+    deadline: Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("url")
+    @classmethod
+    def _validate_url(cls, v: Optional[str]) -> Optional[str]:
+        return validate_safe_http_url(v, allow_empty=False)
+
+    @field_validator("deadline")
+    @classmethod
+    def _validate_deadline(cls, v: Optional[str]) -> Optional[str]:
+        return validate_iso_deadline(v)
 
 
 class UpdateRotationRequest(JsonModel):
-    anchorDate: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    anchorDate: Optional[str] = None
     mentorOrder: List[str] = Field(min_length=1)
     overrides: Optional[Dict[str, str]] = None
 
+    @field_validator("anchorDate")
+    @classmethod
+    def _validate_anchor(cls, v: Optional[str]) -> Optional[str]:
+        return validate_iso_date(v, allow_empty=True)
+
 
 class SubmitPotdRequest(JsonModel):
-    potdId: str = Field(min_length=1)
-    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
-    proofUrl: Optional[str] = None
-    notes: Optional[str] = None
+    potdId: str = Field(min_length=1, max_length=128)
+    date: str
+    proofUrl: Optional[str] = Field(default=None, max_length=1000)
+    notes: Optional[str] = Field(default=None, max_length=2000)
+
+    @field_validator("date")
+    @classmethod
+    def _validate_date(cls, v: str) -> str:
+        return validate_iso_date(v) or v
+
+    @field_validator("proofUrl")
+    @classmethod
+    def _validate_proof_url(cls, v: Optional[str]) -> Optional[str]:
+        return validate_safe_http_url(v, allow_empty=True)
 
 
 class VerifyPotdRequest(JsonModel):
-    memberId: str = Field(min_length=1)
-    submissionId: str = Field(min_length=1)
+    memberId: str = Field(min_length=1, max_length=128)
+    submissionId: str = Field(min_length=1, max_length=128)
     decision: Literal["Verified", "Rejected"]
-    comment: Optional[str] = None
+    comment: Optional[str] = Field(default=None, max_length=1000)
 
 
 class PotdFeedbackRequest(JsonModel):
-    memberId: str = Field(min_length=1)
-    submissionId: str = Field(min_length=1)
-    feedback: str = Field(min_length=1)
+    memberId: str = Field(min_length=1, max_length=128)
+    submissionId: str = Field(min_length=1, max_length=128)
+    feedback: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("feedback")
+    @classmethod
+    def _clean_feedback(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Feedback cannot be blank")
+        return cleaned
 
 
 class AnnounceRequest(JsonModel):
-    title: str = Field(min_length=2)
-    message: str = Field(min_length=3)
-    recipientId: str = "all"
+    title: str = Field(min_length=2, max_length=160)
+    message: str = Field(min_length=3, max_length=4000)
+    recipientId: str = Field(default="all", min_length=1, max_length=128)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _clean_title(cls, v: Any) -> str:
+        text = str(v or "").strip()
+        if len(text) < 2:
+            raise ValueError("Title must be at least 2 characters")
+        return text
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def _clean_message(cls, v: Any) -> str:
+        text = str(v or "").strip()
+        if len(text) < 3:
+            raise ValueError("Message must be at least 3 characters")
+        return text
 
 
 class AdminNoticeRequest(JsonModel):
@@ -446,24 +592,35 @@ class AdminNoticeRequest(JsonModel):
 
 
 class SettingsPatchRequest(JsonModel):
-    clubName: Optional[str] = Field(default=None, min_length=2)
-    chapterName: Optional[str] = Field(default=None, min_length=2)
+    clubName: Optional[str] = Field(default=None, min_length=2, max_length=160)
+    chapterName: Optional[str] = Field(default=None, min_length=2, max_length=160)
     scoringWeights: Optional[ScoringWeights] = None
-    mentorPermissions: Optional[Dict[str, Any]] = None
+    mentorPermissions: Optional[Dict[str, bool]] = None
     integrationsEnabled: Optional[Dict[str, bool]] = None
-    activeBatchId: Optional[str] = None
+    activeBatchId: Optional[str] = Field(default=None, max_length=128)
 
 
 class BatchRequest(JsonModel):
-    name: str = Field(min_length=2)
-    academicYear: str = Field(min_length=2)
-    semester: str = Field(min_length=2)
-    startDate: str = Field(min_length=4)
-    endDate: str = Field(min_length=4)
+    name: str = Field(min_length=2, max_length=120)
+    academicYear: str = Field(min_length=2, max_length=32)
+    semester: str = Field(min_length=2, max_length=64)
+    startDate: str = Field(min_length=4, max_length=32)
+    endDate: str = Field(min_length=4, max_length=32)
     active: bool = True
+
+    @field_validator("startDate", "endDate")
+    @classmethod
+    def _validate_dates(cls, v: str) -> str:
+        return validate_iso_date(v) or v
+
+    @model_validator(mode="after")
+    def _validate_range(self) -> "BatchRequest":
+        if self.startDate > self.endDate:
+            raise ValueError("startDate must be on or before endDate")
+        return self
 
 
 class SyncContestsRequest(JsonModel):
-    date: Optional[str] = None
-    platform: Optional[str] = None
-    contestId: Optional[str] = None
+    date: Optional[str] = Field(default=None, max_length=32)
+    platform: Optional[str] = Field(default=None, max_length=32)
+    contestId: Optional[str] = Field(default=None, max_length=256)

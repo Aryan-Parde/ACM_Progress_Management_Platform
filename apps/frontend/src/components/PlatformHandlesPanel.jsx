@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, BadgeCheck, ChevronRight, Clock, Loader2, Trash2 } from 'lucide-react';
 import { GlimpseCard } from './GlimpseCard';
 import { PlatformLogo } from './PlatformLogo';
+import { safeHttpUrl } from '../utils/safeUrl';
 
 /**
  * Platform rows, grouped by category. To add a platform later, add an entry
@@ -64,7 +65,9 @@ const URL_MARKERS = new Set(['u', 'user', 'users', 'profile', 'profiles', 'submi
  */
 export function extractHandle(raw, prefix) {
     const value = String(raw ?? '').trim();
-    const looksLikeUrl = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?(\/|$)/i.test(value);
+    const looksLikeUrl = /^(https?:\/\/)[^\s]+/i.test(value) ||
+        /^([a-z0-9-]+\.)+(com|org|net|io|dev|in|jp|me|co|edu|app|ai)(:\d+)?(\/|$)/i.test(value) ||
+        /^([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?\//i.test(value);
     if (!looksLikeUrl)
         return value.replace(/^@/, '').split(/[/?#\s]/)[0];
     let url;
@@ -125,9 +128,10 @@ function timeAgo(iso) {
 export function rowSyncState(p, saved, cpProfile, syncErrors) {
     if (!p.profileKey)
         return { state: 'ok', note: null };
+    const cleanedSaved = String(saved ?? '').trim().toLowerCase();
     const stats = cpProfile?.[p.profileKey];
-    const statsHandle = stats?.[p.profileHandleField];
-    const matches = !!statsHandle && statsHandle.toLowerCase() === saved.toLowerCase();
+    const statsHandle = String(stats?.[p.profileHandleField] ?? cpProfile?.handles?.[p.key] ?? '').trim().toLowerCase();
+    const matches = Boolean(cleanedSaved && stats && statsHandle && statsHandle === cleanedSaved);
     const freshError = syncErrors?.find((e) => e.startsWith(`${p.name}:`))?.slice(p.name.length + 1).trim();
     if (matches && stats.syncStatus === 'error') {
         return {
@@ -195,7 +199,7 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
           {needsApproval && (<span className="font-medium text-[#B76E00]">
               {' '}
               Changes need{' '}
-              {user?.role === 'mentor' ? 'ACM Core' : 'your mentor’s'} approval.
+              {user?.role === 'mentor' || !user?.mentorId ? 'ACM Core' : 'your mentor’s'} approval.
             </span>)}
         </p>
       </div>
@@ -214,7 +218,7 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
                 const isBusy = busyKey === p.key;
                 return (<div key={p.key} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(150px,200px)_1fr_auto] sm:gap-4">
                   {/* Name */}
-                  <a href={saved ? p.prefix + saved : undefined} target="_blank" rel="noreferrer" className={`group flex items-center gap-3 ${saved ? 'cursor-pointer' : 'pointer-events-none'}`}>
+                  <a href={saved ? safeHttpUrl(p.prefix + encodeURIComponent(saved)) ?? undefined : undefined} target="_blank" rel="noreferrer" className={`group flex items-center gap-3 ${saved ? 'cursor-pointer' : 'pointer-events-none'}`}>
                     <PlatformLogo platform={p}/>
                     <span className="font-semibold text-[#1C252E] group-hover:text-[#0052CC]">
                       {p.name}

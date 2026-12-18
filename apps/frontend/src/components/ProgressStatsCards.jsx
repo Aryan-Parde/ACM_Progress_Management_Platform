@@ -142,7 +142,7 @@ export function contestRankings(cpProfile, contests, linkedKeys) {
     const cc = cpProfile?.codechef;
     const cf = cpProfile?.codeforces;
     const lcRating = lc?.contestRating ?? null;
-    const ccRating = cc?.rating ?? cc?.highestRating ?? null;
+    const ccRating = cc?.rating ?? null;
     return [
         { key: 'leetcode', name: 'LeetCode', rating: lcRating, max: maxOf(lcRating, peak('LeetCode')) },
         { key: 'codechef', name: 'CodeChef', rating: ccRating, max: maxOf(ccRating, cc?.highestRating, peak('CodeChef')), stars: cc?.stars },

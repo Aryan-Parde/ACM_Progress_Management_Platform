@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import time
 from datetime import datetime, timezone
@@ -13,6 +14,43 @@ import httpx
 from .live_fetch import LIVE_FETCH_OFF_MSG
 
 from .solved_history import merge_solved_history
+
+
+def _reject_non_finite(_val: str) -> Any:
+    raise ValueError("Non-finite JSON constant")
+
+
+def _strict_json_loads(raw: str) -> Any:
+    return json.loads(raw, parse_constant=_reject_non_finite)
+
+
+def _safe_int(val: Any) -> Optional[int]:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        f = float(val)
+        if not math.isfinite(f):
+            return None
+        return int(f)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_codechef_end_date_utc(raw: Any) -> str:
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+        return s
+    normalized = s.replace(" ", "T")
+    try:
+        has_tz = bool(re.search(r"(Z|[+-]\d{2}:\d{2})$", normalized))
+        dt = datetime.fromisoformat(
+            normalized.replace("Z", "+00:00") if has_tz else f"{normalized}+05:30"
+        )
+        return dt.astimezone(timezone.utc).strftime("%Y-%m-%d")
+    except ValueError:
+        return s[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", s) else ""
 
 
 def _utc_now_iso() -> str:
@@ -165,20 +203,22 @@ def parse_codechef_contests(html: str, member_id: str) -> List[Dict[str, Any]]:
     if not all_rating_match:
         return contests
     try:
-        parsed = json.loads(all_rating_match.group(1))
+        parsed = _strict_json_loads(all_rating_match.group(1))
     except Exception:
+        return contests
+    if not isinstance(parsed, list):
         return contests
 
     for idx, c in enumerate(parsed):
+        if not isinstance(c, dict):
+            continue
         prev_rating = (
-            int(float(parsed[idx - 1]["rating"]))
-            if idx > 0 and parsed[idx - 1].get("rating") is not None
+            _safe_int(parsed[idx - 1].get("rating"))
+            if idx > 0 and isinstance(parsed[idx - 1], dict)
             else None
         )
-        curr_rating = (
-            int(float(c["rating"])) if c.get("rating") is not None else None
-        )
-        end_date = c.get("end_date")
+        curr_rating = _safe_int(c.get("rating"))
+        end_date = _parse_codechef_end_date_utc(c.get("end_date"))
         contests.append(
             {
                 "id": f"cc-{member_id}-{c.get('code', idx)}",
@@ -186,12 +226,8 @@ def parse_codechef_contests(html: str, member_id: str) -> List[Dict[str, Any]]:
                 "platform": "CodeChef",
                 "contestId": str(c.get("code", idx)),
                 "contestName": c.get("name") or c.get("code") or "CodeChef Contest",
-                "date": (
-                    str(end_date)[:10]
-                    if end_date
-                    else datetime.now(timezone.utc).strftime("%Y-%m-%d")
-                ),
-                "rank": int(float(c["rank"])) if c.get("rank") is not None else None,
+                "date": end_date,
+                "rank": _safe_int(c.get("rank")),
                 "ratingBefore": prev_rating,
                 "ratingAfter": curr_rating,
                 "ratingDelta": (
@@ -212,6 +248,7 @@ def parse_codechef_profile_html(
     existing: Optional[Dict[str, Any]],
     recent_accepted: Optional[List[Dict[str, Any]]] = None,
     recent_calendar: Optional[Dict[str, int]] = None,
+    partial_error: bool = False,
 ) -> Dict[str, Any]:
     contests = parse_codechef_contests(html, member_id)
     latest_contest_rating: Optional[int] = (
@@ -304,7 +341,7 @@ def parse_codechef_profile_html(
             # Empty HTML (profile page rate-limited) keeps the badges we had.
             "badges": parse_codechef_badges(html) or ex.get("badges") or [],
             "recentAccepted": (
-                recent_accepted if recent_accepted is not None else ex.get("recentAccepted")
+                recent_accepted if recent_accepted else ex.get("recentAccepted")
             ),
             "solvedByDate": merge_solved_history(
                 ex.get("solvedByDate"),
@@ -321,8 +358,10 @@ def parse_codechef_profile_html(
                     if r.get("problemCode")
                 ],
             ),
-            "lastSyncedAt": _utc_now_iso(),
-            "syncStatus": "ok",
+            "lastSyncedAt": (
+                ex.get("lastSyncedAt") if partial_error else _utc_now_iso()
+            ),
+            "syncStatus": "error" if partial_error else "ok",
         },
         "contests": contests,
     }
@@ -406,9 +445,9 @@ class CodeChefClient:
 
         recent_accepted: Optional[List[Dict[str, Any]]] = None
         recent_calendar: Optional[Dict[str, int]] = None
-        if not isinstance(recent_res, Exception) and recent_res.status_code < 400:
+        if not isinstance(recent_res, Exception) and recent_res.status_code == 200:
             try:
-                content = recent_res.json().get("content")
+                content = _strict_json_loads(recent_res.text).get("content")
                 if content:
                     recent_accepted = parse_codechef_recent_submissions(content)
                     recent_calendar = parse_codechef_submission_calendar(content)
@@ -424,7 +463,7 @@ class CodeChefClient:
             )
         elif profile_res.status_code == 404:
             raise RuntimeError(f'CodeChef user "{username}" not found')
-        elif profile_res.status_code >= 400:
+        elif profile_res.status_code != 200:
             profile_error = f"CodeChef profile HTTP {profile_res.status_code}"
 
         if profile_error:
@@ -435,7 +474,13 @@ class CodeChefClient:
                 raise RuntimeError(profile_error)
             # Profile blocked but recent activity arrived: update what we can.
             result = parse_codechef_profile_html(
-                "", username, member_id, existing, recent_accepted, recent_calendar
+                "",
+                username,
+                member_id,
+                existing,
+                recent_accepted,
+                recent_calendar,
+                partial_error=True,
             )
             result["stats"]["syncStatus"] = "error"
             result["stats"]["lastError"] = f"{profile_error}; rating and rank not refreshed"
@@ -463,8 +508,13 @@ class CodeChefClient:
             profile_res = await _get_politely(client, f"https://www.codechef.com/users/{enc}")
         if isinstance(profile_res, Exception):
             raise profile_res
+        if profile_res.status_code == 429:
+            # Avoid "HTTP 429" substring so SyncService does not retry-amplify rate limits.
+            raise RuntimeError(
+                "CodeChef is rate-limiting the server (429). Try again in a few minutes"
+            )
         if profile_res.status_code == 404:
             raise RuntimeError(f'CodeChef user "{username}" not found')
-        if profile_res.status_code >= 400:
+        if profile_res.status_code != 200:
             raise RuntimeError(f"CodeChef profile HTTP {profile_res.status_code}")
         return parse_codechef_contests(profile_res.text, member_id)

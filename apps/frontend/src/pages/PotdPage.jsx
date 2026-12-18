@@ -5,6 +5,15 @@ import { useAuth } from '../context/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { PotdRevealControls } from '../components/PotdRevealControls';
+import { safeHttpUrl } from '../utils/safeUrl';
+function todayIstDate() {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
+}
 export function PotdPage({ mode = 'member', }) {
     const { user } = useAuth();
     const [today, setToday] = useState(null);
@@ -26,7 +35,7 @@ export function PotdPage({ mode = 'member', }) {
     const [message, setMessage] = useState(null);
     const [error, setError] = useState(null);
     // Direct POTD creation state (no question bank)
-    const [newDate, setNewDate] = useState(new Date().toISOString().slice(0, 10));
+    const [newDate, setNewDate] = useState(todayIstDate);
     const [newTitle, setNewTitle] = useState('');
     const [newPlatform, setNewPlatform] = useState('LeetCode');
     const [newUrl, setNewUrl] = useState('');
@@ -79,23 +88,27 @@ export function PotdPage({ mode = 'member', }) {
             });
             setEditingStatusId(null);
             await loadData();
-            if (res.detected.length > 0) {
-                setMessage(`Auto-detected your accepted ${res.detected[0].detectedPlatform ?? 'platform'} submission for ${today.potd.date} (Status: ${res.detected[0].status ?? 'Verified'}).`);
+            const detected = res.detected ?? [];
+            const alreadyVerified = res.alreadyVerified ?? [];
+            const alreadyPending = res.alreadyPending ?? [];
+            const syncWarnings = res.syncWarnings ?? [];
+            if (detected.length > 0) {
+                setMessage(`Auto-detected your accepted ${detected[0].detectedPlatform ?? 'platform'} submission for ${today.potd.date} (Status: ${detected[0].status ?? 'Verified'}).`);
             }
-            else if (res.alreadyVerified && res.alreadyVerified.length > 0) {
+            else if (alreadyVerified.length > 0) {
                 if (!silent) {
-                    setMessage(`Already verified! Accepted submission detected on ${res.alreadyVerified[0].detectedPlatform ?? 'your connected platform'} for ${today.potd.date}.`);
+                    setMessage(`Already verified! Accepted submission detected on ${alreadyVerified[0].detectedPlatform ?? 'your connected platform'} for ${today.potd.date}.`);
                 }
             }
-            else if (res.alreadyPending && res.alreadyPending.length > 0) {
+            else if (alreadyPending.length > 0) {
                 if (!silent) {
-                    const p = res.alreadyPending[0];
+                    const p = alreadyPending[0];
                     setMessage(`Already submitted via auto-detect on ${p.detectedPlatform ?? 'your connected platform'}${p.submissionId ? ` (#${p.submissionId})` : ''}.`);
                 }
             }
             else if (!silent) {
-                setMessage(res.syncWarnings.length > 0
-                    ? `Checked platforms (warnings: ${res.syncWarnings.join('; ')}). No matching submission found yet for ${today.potd.date}.`
+                setMessage(syncWarnings.length > 0
+                    ? `Checked platforms (warnings: ${syncWarnings.join('; ')}). No matching submission found yet for ${today.potd.date}.`
                     : `Checked your connected platforms — no accepted submission found yet for "${today.potd.title}" on ${today.potd.date}.`);
             }
         }
@@ -143,13 +156,16 @@ export function PotdPage({ mode = 'member', }) {
                 body: JSON.stringify({ date: potdRow.date }),
             });
             await loadData();
-            if (res.detected.length > 0) {
-                setMessage(`Late submission auto-detected on ${res.detected[0].detectedPlatform ?? 'platform'} for ${potdRow.title} (${potdRow.date})!`);
+            const detected = res.detected ?? [];
+            const alreadyVerified = res.alreadyVerified ?? [];
+            const alreadyPending = res.alreadyPending ?? [];
+            if (detected.length > 0) {
+                setMessage(`Late submission auto-detected on ${detected[0].detectedPlatform ?? 'platform'} for ${potdRow.title} (${potdRow.date})!`);
             }
-            else if (res.alreadyVerified?.length > 0) {
+            else if (alreadyVerified.length > 0) {
                 setMessage(`Already verified for ${potdRow.title} (${potdRow.date}).`);
             }
-            else if (res.alreadyPending?.length > 0) {
+            else if (alreadyPending.length > 0) {
                 setMessage(`Late submission already recorded for ${potdRow.title} (${potdRow.date}).`);
             }
             else {
@@ -274,11 +290,19 @@ export function PotdPage({ mode = 'member', }) {
         }
     };
     const handleCancelPotd = async (potdId) => {
-        await apiRequest(`/potd/${potdId}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ status: 'cancelled' }),
-        });
-        await loadData();
+        setError(null);
+        setMessage(null);
+        try {
+            await apiRequest(`/potd/${potdId}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status: 'cancelled' }),
+            });
+            setMessage('POTD cancelled.');
+            await loadData();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to cancel POTD');
+        }
     };
     const selectedDateTurn = schedule.find((s) => s.date === newDate);
     const isMyTurnOnSelectedDate = user?.role === 'core' ||
@@ -395,7 +419,7 @@ export function PotdPage({ mode = 'member', }) {
                       )}
                     </td>
                     <td className="py-3 pr-4 text-xs">
-                      {row.proofUrl ? (<a href={row.proofUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-[#0052CC] hover:underline">
+                      {safeHttpUrl(row.proofUrl) ? (<a href={safeHttpUrl(row.proofUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-[#0052CC] hover:underline">
                           Submission
                           <ExternalLink className="h-3 w-3"/>
                         </a>) : (<span className="text-[#919EAB]">No link</span>)}
@@ -405,7 +429,9 @@ export function PotdPage({ mode = 'member', }) {
                     </td>
                     <td className="py-3 text-right">
                       <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                        {row.autoDetected ? (
+                        {row.memberId === user?.id ? (
+                          <span className="text-xs text-[#919EAB]">Your submission</span>
+                        ) : row.autoDetected ? (
                           <span className="text-xs font-medium text-[#0052CC]">
                             Auto-detected (No verification needed)
                           </span>
@@ -413,13 +439,24 @@ export function PotdPage({ mode = 'member', }) {
                           <span className="text-xs font-medium text-[#0052CC]">
                             Verified
                           </span>
-                        ) : (
+                        ) : row.status === 'Rejected' ? (
                           <button type="button" onClick={() => void handleVerify(row, 'Verified')} className="inline-flex items-center gap-1 rounded-lg bg-[#006FEE]/15 px-2.5 py-1 text-xs font-semibold text-[#0052CC] hover:bg-[#006FEE]/25">
                             <CheckCircle2 className="h-3.5 w-3.5"/>
                             Verify
                           </button>
+                        ) : (
+                          <>
+                            <button type="button" onClick={() => void handleVerify(row, 'Verified')} className="inline-flex items-center gap-1 rounded-lg bg-[#006FEE]/15 px-2.5 py-1 text-xs font-semibold text-[#0052CC] hover:bg-[#006FEE]/25">
+                              <CheckCircle2 className="h-3.5 w-3.5"/>
+                              Verify
+                            </button>
+                            <button type="button" onClick={() => void handleVerify(row, 'Rejected')} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-[#FF5630]/10 px-2.5 py-1 text-xs font-semibold text-[#B71D18] hover:bg-[#FF5630]/20">
+                              <XCircle className="h-3.5 w-3.5"/>
+                              Reject
+                            </button>
+                          </>
                         )}
-                        <button
+                        {row.memberId !== user?.id && (<button
                           type="button"
                           onClick={() => {
                             setFeedbackTarget(row);
@@ -429,7 +466,7 @@ export function PotdPage({ mode = 'member', }) {
                         >
                           <MessageSquare className="h-3.5 w-3.5"/>
                           {row.mentorFeedback ? 'Edit Feedback' : 'Feedback'}
-                        </button>
+                        </button>)}
                       </div>
                     </td>
                   </tr>);
@@ -640,21 +677,23 @@ export function PotdPage({ mode = 'member', }) {
             <PotdRevealControls className="mt-4" hints={today.potd.hints} topics={today.potd.topics}/>
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <a href={today.potd.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
-                Solve on {today.potd.platform}
-                <ExternalLink className="h-3.5 w-3.5"/>
-              </a>
-              <button type="button" disabled={detecting} onClick={() => void handleAutoDetect(false)} className="inline-flex items-center gap-2 rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50">
-                <RefreshCw className={`h-3.5 w-3.5 ${detecting ? 'animate-spin' : ''}`}/>
-                {detecting ? 'Submitting...' : 'Submit'}
-              </button>
-              <button type="button" onClick={() => setShowManualSubmission((prev) => !prev)} className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition ${
-                showManualSubmission
-                  ? 'border-[#1C252E] bg-[#1C252E] text-white'
-                  : 'border-slate-200 bg-white text-[#637381] hover:border-slate-300 hover:text-[#1C252E]'
-              }`}>
-                Manual Submission
-              </button>
+              {safeHttpUrl(today.potd.url) && (<a href={safeHttpUrl(today.potd.url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
+                  Solve on {today.potd.platform}
+                  <ExternalLink className="h-3.5 w-3.5"/>
+                </a>)}
+              {today.mySubmission?.status !== 'Verified' && (<>
+                <button type="button" disabled={detecting} onClick={() => void handleAutoDetect(false)} className="inline-flex items-center gap-2 rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50">
+                  <RefreshCw className={`h-3.5 w-3.5 ${detecting ? 'animate-spin' : ''}`}/>
+                  {detecting ? 'Submitting...' : 'Submit'}
+                </button>
+                <button type="button" onClick={() => setShowManualSubmission((prev) => !prev)} className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition ${
+                  showManualSubmission
+                    ? 'border-[#1C252E] bg-[#1C252E] text-white'
+                    : 'border-slate-200 bg-white text-[#637381] hover:border-slate-300 hover:text-[#1C252E]'
+                }`}>
+                  Manual Submission
+                </button>
+              </>)}
             </div>
             {today.mySubmission?.autoDetected && (<p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0052CC]">
                 <Sparkles className="h-3.5 w-3.5"/>
@@ -671,7 +710,7 @@ export function PotdPage({ mode = 'member', }) {
               </div>
             )}
 
-            {showManualSubmission && (
+            {showManualSubmission && today.mySubmission?.status !== 'Verified' && (
               <form onSubmit={handleSubmitPotd} className="mt-5 border-t border-slate-200 pt-5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-[#1C252E]">
@@ -724,9 +763,9 @@ export function PotdPage({ mode = 'member', }) {
                     {p.date}
                   </td>
                   <td className="py-3 pr-4 font-medium text-[#1C252E]">
-                    <a href={p.url} target="_blank" rel="noreferrer" className="hover:text-[#0052CC]">
-                      {p.title}
-                    </a>
+                    {safeHttpUrl(p.url) ? (<a href={safeHttpUrl(p.url)} target="_blank" rel="noreferrer" className="hover:text-[#0052CC]">
+                        {p.title}
+                      </a>) : p.title}
                     {p.mySubmission?.mentorFeedback && (
                       <div className="mt-1 text-[11px] font-normal text-[#006C9C]">
                         Mentor Feedback{p.mySubmission.feedbackByName ? ` (${p.mySubmission.feedbackByName})` : ''}: {p.mySubmission.mentorFeedback}
@@ -741,7 +780,7 @@ export function PotdPage({ mode = 'member', }) {
                     <StatusBadge status={p.status === 'published' && p.id !== today?.potd?.id && p.date < (today?.todayTurn?.date ?? new Date().toISOString().slice(0, 10)) ? 'expired' : p.status}/>
                   </td>
                   <td className="py-3 text-right">
-                    {mode === 'manage' && p.status !== 'cancelled' ? (<button onClick={() => void handleCancelPotd(p.id)} className="text-xs font-medium text-[#B71D18] hover:underline">
+                    {mode === 'manage' && p.status !== 'cancelled' && (user?.role === 'core' || p.createdBy === user?.id) ? (<button onClick={() => void handleCancelPotd(p.id)} className="text-xs font-medium text-[#B71D18] hover:underline">
                         Cancel
                       </button>) : (
                         <div className="inline-flex flex-wrap items-center justify-end gap-2">
@@ -749,6 +788,7 @@ export function PotdPage({ mode = 'member', }) {
                           {mode === 'member' &&
                             user?.role !== 'mentor' &&
                             p.status !== 'scheduled' &&
+                            p.status !== 'cancelled' &&
                             p.id !== today?.potd?.id &&
                             (!p.mySubmission || p.mySubmission.status === 'Not Started' || p.mySubmission.status === 'Rejected') && (
                               <>

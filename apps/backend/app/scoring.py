@@ -8,6 +8,8 @@ from .streaks import current_streak as profile_streak
 
 
 def _clamp_100(value: float) -> float:
+    if not math.isfinite(value):
+        return 0.0
     return max(0.0, min(100.0, round(value * 100.0) / 100.0))
 
 
@@ -20,12 +22,18 @@ def is_submission_verified(sub: Dict[str, Any]) -> bool:
 
 def _normalize_weights(raw: Optional[Dict[str, float]]) -> Dict[str, float]:
     w = raw or DEFAULT_SCORING_WEIGHTS
-    ps = float(w.get("problemSolving", 0.35))
-    ct = float(w.get("contest", 0.25))
-    co = float(w.get("consistency", 0.25))
-    pp = float(w.get("potdParticipation", 0.15))
+    vals = []
+    for k in ("problemSolving", "contest", "consistency", "potdParticipation"):
+        try:
+            v = float(w.get(k, DEFAULT_SCORING_WEIGHTS[k]))
+        except (TypeError, ValueError):
+            return dict(DEFAULT_SCORING_WEIGHTS)
+        if not math.isfinite(v) or v < 0:
+            return dict(DEFAULT_SCORING_WEIGHTS)
+        vals.append(v)
+    ps, ct, co, pp = vals
     total = ps + ct + co + pp
-    if total <= 0:
+    if not math.isfinite(total) or total <= 0:
         return dict(DEFAULT_SCORING_WEIGHTS)
     return {
         "problemSolving": ps / total,

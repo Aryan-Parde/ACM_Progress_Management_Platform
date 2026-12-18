@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 import uuid
@@ -14,6 +15,7 @@ from ..dependencies import (
     AuthContext,
     get_current_auth,
     get_state,
+    is_main_admin,
     require_roles,
 )
 from ..models import (
@@ -186,6 +188,10 @@ async def create_user(
             raise HTTPException(status_code=409, detail="Email is already registered")
     if body.enrollmentId and await state.repo.is_enrollment_id_taken(body.enrollmentId):
         raise HTTPException(status_code=409, detail="Enrollment ID is already registered")
+    if body.mentorId:
+        mentors = await state.repo.get_mentors()
+        if not any(m["id"] == body.mentorId and m.get("status", "active") == "active" for m in mentors):
+            raise HTTPException(status_code=400, detail="Assigned mentor not found or inactive")
 
     normalized_email = body.email.lower() if body.email else ""
     now = _utc_now_iso()
@@ -218,7 +224,7 @@ async def create_user(
                 {
                     "userId": mentor_id,
                     "email": normalized_email,
-                    "passwordHash": hash_password(body.password),
+                    "passwordHash": await asyncio.to_thread(hash_password, body.password),
                     "role": "mentor",
                     "emailVerified": True,
                     "updatedAt": now,
@@ -264,7 +270,7 @@ async def create_user(
                 {
                     "userId": core_id,
                     "email": normalized_email,
-                    "passwordHash": hash_password(body.password),
+                    "passwordHash": await asyncio.to_thread(hash_password, body.password),
                     "role": "core",
                     "emailVerified": True,
                     "updatedAt": now,
@@ -281,6 +287,10 @@ async def create_user(
             status_code=201, content={"user": core, "inviteToken": invite_token}
         )
 
+    if body.mentorId:
+        mentors = await state.repo.get_mentors()
+        if not any(m["id"] == body.mentorId and m.get("status", "active") == "active" for m in mentors):
+            raise HTTPException(status_code=400, detail="Assigned mentor not found or inactive")
     members = await state.repo.get_members()
     member_id = f"member-{str(len(members) + 1).zfill(3)}-{os.urandom(2).hex()}"
     member = {
@@ -310,7 +320,7 @@ async def create_user(
             {
                 "userId": member_id,
                 "email": member["email"],
-                "passwordHash": hash_password(body.password),
+                "passwordHash": await asyncio.to_thread(hash_password, body.password),
                 "role": "member",
                 "emailVerified": True,
                 "updatedAt": now,
@@ -358,6 +368,10 @@ async def invite_user(
             raise HTTPException(status_code=409, detail="User with this email already exists")
     if body.enrollmentId and await state.repo.is_enrollment_id_taken(body.enrollmentId):
         raise HTTPException(status_code=409, detail="Enrollment ID is already registered")
+    if body.mentorId:
+        mentors = await state.repo.get_mentors()
+        if not any(m["id"] == body.mentorId and m.get("status", "active") == "active" for m in mentors):
+            raise HTTPException(status_code=400, detail="Assigned mentor not found or inactive")
 
     normalized_email = body.email.lower() if body.email else ""
     members = await state.repo.get_members()
@@ -411,6 +425,24 @@ async def patch_user(
     state: AppState = Depends(get_state),
 ):
     patch_dict = patch.model_dump(exclude_none=True)
+    target_existing = await state.repo.get_user_by_id(target_id)
+    if target_existing and is_main_admin(target_existing) and not is_main_admin(auth.user):
+        raise HTTPException(
+            status_code=403,
+            detail="Only the main ACM administrator account can modify itself",
+        )
+    if patch_dict.get("status") == "inactive":
+        if target_id == auth.user_id:
+            raise HTTPException(status_code=400, detail="Cannot deactivate your own account")
+        cores_check = await state.repo.get_core_users()
+        active_cores_check = [c for c in cores_check if c.get("status", "active") == "active"]
+        if (
+            any(c["id"] == target_id and c.get("status", "active") == "active" for c in cores_check)
+            and len(active_cores_check) <= 1
+        ):
+            raise HTTPException(
+                status_code=400, detail="Cannot deactivate the last active ACM Core member"
+            )
     if patch.enrollmentId and await state.repo.is_enrollment_id_taken(
         patch.enrollmentId, exclude_user_id=target_id
     ):
@@ -433,6 +465,7 @@ async def patch_user(
         copy = list(mentors)
         copy[idx] = updated
         await state.repo.save_mentors(copy)
+        await state.leaderboard_service.invalidate()
         await state.audit.log(
             auth.user, "users.update_mentor", "mentor", updated["id"], patch_dict
         )
@@ -445,6 +478,7 @@ async def patch_user(
         copy = list(cores)
         copy[idx] = updated
         await state.repo.save_core_users(copy)
+        await state.leaderboard_service.invalidate()
         await state.audit.log(
             auth.user, "users.update_core", "core", updated["id"], patch_dict
         )
@@ -462,6 +496,10 @@ async def promote_member(
     member = await state.repo.get_member_by_id(target_id)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found for promotion")
+    if member.get("status") == "invited":
+        raise HTTPException(
+            status_code=400, detail="Member must accept their invite before promotion"
+        )
 
     mentors = await state.repo.get_mentors()
     member_email = (member.get("email") or "").strip().lower()
@@ -551,6 +589,7 @@ async def promote_member(
         lambda curr: (curr or []) + [promote_entry],
         f"chore(assignments): log promotion of {member['id']}",
     )
+    await state.leaderboard_service.invalidate()
     return {"mentor": new_mentor}
 
 
@@ -625,6 +664,7 @@ async def demote_mentor(
             "role": "member",
             "branch": target_mentor.get("branch", "CSE"),
             "academicYear": target_mentor.get("academicYear", "2nd Year"),
+            "year": target_mentor.get("year"),
             "joinedAt": target_mentor.get("joinedAt", _utc_now_iso()[:10]),
             "platforms": {},
             "mentorId": None,
@@ -686,6 +726,7 @@ async def demote_mentor(
         lambda curr: (curr or []) + demote_entries,
         f"chore(assignments): log demotion of {target_id}",
     )
+    await state.leaderboard_service.invalidate()
     return {"member": demoted_member}
 
 
@@ -698,6 +739,10 @@ async def promote_to_core(
     target_user = await state.repo.get_user_by_id(target_id)
     if not target_user:
         raise HTTPException(status_code=404, detail="User not found for Core promotion")
+    if target_user.get("status") == "invited":
+        raise HTTPException(
+            status_code=400, detail="User must accept their invite before Core promotion"
+        )
 
     cores = await state.repo.get_core_users()
     target_email = (target_user.get("email") or "").strip().lower()
@@ -728,6 +773,7 @@ async def promote_to_core(
         ),
         "branch": target_user.get("branch", "CSE"),
         "academicYear": target_user.get("academicYear", "3rd Year"),
+        "year": target_user.get("year"),
         "joinedAt": target_user.get("joinedAt", _utc_now_iso()[:10]),
         "platforms": target_user.get("platforms") or {},
         "status": "active",
@@ -797,6 +843,7 @@ async def promote_to_core(
         core_id,
         {"previousRole": target_user.get("role")},
     )
+    await state.leaderboard_service.invalidate()
     return {"core": new_core}
 
 
@@ -817,6 +864,11 @@ async def demote_core_member(
     if not target_core:
         raise HTTPException(
             status_code=404, detail="ACM Core member not found for demotion"
+        )
+    if is_main_admin(target_core) and not is_main_admin(auth.user):
+        raise HTTPException(
+            status_code=403,
+            detail="Cannot demote the main ACM administrator account",
         )
 
     active_cores = [c for c in cores if c.get("status", "active") == "active"]
@@ -840,6 +892,7 @@ async def demote_core_member(
             "role": "mentor",
             "branch": target_core.get("branch", "CSE"),
             "academicYear": target_core.get("academicYear", "3rd Year"),
+            "year": target_core.get("year") or (existing_member or {}).get("year"),
             "specialization": ["DSA", "Competitive Programming"],
             "maxCapacity": 15,
             "joinedAt": target_core.get("joinedAt", _utc_now_iso()[:10]),
@@ -877,6 +930,7 @@ async def demote_core_member(
             "alsoMember": False,
             "branch": target_core.get("branch", "CSE"),
             "academicYear": target_core.get("academicYear", "2nd Year"),
+            "year": target_core.get("year") or (existing_member or {}).get("year"),
             "semester": (existing_member or {}).get("semester", "Fall 2026"),
             "joinedAt": target_core.get("joinedAt", _utc_now_iso()[:10]),
             "platforms": target_core.get("platforms")
@@ -910,6 +964,7 @@ async def demote_core_member(
         target_id,
         {"targetRole": body.targetRole},
     )
+    await state.leaderboard_service.invalidate()
     return {"user": result_user}
 
 
@@ -922,6 +977,12 @@ async def deactivate_user(
     if target_id == auth.user_id:
         raise HTTPException(status_code=400, detail="Cannot deactivate your own account")
     cores = await state.repo.get_core_users()
+    target_core = next((c for c in cores if c["id"] == target_id), None)
+    if target_core and is_main_admin(target_core) and not is_main_admin(auth.user):
+        raise HTTPException(
+            status_code=403,
+            detail="Cannot deactivate the main ACM administrator account",
+        )
     active_cores = [c for c in cores if c.get("status", "active") == "active"]
     if any(c["id"] == target_id and c.get("status", "active") == "active" for c in cores) and len(active_cores) <= 1:
         raise HTTPException(
@@ -932,6 +993,7 @@ async def deactivate_user(
     )
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
+    await state.leaderboard_service.invalidate()
     await state.audit.log(
         auth.user, "users.deactivate", updated.get("role", "user"), updated["id"]
     )
@@ -947,6 +1009,7 @@ async def activate_user(
     updated = await _update_any_user(state, target_id, {"status": "active"})
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
+    await state.leaderboard_service.invalidate()
     await state.audit.log(
         auth.user, "users.activate", updated.get("role", "user"), updated["id"]
     )
@@ -963,6 +1026,11 @@ async def core_reset_password(
     user = await state.repo.get_user_by_id(target_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    if is_main_admin(user) and not is_main_admin(auth.user):
+        raise HTTPException(
+            status_code=403,
+            detail="Only the main ACM administrator account can reset its own password",
+        )
 
     if is_pending_email(user.get("email")):
         raise HTTPException(
@@ -974,7 +1042,7 @@ async def core_reset_password(
         {
             "userId": user["id"],
             "email": user["email"].lower(),
-            "passwordHash": hash_password(temp_password),
+            "passwordHash": await asyncio.to_thread(hash_password, temp_password),
             "role": user["role"],
             "emailVerified": True,
             "updatedAt": _utc_now_iso(),

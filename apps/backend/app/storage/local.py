@@ -147,7 +147,7 @@ class LocalFileStorageService(StorageService):
 
         files: List[str] = []
         for entry in abs_path.iterdir():
-            if entry.name.startswith("."):
+            if entry.name.startswith(".") or entry.is_symlink():
                 continue
             rel = f"{normalized}/{entry.name}" if normalized else entry.name
             if entry.is_dir():

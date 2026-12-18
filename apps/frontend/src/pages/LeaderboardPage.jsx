@@ -56,7 +56,7 @@ const RANK_AND_MEMBER_COLS = [
                 ? 'text-[#FFAB00]'
                 : row.rank === 2
                     ? 'text-slate-400'
-                    : 'text-amber-700'}`}/>
+                    : 'text-amber-700 dark:text-amber-400'}`}/>
             #{row.rank}
           </span>) : (`#${row.rank}`)),
     },
@@ -260,6 +260,7 @@ export function LeaderboardPage({ userRole = 'core', currentUserId }) {
     const [yearFilter, setYearFilter] = useState(yearOptions[0].value);
     const [entries, setEntries] = useState([]);
     const [shownYear, setShownYear] = useState(null);
+    const [loadError, setLoadError] = useState(null);
     const [scoreInfoOpen, setScoreInfoOpen] = useState(false);
     const isPlatformTab = isPlatformLeaderboardType(activeType);
     const isOverallTab = activeType === 'acm-overall';
@@ -271,6 +272,18 @@ export function LeaderboardPage({ userRole = 'core', currentUserId }) {
         }
     }, [isOverallTab]);
     useEffect(() => {
+        if (!scoreInfoOpen)
+            return;
+        const onKey = (e) => {
+            if (e.key === 'Escape')
+                setScoreInfoOpen(false);
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [scoreInfoOpen]);
+    useEffect(() => {
+        let cancelled = false;
+        setLoadError(null);
         const params = new URLSearchParams({ type: activeType });
         if (isPlatformTab) {
             params.set('sortBy', rankBy);
@@ -278,10 +291,22 @@ export function LeaderboardPage({ userRole = 'core', currentUserId }) {
         if (effectiveYearFilter !== 'all') {
             params.set('year', effectiveYearFilter);
         }
-        apiRequest(`/leaderboard?${params.toString()}`).then((res) => {
-            setEntries(res.entries);
-            setShownYear(res.year ?? null);
+        apiRequest(`/leaderboard?${params.toString()}`)
+            .then((res) => {
+            if (!cancelled) {
+                setEntries(res.entries ?? []);
+                setShownYear(res.year ?? null);
+            }
+        })
+            .catch((err) => {
+            if (!cancelled) {
+                setEntries([]);
+                setLoadError(err instanceof Error ? err.message : 'Failed to load leaderboard');
+            }
         });
+        return () => {
+            cancelled = true;
+        };
     }, [activeType, rankBy, effectiveYearFilter, isPlatformTab]);
     const columns = getColumnsForLeaderboardType(activeType);
     return (<div className="space-y-6">
@@ -365,6 +390,10 @@ export function LeaderboardPage({ userRole = 'core', currentUserId }) {
             </label>)}
         </div>
       </div>
+
+      {loadError && (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-2.5 text-sm font-medium text-[#B71D18]">
+          {loadError}
+        </div>)}
 
       <GlimpseCard className="p-4">
         <div className="overflow-x-auto">

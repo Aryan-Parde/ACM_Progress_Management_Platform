@@ -104,13 +104,28 @@ async def connect_profiles(
             for key in PLATFORM_KEYS
         }
     )
-    # A handle never contains '/' or ':' — such a value is a URL that wasn't
-    # turned into a handle, and saving it would break the profile link.
-    bad = [k for k, v in requested_platforms.items() if v and ("/" in v or ":" in v)]
+    # Strict per-platform handle validation to avoid path/query/search injection.
+    import re as _re
+
+    _HANDLE_PATTERNS = {
+        "github": _re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"),
+        "codeforces": _re.compile(r"^[A-Za-z0-9_.-]{1,24}$"),
+        "codechef": _re.compile(r"^[A-Za-z0-9_]{1,32}$"),
+        "leetcode": _re.compile(r"^[A-Za-z0-9_-]{1,32}$"),
+    }
+    bad: List[str] = []
+    for k, v in requested_platforms.items():
+        if not v:
+            continue
+        pat = _HANDLE_PATTERNS.get(k)
+        if "/" in v or ":" in v or ".." in v or any(ch.isspace() for ch in v) or "?" in v or "#" in v or ";" in v:
+            bad.append(k)
+        elif pat and not pat.fullmatch(v):
+            bad.append(k)
     if bad:
         raise HTTPException(
             status_code=400,
-            detail=f"Enter a username or a profile URL for: {', '.join(bad)}",
+            detail=f"Enter a valid username (not a URL or special characters) for: {', '.join(bad)}",
         )
 
     if _handles_equal(current_platforms, requested_platforms):
@@ -238,12 +253,14 @@ async def list_change_requests(
     history: List[Dict[str, Any]] = []
 
     if auth.role == "mentor":
+        members = await state.repo.get_members()
+        my_mentee_ids = {m["id"] for m in members if m.get("mentorId") == auth.user_id}
         pending_approvals = [
             r
             for r in all_reqs
             if r.get("status") == "pending"
             and r.get("approverRole") == "mentor"
-            and r.get("approverMentorId") == auth.user_id
+            and r.get("userId") in my_mentee_ids
             and r.get("userId") != auth.user_id
         ]
         history = [
@@ -251,7 +268,10 @@ async def list_change_requests(
             for r in all_reqs
             if r.get("status") != "pending"
             and r.get("approverRole") == "mentor"
-            and r.get("approverMentorId") == auth.user_id
+            and (
+                r.get("reviewedBy") == auth.user_id
+                or r.get("userId") in my_mentee_ids
+            )
         ]
     elif auth.role == "core":
         pending_approvals = [
@@ -288,10 +308,15 @@ async def review_change_request(
         )
 
     if item.get("approverRole") == "mentor":
-        if auth.role != "mentor" or item.get("approverMentorId") != auth.user_id:
+        current_member = await state.repo.get_member_by_id(item["userId"])
+        if (
+            auth.role != "mentor"
+            or not current_member
+            or current_member.get("mentorId") != auth.user_id
+        ):
             raise HTTPException(
                 status_code=403,
-                detail="Only the assigned mentor can approve this member profile change",
+                detail="Only the currently assigned mentor can approve this member profile change",
             )
     elif auth.role != "core":
         raise HTTPException(
@@ -299,28 +324,8 @@ async def review_change_request(
             detail="ACM Core approval is required for mentor profile changes",
         )
 
-    sync_result = None
-    if body.decision == "approved":
-        target_member = await state.repo.get_member_by_id(item["userId"])
-        if not target_member:
-            fallback = await state.repo.get_user_by_id(item["userId"])
-            if not fallback:
-                raise HTTPException(status_code=404, detail="Target user not found")
-            target_member = {
-                **fallback,
-                "alsoMember": (
-                    True if fallback.get("role") == "mentor" else fallback.get("alsoMember")
-                ),
-            }
-        await state.repo.save_member(
-            {
-                **target_member,
-                "platforms": _normalize_handles(item.get("requestedPlatforms") or {}),
-            }
-        )
-        sync_result = await state.sync_service.sync_member(item["userId"])
-
-    updated = await state.repo.update_profile_change_request(
+    # Atomically claim the pending request before updating handles/syncing to avoid TOCTOU races.
+    claimed = await state.repo.update_profile_change_request(
         item["id"],
         {
             "status": body.decision,
@@ -329,7 +334,46 @@ async def review_change_request(
             "reviewedByName": auth.user["name"],
             "reviewerComment": body.comment or None,
         },
+        expected_status="pending",
     )
+    if not claimed:
+        raise HTTPException(status_code=409, detail="Request has already been reviewed")
+    updated = claimed
+
+    sync_result = None
+    if body.decision == "approved":
+        normalized_platforms = _normalize_handles(item.get("requestedPlatforms") or {})
+        target_member = await state.repo.get_member_by_id(item["userId"])
+        target_role = item.get("userRole")
+        if target_member:
+            await state.repo.save_member(
+                {**target_member, "platforms": normalized_platforms}
+            )
+        if target_role == "mentor":
+            mentors = await state.repo.get_mentors()
+            if any(m.get("id") == item["userId"] for m in mentors):
+                await state.repo.save_mentors(
+                    [
+                        {**m, "platforms": normalized_platforms}
+                        if m.get("id") == item["userId"]
+                        else m
+                        for m in mentors
+                    ]
+                )
+        elif target_role == "core":
+            cores = await state.repo.get_core_users()
+            if any(c.get("id") == item["userId"] for c in cores):
+                await state.repo.save_core_users(
+                    [
+                        {**c, "platforms": normalized_platforms}
+                        if c.get("id") == item["userId"]
+                        else c
+                        for c in cores
+                    ]
+                )
+        elif not target_member:
+            raise HTTPException(status_code=404, detail="Target user not found")
+        sync_result = await state.sync_service.sync_member(item["userId"])
 
     msg = (
         f"{auth.user['name']} approved your CP profile handle update and synced your stats."
@@ -475,6 +519,7 @@ async def sync_member_profile(
         raise HTTPException(status_code=403, detail="Forbidden")
 
     if auth.role == "member":
+        now_ms = time.time() * 1000.0
         prev_ms = state.last_manual_sync_ms.get(target_id)
         if state.redis_client and state.redis_client.enabled:
             raw_prev = await state.redis_client.get(
@@ -486,9 +531,9 @@ async def sync_member_profile(
                 except ValueError:
                     pass
         if prev_ms is not None:
-            elapsed = time.time() * 1000.0 - prev_ms
-            if 0 <= elapsed < MANUAL_SYNC_COOLDOWN_MS:
-                retry_sec = math.ceil((MANUAL_SYNC_COOLDOWN_MS - elapsed) / 1000.0)
+            elapsed = now_ms - prev_ms
+            if elapsed < MANUAL_SYNC_COOLDOWN_MS:
+                retry_sec = max(1, math.ceil((MANUAL_SYNC_COOLDOWN_MS - max(0.0, elapsed)) / 1000.0))
                 mins, secs = divmod(retry_sec, 60)
                 return JSONResponse(
                     status_code=429,
@@ -497,10 +542,7 @@ async def sync_member_profile(
                         "retryAfterSeconds": retry_sec,
                     },
                 )
-
-    result = await state.sync_service.sync_member(target_id)
-    if auth.role == "member":
-        now_ms = time.time() * 1000.0
+        # Reserve cooldown before syncing so concurrent requests cannot bypass it.
         state.last_manual_sync_ms[target_id] = now_ms
         if state.redis_client and state.redis_client.enabled:
             await state.redis_client.set(
@@ -508,6 +550,15 @@ async def sync_member_profile(
                 str(now_ms),
                 ex=int(MANUAL_SYNC_COOLDOWN_MS / 1000),
             )
+
+    try:
+        result = await state.sync_service.sync_member(target_id)
+    except Exception:
+        if auth.role == "member":
+            state.last_manual_sync_ms.pop(target_id, None)
+            if state.redis_client and state.redis_client.enabled:
+                await state.redis_client.unlink([state.redis_client.key("sync", "cd", target_id)])
+        raise
     await state.audit.log(
         auth.user, "profiles.sync", "member", target_id, {"success": result["success"]}
     )

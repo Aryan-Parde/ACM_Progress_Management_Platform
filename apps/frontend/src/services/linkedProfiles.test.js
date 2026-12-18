@@ -41,8 +41,10 @@ describe('menteesToSync', () => {
             ...mentees,
             { memberId: 'old', platforms: { leetcode: 'x' }, needsSync: [], lastSyncedAt: '2026-12-10T11:00:00Z' },
             { memberId: 'fresh', platforms: { leetcode: 'y' }, needsSync: [], lastSyncedAt: '2026-12-11T09:00:00Z' },
+            { memberId: 'bad-date', platforms: { leetcode: 'z' }, needsSync: [], lastSyncedAt: 'not-a-date' },
         ];
-        expect(menteesToSync(due, { onlyDue: true, now }).map((m) => m.memberId)).toEqual(['b', 'old']);
+        // Mentees with no valid lastSyncedAt (a, c, bad-date) are also due for sync.
+        expect(menteesToSync(due, { onlyDue: true, now }).map((m) => m.memberId)).toEqual(['a', 'b', 'c', 'old', 'bad-date']);
         expect(menteesToSync(undefined)).toEqual([]);
     });
 });

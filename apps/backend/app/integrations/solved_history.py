@@ -14,15 +14,33 @@ instead of replacing it. Shape:
 """
 from __future__ import annotations
 
+import math
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
 KEEP_DAYS = 400
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _to_int_ts(ts: Any) -> Optional[int]:
+    if ts is None or isinstance(ts, bool):
+        return None
+    try:
+        f = float(ts)
+        if not math.isfinite(f):
+            return None
+        return int(f)
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def utc_date(ts: Any) -> Optional[str]:
+    ts_int = _to_int_ts(ts)
+    if ts_int is None:
+        return None
     try:
-        return datetime.fromtimestamp(int(ts), tz=timezone.utc).strftime("%Y-%m-%d")
+        return datetime.fromtimestamp(ts_int, tz=timezone.utc).strftime("%Y-%m-%d")
     except (TypeError, ValueError, OverflowError, OSError):
         return None
 
@@ -39,10 +57,16 @@ def merge_solved_history(
     """
     history: Dict[str, Dict[str, Dict[str, Any]]] = {}
     for date, items in (existing or {}).items():
-        if isinstance(items, list):
-            history[date] = {str(i.get("id")): i for i in items if isinstance(i, dict)}
+        if isinstance(date, str) and _DATE_RE.match(date) and isinstance(items, list):
+            history[date] = {
+                str(i.get("id")): i
+                for i in items
+                if isinstance(i, dict) and i.get("id") not in (None, "")
+            }
 
     for entry in entries:
+        if not isinstance(entry, dict):
+            continue
         date = utc_date(entry.get("timestamp"))
         if not date or entry.get("id") in (None, ""):
             continue
@@ -51,13 +75,19 @@ def merge_solved_history(
         prev = day.get(key) or {}
         merged = {**prev, **{k: v for k, v in entry.items() if v not in (None, [], "")}}
         # Keep the earliest accepted time of the day for that problem.
-        if prev.get("timestamp") and entry.get("timestamp"):
-            merged["timestamp"] = min(int(prev["timestamp"]), int(entry["timestamp"]))
+        prev_ts = _to_int_ts(prev.get("timestamp"))
+        entry_ts = _to_int_ts(entry.get("timestamp"))
+        if prev_ts is not None and entry_ts is not None:
+            merged["timestamp"] = min(prev_ts, entry_ts)
+        elif entry_ts is not None:
+            merged["timestamp"] = entry_ts
+        elif prev_ts is not None:
+            merged["timestamp"] = prev_ts
         day[key] = merged
 
     cutoff = (datetime.now(timezone.utc) - timedelta(days=keep_days)).strftime("%Y-%m-%d")
     return {
-        date: sorted(day.values(), key=lambda i: int(i.get("timestamp") or 0))
+        date: sorted(day.values(), key=lambda i: _to_int_ts(i.get("timestamp")) or 0)
         for date, day in sorted(history.items())
         if date >= cutoff and day
     }

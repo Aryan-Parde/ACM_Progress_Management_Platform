@@ -82,6 +82,10 @@ async def assign_mentor(
     auth: AuthContext = Depends(require_roles("core")),
     state: AppState = Depends(get_state),
 ):
+    if body.memberId == body.mentorId:
+        raise HTTPException(
+            status_code=400, detail="A user cannot be assigned as their own mentor"
+        )
     member, mentors = await asyncio.gather(
         state.repo.get_member_by_id(body.memberId),
         state.repo.get_mentors(),
@@ -89,8 +93,8 @@ async def assign_mentor(
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
     target_mentor = next((m for m in mentors if m["id"] == body.mentorId), None)
-    if not target_mentor:
-        raise HTTPException(status_code=404, detail="Target mentor not found")
+    if not target_mentor or target_mentor.get("status", "active") != "active":
+        raise HTTPException(status_code=404, detail="Active target mentor not found")
 
     assignment = await state.repo.assign_member_to_mentor(
         body.memberId,
@@ -100,6 +104,7 @@ async def assign_mentor(
         body.academicYear,
         body.reason,
     )
+    await state.leaderboard_service.invalidate()
     await state.repo.create_notification(
         {
             "recipientId": body.memberId,

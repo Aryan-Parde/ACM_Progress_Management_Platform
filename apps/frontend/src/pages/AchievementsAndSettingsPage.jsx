@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -17,28 +17,54 @@ export function SettingsPage() {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [message, setMessage] = useState(null);
     const [error, setError] = useState(null);
+    useEffect(() => {
+        setName(user?.name ?? '');
+        setBranch(user?.branch ?? '');
+        setAcademicYear(user?.academicYear ?? '');
+        setStudyYear(inferStudyYear(user));
+        setEnrollmentId(user?.enrollmentId ?? '');
+    }, [user?.id, user?.name, user?.branch, user?.academicYear, user?.year, user?.enrollmentId]);
+    const isCore = user?.role === 'core';
+    const yearLocked = !isCore && Boolean(user?.year);
     const parsedEnrollment = parseEnrollmentId(enrollmentId);
     const handleSave = async (e) => {
         e.preventDefault();
         setMessage(null);
         setError(null);
+        const trimmedName = name.trim();
+        const trimmedBranch = branch.trim();
+        const trimmedAcademicYear = academicYear.trim();
+        if (!trimmedName) {
+            setError('Full Name cannot be blank.');
+            return;
+        }
         const cleanedEnrollment = normalizeEnrollmentId(enrollmentId);
         if (cleanedEnrollment && !parsedEnrollment.valid) {
             setError(parsedEnrollment.error);
             return;
         }
-        if (newPassword && newPassword !== confirmPassword) {
-            setError('New password and confirm password do not match.');
-            return;
+        if (newPassword) {
+            if (!newPassword.trim()) {
+                setError('New password cannot be whitespace only.');
+                return;
+            }
+            if (!currentPassword) {
+                setError('Enter your current password to set a new password.');
+                return;
+            }
+            if (newPassword !== confirmPassword) {
+                setError('New password and confirm password do not match.');
+                return;
+            }
         }
         try {
             await apiRequest('/auth/profile', {
                 method: 'PATCH',
                 body: JSON.stringify({
-                    name,
-                    branch,
-                    academicYear,
-                    ...(studyYear ? { year: studyYear } : {}),
+                    name: trimmedName,
+                    branch: trimmedBranch || undefined,
+                    academicYear: yearLocked ? undefined : (trimmedAcademicYear || undefined),
+                    ...(!yearLocked && studyYear ? { year: studyYear } : {}),
                     ...(cleanedEnrollment ? { enrollmentId: cleanedEnrollment } : {}),
                     ...(newPassword ? { currentPassword, newPassword } : {}),
                 }),
@@ -83,18 +109,19 @@ export function SettingsPage() {
               <label className="mb-1 block text-xs font-medium text-[#637381]">
                 Study Year (Leaderboard)
               </label>
-              <select aria-label="Study Year" value={studyYear} onChange={(e) => setStudyYear(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
+              <select aria-label="Study Year" disabled={yearLocked} value={studyYear} onChange={(e) => setStudyYear(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60">
                 <option value="">Select Year</option>
                 {STUDY_YEAR_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>))}
               </select>
+              {yearLocked && <p className="mt-1 text-[11px] text-[#637381]">Managed by ACM Core after onboarding.</p>}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-[#637381]">
                 Academic Year
               </label>
-              <input value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none"/>
+              <input disabled={yearLocked} value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"/>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-[#637381]">

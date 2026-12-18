@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Calendar, CheckCircle2, Download, RefreshCw, Trophy, UserX, Users, } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { StatCard } from '../components/StatCard';
@@ -14,7 +14,16 @@ const YEAR_FILTER_OPTIONS = [
     { value: '1st', label: 'First Year' },
     { value: '2nd', label: 'Second Year' },
     { value: '3rd', label: 'Third Year' },
+    { value: '4th', label: 'Fourth Year' },
 ];
+function todayIstDate() {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
+}
 export function buildContestSyncPayload({ date, platform, contestId }) {
     const cleanContestId = (contestId ?? '').trim();
     return {
@@ -24,7 +33,7 @@ export function buildContestSyncPayload({ date, platform, contestId }) {
     };
 }
 export function ContestAttendancePage() {
-    const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
+    const [selectedDate, setSelectedDate] = useState(todayIstDate);
     const [platformFilter, setPlatformFilter] = useState('');
     const [contestIdInput, setContestIdInput] = useState('');
     const [scopeFilter, setScopeFilter] = useState('all');
@@ -32,12 +41,25 @@ export function ContestAttendancePage() {
     const [data, setData] = useState(null);
     const [syncing, setSyncing] = useState(false);
     const [notice, setNotice] = useState(null);
+    const [errorBanner, setErrorBanner] = useState(null);
+    const reqIdRef = useRef(0);
     const load = async (date = selectedDate, platform = platformFilter, scope = scopeFilter, year = yearFilter) => {
+        const reqId = ++reqIdRef.current;
         const params = new URLSearchParams({ date, scope, year });
         if (platform)
             params.set('platform', platform);
-        const res = await apiRequest(`/analytics/contests/daily?${params.toString()}`);
-        setData(res);
+        try {
+            const res = await apiRequest(`/analytics/contests/daily?${params.toString()}`);
+            if (reqIdRef.current === reqId) {
+                setErrorBanner(null);
+                setData(res);
+            }
+        }
+        catch (err) {
+            if (reqIdRef.current === reqId) {
+                setErrorBanner(err instanceof Error ? err.message : 'Failed to load contest attendance');
+            }
+        }
     };
     useEffect(() => {
         void load();
@@ -85,20 +107,28 @@ export function ContestAttendancePage() {
         }
     };
     const handleExportCsv = async () => {
-        const params = new URLSearchParams({ date: selectedDate, scope: scopeFilter, year: yearFilter, format: 'csv' });
-        if (platformFilter)
-            params.set('platform', platformFilter);
-        const csv = await apiRequest(`/analytics/contests/daily?${params.toString()}`);
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `contest-attendance-${selectedDate}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
+        try {
+            setErrorBanner(null);
+            const params = new URLSearchParams({ date: selectedDate, scope: scopeFilter, year: yearFilter, format: 'csv' });
+            if (platformFilter)
+                params.set('platform', platformFilter);
+            const csv = await apiRequest(`/analytics/contests/daily?${params.toString()}`);
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `contest-attendance-${selectedDate}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        catch (err) {
+            setErrorBanner(err instanceof Error ? err.message : 'Failed to export CSV');
+        }
     };
     if (!data) {
-        return (<div className="py-12 text-center text-sm text-[#637381]">
+        return errorBanner ? (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-3 text-sm font-medium text-[#B71D18]">
+          {errorBanner}
+        </div>) : (<div className="py-12 text-center text-sm text-[#637381]">
         Loading contest attendance...
       </div>);
     }
@@ -129,6 +159,9 @@ export function ContestAttendancePage() {
         </div>
       </div>
 
+      {errorBanner && (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-2.5 text-sm font-medium text-[#B71D18]">
+          {errorBanner}
+        </div>)}
       {notice && (<div className="rounded-xl border border-[#006FEE]/25 bg-[#006FEE]/10 px-4 py-2.5 text-sm font-medium text-[#0052CC]">
           {notice}
         </div>)}
@@ -252,7 +285,7 @@ export function ContestAttendancePage() {
                         {c.ratingAfter ?? '—'}
                       </td>
                       <td className="font-num py-3 text-right text-xs font-semibold">
-                        {c.ratingDelta !== null ? (<span className={c.ratingDelta >= 0
+                        {c.ratingDelta != null ? (<span className={c.ratingDelta >= 0
                         ? 'text-[#0052CC]'
                         : 'text-[#B71D18]'}>
                             {c.ratingDelta >= 0

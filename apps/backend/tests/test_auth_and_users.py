@@ -500,11 +500,17 @@ class TestAuthAndUserManagement(unittest.TestCase):
         self.assertTrue(activated.json()["needsEnrollmentId"])
 
         first_headers = {"Authorization": f"Bearer {activated.json()['token']}"}
-        # Duplicate email rejected (409)
-        dup_email_patch = self.client.patch(
+        # Claiming reserved main admin email rejected (403), duplicate normal email rejected (409)
+        reserved_email_patch = self.client.patch(
             "/api/auth/profile",
             headers=first_headers,
             json={"email": "core@acm.college.edu", "enrollmentId": "BT25CSE099"},
+        )
+        self.assertEqual(reserved_email_patch.status_code, 403, reserved_email_patch.text)
+        dup_email_patch = self.client.patch(
+            "/api/auth/profile",
+            headers=first_headers,
+            json={"email": "mentor.a@acm.college.edu", "enrollmentId": "BT25CSE099"},
         )
         self.assertEqual(dup_email_patch.status_code, 409, dup_email_patch.text)
 
@@ -667,11 +673,19 @@ class TestAuthAndUserManagement(unittest.TestCase):
         )
         self.assertEqual(bad.status_code, 400, bad.text)
 
-        # Updating profile year via /auth/profile moves user into 3rd year leaderboard
+        # Non-core users cannot change their own study year once set (prevents year-isolation bypass)
         user_token = self.login_as("senior@acm.college.edu", "UserPass123")["token"]
-        upd = self.client.patch(
+        self_upd = self.client.patch(
             "/api/auth/profile",
             headers={"Authorization": f"Bearer {user_token}"},
+            json={"year": "3rd"},
+        )
+        self.assertEqual(self_upd.status_code, 403, self_upd.text)
+
+        # Core updating user's year moves user into 3rd year leaderboard
+        upd = self.client.patch(
+            f"/api/users/{uid}",
+            headers=core_headers,
             json={"year": "3rd"},
         )
         self.assertEqual(upd.status_code, 200, upd.text)
@@ -787,12 +801,22 @@ class TestAuthAndUserManagement(unittest.TestCase):
         self.assertEqual(inv.status_code, 201, inv.text)
         invite_token = inv.json()["inviteToken"]
 
-        conflict = self.client.post(
+        reserved = self.client.post(
             "/api/auth/register-invite",
             json={
                 "inviteToken": invite_token,
                 "password": "UserPass@123",
                 "email": "core@acm.college.edu",
+            },
+        )
+        self.assertEqual(reserved.status_code, 403, reserved.text)
+
+        conflict = self.client.post(
+            "/api/auth/register-invite",
+            json={
+                "inviteToken": invite_token,
+                "password": "UserPass@123",
+                "email": "mentor.a@acm.college.edu",
             },
         )
         self.assertEqual(conflict.status_code, 409, conflict.text)

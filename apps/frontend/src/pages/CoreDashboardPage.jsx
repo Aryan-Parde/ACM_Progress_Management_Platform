@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Download, GripVertical, Megaphone, RefreshCw, RotateCcw, Save, Search, Shield, Sliders, UserCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis, } from 'recharts';
 import { apiRequest } from '../services/api';
@@ -42,7 +42,7 @@ export function CoreDashboardPage({ tab }) {
   const [newBranch, setNewBranch] = useState('CSE');
   const [newYear, setNewYear] = useState('2027');
   const [newStudyYear, setNewStudyYear] = useState('1st');
-  const [newMentorId, setNewMentorId] = useState('mentor-001');
+  const [newMentorId, setNewMentorId] = useState('');
   const [newRole, setNewRole] = useState('member');
   const [newMembershipType, setNewMembershipType] = useState('official');
   const [newPassword, setNewPassword] = useState('');
@@ -52,6 +52,11 @@ export function CoreDashboardPage({ tab }) {
   const [managedTarget, setManagedTarget] = useState(null);
   const [lastInviteToken, setLastInviteToken] = useState(null);
   const [lastTempPassword, setLastTempPassword] = useState(null);
+  const [syncingClub, setSyncingClub] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [creatingBatch, setCreatingBatch] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const rotationDirtyRef = useRef(false);
   // Assign mentor form
   const [assignMemberId, setAssignMemberId] = useState('');
   const [assignMentorId, setAssignMentorId] = useState('');
@@ -92,8 +97,10 @@ export function CoreDashboardPage({ tab }) {
       setSettings(settingsRes.settings);
       setRotation(rotRes.rotation);
       setRotationHistory(rotRes.history ?? []);
-      setDraftMentorOrder(rotRes.rotation?.mentorOrder ?? []);
-      setDraftAnchorDate(rotRes.rotation?.anchorDate ?? '');
+      if (!rotationDirtyRef.current) {
+        setDraftMentorOrder(rotRes.rotation?.mentorOrder ?? []);
+        setDraftAnchorDate(rotRes.rotation?.anchorDate ?? '');
+      }
       setAuditLogs(logsRes.logs);
       setClubNotices(noticesRes.notices ?? []);
       setPendingProfileRequests(reqRes.pendingApprovals ?? []);
@@ -119,6 +126,8 @@ export function CoreDashboardPage({ tab }) {
     }
   };
   useEffect(() => {
+    setLastInviteToken(null);
+    setLastTempPassword(null);
     void loadAll();
   }, [tab]);
   const handleInviteUser = async (e) => {
@@ -180,9 +189,11 @@ export function CoreDashboardPage({ tab }) {
       setLastTempPassword({ email: m.email, password: res.temporaryPassword });
       setMessage(`Temporary password generated for ${m.name}.`);
       await loadAll();
+      return true;
     }
     catch (err) {
       setError(err instanceof Error ? err.message : 'Password reset failed');
+      return false;
     }
   };
   const handleResendInvite = async (m) => {
@@ -195,9 +206,11 @@ export function CoreDashboardPage({ tab }) {
       });
       setLastInviteToken(res.inviteToken ?? null);
       setMessage(`Fresh invite token generated for ${m.name}.`);
+      return true;
     }
     catch (err) {
       setError(err instanceof Error ? err.message : 'Resend invite failed');
+      return false;
     }
   };
   const handleCancelInvite = async (m) => {
@@ -211,9 +224,11 @@ export function CoreDashboardPage({ tab }) {
       });
       setMessage(`Cancelled pending invitation for ${m.name}.`);
       await loadAll();
+      return true;
     }
     catch (err) {
       setError(err instanceof Error ? err.message : 'Cancel invite failed');
+      return false;
     }
   };
   const handleUpdateUserYear = async (m, year) => {
@@ -226,20 +241,32 @@ export function CoreDashboardPage({ tab }) {
       });
       setMessage(`Updated ${m.name}'s year to ${year} Year.`);
       await loadAll();
+      return true;
     }
     catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update year');
+      return false;
     }
   };
   const handleToggleStatus = async (m) => {
-    const endpoint = m.status === 'active'
-      ? `/users/${m.id}/deactivate`
-      : `/users/${m.id}/activate`;
-    await apiRequest(endpoint, { method: 'POST' });
-    await loadAll();
+    setError(null);
+    setMessage(null);
+    try {
+      const endpoint = m.status === 'active'
+        ? `/users/${m.id}/deactivate`
+        : `/users/${m.id}/activate`;
+      await apiRequest(endpoint, { method: 'POST' });
+      setMessage(`${m.status === 'active' ? 'Deactivated' : 'Activated'} ${m.name}.`);
+      await loadAll();
+      return true;
+    }
+    catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update account status');
+      return false;
+    }
   };
   const handlePromote = async (memberId) => {
-    if (!memberId) return;
+    if (!memberId) return false;
     setError(null);
     setMessage(null);
     try {
@@ -247,13 +274,15 @@ export function CoreDashboardPage({ tab }) {
       await apiRequest(`/users/${memberId}/promote`, { method: 'POST' });
       setMessage(`Promoted ${target?.name ?? memberId} to Mentor.`);
       await loadAll();
+      return true;
     }
     catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to promote member');
+      return false;
     }
   };
   const handleDemote = async (mentorId) => {
-    if (!mentorId) return;
+    if (!mentorId) return false;
     setError(null);
     setMessage(null);
     try {
@@ -261,13 +290,15 @@ export function CoreDashboardPage({ tab }) {
       await apiRequest(`/users/${mentorId}/demote`, { method: 'POST' });
       setMessage(`Changed ${target?.name ?? mentorId} from Mentor to Member.`);
       await loadAll();
+      return true;
     }
     catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to demote mentor');
+      return false;
     }
   };
   const handlePromoteToCore = async (userId) => {
-    if (!userId) return;
+    if (!userId) return false;
     setError(null);
     setMessage(null);
     try {
@@ -275,13 +306,15 @@ export function CoreDashboardPage({ tab }) {
       await apiRequest(`/users/${userId}/promote-core`, { method: 'POST' });
       setMessage(`Promoted ${target?.name ?? userId} to ACM Core.`);
       await loadAll();
+      return true;
     }
     catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to promote to ACM Core');
+      return false;
     }
   };
   const handleDemoteCore = async (coreId, targetRole = 'mentor') => {
-    if (!coreId) return;
+    if (!coreId) return false;
     setError(null);
     setMessage(null);
     try {
@@ -292,9 +325,11 @@ export function CoreDashboardPage({ tab }) {
       });
       setMessage(`Moved ${target?.name ?? coreId} from ACM Core to ${targetRole === 'mentor' ? 'Mentor' : 'Member'}.`);
       await loadAll();
+      return true;
     }
     catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update ACM Core role');
+      return false;
     }
   };
   const handleAssignMentor = async (e) => {
@@ -352,9 +387,10 @@ export function CoreDashboardPage({ tab }) {
       setError(err instanceof Error ? err.message : 'Failed to update POTD rotation');
     }
   };
+  const isFirstYearMember = (m) => m.year === '1st' || (m.academicYear ?? '').toLowerCase().includes('1st') || m.id.startsWith('fy-');
   const filteredAssignMembers = useMemo(() => {
     if (memberFilter === '1st-year') {
-      return members.filter((m) => (m.academicYear ?? '').toLowerCase().includes('1st') || m.id.startsWith('fy-'));
+      return members.filter(isFirstYearMember);
     }
     if (memberFilter === 'unassigned') {
       return members.filter((m) => !m.mentorId);
@@ -402,24 +438,48 @@ export function CoreDashboardPage({ tab }) {
     if (draftMentorOrder.length !== (rotation.mentorOrder?.length ?? 0)) return true;
     return draftMentorOrder.some((id, idx) => id !== rotation.mentorOrder[idx]);
   }, [rotation, draftAnchorDate, draftMentorOrder]);
+  rotationDirtyRef.current = rotationDirty;
   const handleSaveSettings = async (e) => {
     e.preventDefault();
-    if (!settings)
+    if (!settings || savingSettings)
       return;
-    await apiRequest('/admin/settings', {
-      method: 'PATCH',
-      body: JSON.stringify({
-        scoringWeights: settings.scoringWeights,
-        mentorPermissions: settings.mentorPermissions,
-        integrationsEnabled: settings.integrationsEnabled,
-      }),
-    });
-    setMessage('Platform settings and scoring weights saved.');
+    setError(null);
+    setMessage(null);
+    setSavingSettings(true);
+    try {
+      await apiRequest('/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          scoringWeights: settings.scoringWeights,
+          mentorPermissions: settings.mentorPermissions,
+          integrationsEnabled: settings.integrationsEnabled,
+        }),
+      });
+      setMessage('Platform settings and scoring weights saved.');
+    }
+    catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save settings');
+    }
+    finally {
+      setSavingSettings(false);
+    }
   };
   const handleSyncClub = async () => {
-    const res = await apiRequest('/admin/sync-all', { method: 'POST' });
-    setMessage(`Club sync finished: ${res.syncedCount} synced, ${res.failedCount} failed.`);
-    await loadAll();
+    if (syncingClub) return;
+    setError(null);
+    setMessage(null);
+    setSyncingClub(true);
+    try {
+      const res = await apiRequest('/admin/sync-all', { method: 'POST' });
+      setMessage(`Club sync finished: ${res.syncedCount} synced, ${res.failedCount} failed.`);
+      await loadAll();
+    }
+    catch (err) {
+      setError(err instanceof Error ? err.message : 'Club sync failed');
+    }
+    finally {
+      setSyncingClub(false);
+    }
   };
   const handlePostClubNotice = async (e) => {
     e.preventDefault();
@@ -449,34 +509,62 @@ export function CoreDashboardPage({ tab }) {
     }
   };
   const handleExportClubCsv = async () => {
-    const csv = await apiRequest('/admin/export?format=csv');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'acm-ascent-club-report.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    if (exportingCsv) return;
+    setError(null);
+    setExportingCsv(true);
+    try {
+      const csv = await apiRequest('/admin/export?format=csv');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'acm-ascent-club-report.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed');
+    }
+    finally {
+      setExportingCsv(false);
+    }
   };
   const handleCreateBatch = async (e) => {
     e.preventDefault();
-    await apiRequest('/admin/batches', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: batchName,
-        academicYear: batchYear,
-        semester: batchSem,
-        startDate: '2027-01-10',
-        endDate: '2027-05-15',
-        active: true,
-      }),
-    });
-    setBatchName('');
-    setMessage('New academic batch activated.');
-    await loadAll();
+    if (creatingBatch) return;
+    setError(null);
+    setMessage(null);
+    setCreatingBatch(true);
+    try {
+      await apiRequest('/admin/batches', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: batchName.trim(),
+          academicYear: batchYear.trim(),
+          semester: batchSem.trim(),
+          startDate: '2027-01-10',
+          endDate: '2027-05-15',
+          active: true,
+        }),
+      });
+      setBatchName('');
+      setMessage('New academic batch activated.');
+      await loadAll();
+    }
+    catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create batch');
+    }
+    finally {
+      setCreatingBatch(false);
+    }
   };
   if (!club) {
-    return (<div className="py-12 text-center text-sm text-[#637381]">
+    return error ? (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-3 text-sm font-medium text-[#B71D18]">
+      {error}
+      <button type="button" onClick={() => { setError(null); void loadAll(); }} className="ml-3 underline">
+        Retry
+      </button>
+    </div>) : (<div className="py-12 text-center text-sm text-[#637381]">
       Loading ACM Core console...
     </div>);
   }
@@ -497,13 +585,13 @@ export function CoreDashboardPage({ tab }) {
             Post Notice
           </button>
         )}
-        <button onClick={() => void handleSyncClub()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
-          <RefreshCw className="h-3.5 w-3.5" />
-          Sync All Members
+        <button onClick={() => void handleSyncClub()} disabled={syncingClub} className="inline-flex items-center gap-1.5 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50">
+          <RefreshCw className={`h-3.5 w-3.5 ${syncingClub ? 'animate-spin' : ''}`} />
+          {syncingClub ? 'Syncing...' : 'Sync All Members'}
         </button>
-        <button onClick={() => void handleExportClubCsv()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
+        <button onClick={() => void handleExportClubCsv()} disabled={exportingCsv} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8] disabled:opacity-50">
           <Download className="h-3.5 w-3.5 text-[#006FEE]" />
-          Export Club CSV
+          {exportingCsv ? 'Exporting...' : 'Export Club CSV'}
         </button>
       </div>
     </div>
@@ -530,7 +618,7 @@ export function CoreDashboardPage({ tab }) {
 
     {(tab === 'overview' ||
       tab === 'mentors-admin' ||
-      tab === 'members-admin') && (<ProfileChangeRequestsPanel title="Mentor Profile Change Requests" subtitle="Mentors require ACM Core permission before their CP profile handles can be updated." requests={pendingProfileRequests} onReviewed={async (msg) => {
+      tab === 'members-admin') && (<ProfileChangeRequestsPanel title="Profile Change Requests" subtitle="Review pending CP profile handle updates requiring ACM Core approval." requests={pendingProfileRequests} onReviewed={async (msg) => {
         setError(null);
         setMessage(msg);
         await loadAll();
@@ -779,7 +867,7 @@ export function CoreDashboardPage({ tab }) {
                   onClick={() => {
                     setMemberFilter(f.key);
                     const nextList = f.key === '1st-year'
-                      ? members.filter((m) => (m.academicYear ?? '').toLowerCase().includes('1st') || m.id.startsWith('fy-'))
+                      ? members.filter(isFirstYearMember)
                       : f.key === 'unassigned'
                         ? members.filter((m) => !m.mentorId)
                         : members;
@@ -1146,8 +1234,8 @@ export function CoreDashboardPage({ tab }) {
             <input required placeholder="Academic Year" value={batchYear} onChange={(e) => setBatchYear(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none" />
             <input required placeholder="Semester" value={batchSem} onChange={(e) => setBatchSem(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none" />
           </div>
-          <button type="submit" className="mt-3 rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
-            Create &amp; Activate Batch
+          <button type="submit" disabled={creatingBatch} className="mt-3 rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50">
+            {creatingBatch ? 'Creating...' : 'Create & Activate Batch'}
           </button>
         </form>
       </GlimpseCard>
@@ -1208,8 +1296,8 @@ export function CoreDashboardPage({ tab }) {
           </label>
         </div>
 
-        <button type="submit" className="rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
-          Save Configuration
+        <button type="submit" disabled={savingSettings} className="rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50">
+          {savingSettings ? 'Saving...' : 'Save Configuration'}
         </button>
       </form>
     </GlimpseCard>)}

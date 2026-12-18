@@ -65,6 +65,47 @@ async def _daily_sync_loop(sync_service: SyncService) -> None:
             print(f"[cron] Daily sync error: {exc}")
 
 
+import ipaddress
+import logging
+import os as _os
+
+logger = logging.getLogger("acm_codehub")
+
+
+def _extract_client_ip(request: Request) -> str:
+    # Prefer platform-set header on Vercel; avoid trusting spoofable leftmost XFF.
+    for hdr in ("x-vercel-forwarded-for", "cf-connecting-ip", "x-real-ip"):
+        raw = (request.headers.get(hdr) or "").split(",")[0].strip()
+        if raw:
+            try:
+                return str(ipaddress.ip_address(raw))
+            except ValueError:
+                pass
+    forwarded_for = (request.headers.get("x-forwarded-for") or "").strip()
+    if forwarded_for:
+        candidate = forwarded_for.split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            pass
+    host = request.client.host if request.client else "unknown"
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        return "unknown"
+
+
+def _add_security_headers(response: Any) -> Any:
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    response.headers.setdefault(
+        "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+    )
+    return response
+
+
 def create_app(
     config: Optional[AppConfig] = None,
     storage: Optional[StorageService] = None,
@@ -95,7 +136,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        await ensure_seed_auth_credentials(repo, auth)
+        await ensure_seed_auth_credentials(repo, auth, node_env=cfg.node_env)
         cron_task: Optional[asyncio.Task[Any]] = None
         if cfg.enable_cron:
             cron_task = asyncio.create_task(_daily_sync_loop(sync_service))
@@ -110,6 +151,7 @@ def create_app(
                     pass
             await redis.aclose()
 
+    is_prod = cfg.node_env.lower() == "production" or _os.getenv("VERCEL") == "1"
     app = FastAPI(
         title="ACM Ascent API",
         version="1.0.0",
@@ -117,8 +159,8 @@ def create_app(
             "Centralized Competitive Programming Management Platform REST API "
             "powered by Python FastAPI and GitHub/Local JSON storage."
         ),
-        docs_url="/api/docs",
-        openapi_url="/api/openapi.json",
+        docs_url=None if is_prod else "/api/docs",
+        openapi_url=None if is_prod else "/api/openapi.json",
         lifespan=lifespan,
     )
 
@@ -135,64 +177,92 @@ def create_app(
         redis_client=redis,
     )
 
-    import os as _os
-
-    allowed_origins = [cfg.frontend_url]
-    for _env_key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+    allowed_origins: list[str] = []
+    if cfg.frontend_url and cfg.frontend_url != "*":
+        allowed_origins.append(cfg.frontend_url.rstrip("/"))
+    for _env_key in ("VERCEL_PROJECT_PRODUCTION_URL",):
         _host = _os.getenv(_env_key)
         if _host:
-            _origin = f"https://{_host}"
+            _origin = f"https://{_host}".rstrip("/")
             if _origin not in allowed_origins:
                 allowed_origins.append(_origin)
+    if not is_prod:
+        for _env_key in ("VERCEL_URL", "VERCEL_BRANCH_URL"):
+            _host = _os.getenv(_env_key)
+            if _host:
+                _origin = f"https://{_host}".rstrip("/")
+                if _origin not in allowed_origins:
+                    allowed_origins.append(_origin)
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Accept"],
     )
 
     rate_buckets: Dict[str, Deque[float]] = defaultdict(deque)
+    last_evict = 0.0
+    strict_auth_paths = {
+        "/api/auth/login",
+        "/api/auth/forgot-password",
+        "/api/auth/reset-password",
+        "/api/auth/register-invite",
+    }
 
     @app.middleware("http")
     async def security_and_rate_limit(request: Request, call_next):
+        nonlocal last_evict
         if request.url.path.startswith("/api"):
-            forwarded_for = request.headers.get("x-forwarded-for") or ""
-            client_ip = forwarded_for.split(",")[0].strip() or (
-                request.client.host if request.client else "unknown"
-            )
+            client_ip = _extract_client_ip(request)
+            is_auth_sensitive = request.url.path in strict_auth_paths
+            bucket_scope = f"auth:{client_ip}" if is_auth_sensitive else f"ip:{client_ip}"
+            req_limit = 20 if is_auth_sensitive else 300
             if redis.enabled:
                 allowed, _remaining, reset_in = await redis.check_rate_limit(
-                    f"ip:{client_ip}", limit=300, window_seconds=60
+                    bucket_scope, limit=req_limit, window_seconds=60
                 )
                 if not allowed:
-                    return JSONResponse(
-                        status_code=429,
-                        headers={"Retry-After": str(reset_in)},
-                        content={
-                            "error": "Too many requests, please try again later."
-                        },
+                    return _add_security_headers(
+                        JSONResponse(
+                            status_code=429,
+                            headers={"Retry-After": str(reset_in)},
+                            content={
+                                "error": "Too many requests, please try again later."
+                            },
+                        )
                     )
             else:
                 now = time.monotonic()
-                q = rate_buckets[client_ip]
+                if now - last_evict > 60.0 or len(rate_buckets) > 5000:
+                    last_evict = now
+                    stale_keys = [
+                        k for k, v in rate_buckets.items() if not v or now - v[-1] > 60.0
+                    ]
+                    for k in stale_keys:
+                        rate_buckets.pop(k, None)
+                    if len(rate_buckets) > 10_000:
+                        for k in list(rate_buckets.keys())[: len(rate_buckets) - 5000]:
+                            rate_buckets.pop(k, None)
+                q = rate_buckets[bucket_scope]
                 while q and now - q[0] > 60.0:
                     q.popleft()
-                if len(q) >= 300:
-                    return JSONResponse(
-                        status_code=429,
-                        content={
-                            "error": "Too many requests, please try again later."
-                        },
+                if len(q) >= req_limit:
+                    retry_after = max(1, int(60.0 - (now - q[0]))) if q else 60
+                    return _add_security_headers(
+                        JSONResponse(
+                            status_code=429,
+                            headers={"Retry-After": str(retry_after)},
+                            content={
+                                "error": "Too many requests, please try again later."
+                            },
+                        )
                     )
                 q.append(now)
 
         response = await call_next(request)
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
-        response.headers.setdefault("Referrer-Policy", "no-referrer")
-        return response
+        return _add_security_headers(response)
 
     @app.exception_handler(HTTPException)
     async def http_exc_handler(_req: Request, exc: HTTPException):
@@ -222,9 +292,10 @@ def create_app(
         return JSONResponse(status_code=404, content={"error": str(exc)})
 
     @app.exception_handler(Exception)
-    async def generic_exc_handler(_req: Request, exc: Exception):
+    async def generic_exc_handler(req: Request, exc: Exception):
+        logger.exception("Unhandled error on %s %s: %s", req.method, req.url.path, exc)
         return JSONResponse(
-            status_code=500, content={"error": str(exc) or "Internal server error"}
+            status_code=500, content={"error": "Internal server error"}
         )
 
     @app.get("/api/health")
@@ -234,19 +305,15 @@ def create_app(
             redis_status = "connected" if await redis.ping() else "degraded"
         return {
             "status": "ok",
-            "storageDriver": cfg.storage_driver,
-            "cacheEnabled": cfg.enable_cache,
-            # Whether platform stats are fetched live; when false, syncs can't
-            # load new LeetCode/Codeforces/CodeChef data.
             "liveCpFetch": cfg.allow_live_cp_fetch,
-            "redis": redis_status,
-            "redisProvider": redis.mode if redis.enabled else "none",
+            "redis": redis_status if not is_prod else ("ok" if redis_status != "degraded" else "degraded"),
             "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
 
-    @app.get("/api/docs.json")
-    async def docs_json():
-        return app.openapi()
+    if not is_prod:
+        @app.get("/api/docs.json")
+        async def docs_json():
+            return app.openapi()
 
     for router in (
         auth_router,

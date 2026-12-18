@@ -68,6 +68,7 @@ class SqlAlchemyStorageService(StorageService):
                 "profiles/",
                 "submissions/",
                 "potds/",
+                "config/",
                 "settings/",
                 "statistics/snapshots/",
             )

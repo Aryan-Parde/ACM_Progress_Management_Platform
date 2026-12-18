@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Calendar as CalendarIcon, CalendarPlus, ChevronLeft, ChevronRight, Clock, Download, ExternalLink, RefreshCw, Search, } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { GlimpseCard } from '../components/GlimpseCard';
+import { safeHttpUrl } from '../utils/safeUrl';
 const PLATFORMS = [
     'LeetCode',
     'Codeforces',
@@ -48,29 +49,41 @@ function toIcsUtcStamp(iso) {
         .replace(/[-:]/g, '')
         .replace(/\.\d{3}Z$/, 'Z');
 }
+function escapeIcsText(raw) {
+    return String(raw ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/\r\n|\r|\n/g, '\\n')
+        .replace(/;/g, '\\;')
+        .replace(/,/g, '\\,');
+}
+function sanitizeFilename(raw) {
+    return String(raw ?? 'event').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80) || 'event';
+}
 function googleCalendarUrl(event) {
+    const safeUrl = safeHttpUrl(event.url) || '';
     const params = new URLSearchParams({
         action: 'TEMPLATE',
         text: `${event.platform}: ${event.title}`,
         dates: `${toIcsUtcStamp(event.startTime)}/${toIcsUtcStamp(event.endTime)}`,
-        details: `Contest link: ${event.url}`,
-        location: event.url,
+        details: safeUrl ? `Contest link: ${safeUrl}` : '',
+        location: safeUrl,
     });
     return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 function downloadIcs(event) {
+    const safeUrl = safeHttpUrl(event.url) || '';
     const ics = [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
         'PRODID:-//ACM Ascent//Contest Calendar//EN',
         'BEGIN:VEVENT',
-        `UID:${event.id}@acm-ascent`,
+        `UID:${escapeIcsText(event.id)}@acm-ascent`,
         `DTSTAMP:${toIcsUtcStamp(new Date().toISOString())}`,
         `DTSTART:${toIcsUtcStamp(event.startTime)}`,
         `DTEND:${toIcsUtcStamp(event.endTime)}`,
-        `SUMMARY:${event.platform}: ${event.title}`,
-        `DESCRIPTION:Contest URL: ${event.url}`,
-        `URL:${event.url}`,
+        `SUMMARY:${escapeIcsText(`${event.platform}: ${event.title}`)}`,
+        `DESCRIPTION:${escapeIcsText(safeUrl ? `Contest URL: ${safeUrl}` : '')}`,
+        ...(safeUrl ? [`URL:${safeUrl.replace(/[\r\n]/g, '')}`] : []),
         'END:VEVENT',
         'END:VCALENDAR',
     ].join('\r\n');
@@ -78,7 +91,7 @@ function downloadIcs(event) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${event.platform.toLowerCase()}-${event.id}.ics`;
+    a.download = `${sanitizeFilename(event.platform.toLowerCase())}-${sanitizeFilename(event.id)}.ics`;
     a.click();
     URL.revokeObjectURL(url);
 }
@@ -292,10 +305,10 @@ export function ContestCalendarPage() {
                     <Download className="h-3 w-3"/>
                     .ics
                   </button>
-                  <a href={ev.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-[#0052CC] hover:text-[#006FEE]">
-                    Open
-                    <ExternalLink className="h-3 w-3"/>
-                  </a>
+                  {safeHttpUrl(ev.url) && (<a href={safeHttpUrl(ev.url)} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-[#0052CC] hover:text-[#006FEE]">
+                      Open
+                      <ExternalLink className="h-3 w-3"/>
+                    </a>)}
                 </div>
               </GlimpseCard>);
             })}
@@ -431,10 +444,10 @@ export function ContestCalendarPage() {
                           <Download className="h-3 w-3"/>
                           .ics
                         </button>
-                        <a href={ev.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-[#0052CC] hover:text-[#006FEE]">
-                          Contest
-                          <ExternalLink className="h-3 w-3"/>
-                        </a>
+                        {safeHttpUrl(ev.url) && (<a href={safeHttpUrl(ev.url)} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-[#0052CC] hover:text-[#006FEE]">
+                            Contest
+                            <ExternalLink className="h-3 w-3"/>
+                          </a>)}
                       </div>
                     </div>);
         }))}

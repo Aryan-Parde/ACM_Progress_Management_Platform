@@ -199,6 +199,7 @@ class DataRepository:
 
         def _update_current(curr: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
             nonlocal previous_mentor_id
+            previous_mentor_id = None
             items = curr or []
             existing = next((a for a in items if a["memberId"] == member_id), None)
             if existing:
@@ -213,6 +214,10 @@ class DataRepository:
             _update_current,
             f"feat(assignments): assign {member_id} to {new_mentor_id}",
         )
+
+        member = await self.get_member_by_id(member_id)
+        if previous_mentor_id is None and member:
+            previous_mentor_id = member.get("mentorId")
 
         history_entry = {
             "id": f"assign-{uuid.uuid4().hex[:8]}",
@@ -231,7 +236,6 @@ class DataRepository:
             f"chore(assignments): log assignment history for {member_id}",
         )
 
-        member = await self.get_member_by_id(member_id)
         if member:
             await self.save_member({**member, "mentorId": new_mentor_id})
 
@@ -385,28 +389,22 @@ class DataRepository:
         overwrite_existing: bool = False,
     ) -> None:
         file_path = f"statistics/snapshots/{date_str}.json"
-        if await self.storage.exists(file_path):
-            incoming_by_id = {s["memberId"]: s for s in snapshots}
+        incoming_by_id = {s["memberId"]: s for s in snapshots}
 
-            def _updater(curr: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
-                existing = curr or []
-                base = (
-                    [incoming_by_id.get(s["memberId"], s) for s in existing]
-                    if overwrite_existing
-                    else existing
-                )
-                base_ids = {s["memberId"] for s in base}
-                additions = [s for s in snapshots if s["memberId"] not in base_ids]
-                return base + additions
-
-            action = "upsert" if overwrite_existing else "append"
-            await self.storage.update_json(
-                file_path, _updater, f"chore(stats): {action} snapshots for {date_str}"
+        def _updater(curr: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+            existing = curr or []
+            base = (
+                [incoming_by_id.get(s["memberId"], s) for s in existing]
+                if overwrite_existing
+                else existing
             )
-            return
+            base_ids = {s["memberId"] for s in base}
+            additions = [s for s in snapshots if s["memberId"] not in base_ids]
+            return base + additions
 
-        await self.storage.write(
-            file_path, snapshots, None, f"chore(stats): create snapshots for {date_str}"
+        action = "upsert" if overwrite_existing else "append"
+        await self.storage.update_json(
+            file_path, _updater, f"chore(stats): {action} snapshots for {date_str}"
         )
 
     async def clear_member_snapshot_ratings(
@@ -546,6 +544,7 @@ class DataRepository:
 
         def _updater(curr: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
             nonlocal created
+            created = None
             items = curr or []
             if any(
                 a.get("memberId") == member_id
@@ -598,37 +597,71 @@ class DataRepository:
             "readBy": [],
             "createdAt": _utc_now_iso(),
         }
+
+        def _append_preserving_club_notices(
+            curr: Optional[List[Dict[str, Any]]]
+        ) -> List[Dict[str, Any]]:
+            merged = [item] + list(curr or [])
+            club_notices = [
+                n
+                for n in merged
+                if n.get("recipientId") == "all" and n.get("type") == "announcement"
+            ][:100]
+            other = [
+                n
+                for n in merged
+                if not (n.get("recipientId") == "all" and n.get("type") == "announcement")
+            ][:300]
+            return sorted(
+                club_notices + other,
+                key=lambda n: str(n.get("createdAt", "")),
+                reverse=True,
+            )
+
         await self.storage.update_json(
             "notifications/notifications.json",
-            lambda curr: ([item] + (curr or []))[:300],
+            _append_preserving_club_notices,
             f"chore(notifications): {item['type']}",
         )
         return item
 
-    async def mark_notification_read(self, notif_id: str, user_id: str) -> None:
+    async def mark_notification_read(self, notif_id: str, user_id: str) -> bool:
+        found = False
+
         def _updater(curr: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
-            return [
-                {**n, "readBy": n.get("readBy", []) + [user_id]}
-                if n.get("id") == notif_id and user_id not in n.get("readBy", [])
-                else n
-                for n in (curr or [])
-            ]
+            nonlocal found
+            found = False
+            out: List[Dict[str, Any]] = []
+            for n in curr or []:
+                is_owner = (
+                    n.get("recipientId") == user_id or n.get("recipientId") == "all"
+                )
+                if n.get("id") == notif_id and is_owner:
+                    found = True
+                    readers = list(n.get("readBy") or [])
+                    if user_id not in readers:
+                        readers.append(user_id)
+                    out.append({**n, "readBy": readers})
+                else:
+                    out.append(n)
+            return out
 
         await self.storage.update_json(
             "notifications/notifications.json",
             _updater,
             "chore(notifications): mark notification read",
         )
+        return found
 
     async def mark_all_notifications_read(self, user_id: str) -> None:
         def _updater(curr: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
             return [
-                {**n, "readBy": n.get("readBy", []) + [user_id]}
+                {**n, "readBy": list(n.get("readBy") or []) + [user_id]}
                 if (
                     n.get("recipientId") == user_id
                     or n.get("recipientId") == "all"
                 )
-                and user_id not in n.get("readBy", [])
+                and user_id not in (n.get("readBy") or [])
                 else n
                 for n in (curr or [])
             ]
@@ -739,15 +772,21 @@ class DataRepository:
         )
 
     async def update_profile_change_request(
-        self, req_id: str, patch: Dict[str, Any]
+        self,
+        req_id: str,
+        patch: Dict[str, Any],
+        expected_status: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         updated: Optional[Dict[str, Any]] = None
 
         def _updater(curr: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
             nonlocal updated
+            updated = None
             out = []
             for item in curr or []:
-                if item.get("id") == req_id:
+                if item.get("id") == req_id and (
+                    expected_status is None or item.get("status") == expected_status
+                ):
                     updated = {**item, **{k: v for k, v in patch.items() if v is not None}}
                     out.append(updated)
                 else:
@@ -768,6 +807,7 @@ class DataRepository:
 
         def _updater(curr: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
             nonlocal deleted
+            deleted = False
             out = []
             for item in curr or []:
                 if (

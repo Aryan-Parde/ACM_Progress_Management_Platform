@@ -30,7 +30,7 @@ function ContestRow({ contest }) {
 
       <div className="font-num shrink-0 text-right">
         <p className="font-bold text-[#1C252E]">{contest.ratingAfter ?? '—'}</p>
-        {contest.ratingDelta !== null && (<p className={`font-semibold ${contest.ratingDelta >= 0 ? 'text-[#0052CC]' : 'text-[#B71D18]'}`}>
+        {contest.ratingDelta != null && (<p className={`font-semibold ${contest.ratingDelta >= 0 ? 'text-[#0052CC]' : 'text-[#B71D18]'}`}>
             {contest.ratingDelta >= 0
                 ? `+${contest.ratingDelta}`
                 : contest.ratingDelta}

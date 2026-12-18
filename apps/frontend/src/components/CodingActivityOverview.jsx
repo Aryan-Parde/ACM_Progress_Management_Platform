@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronsRight, ExternalLink, Info, X } from 'lucide-react';
 import { GlimpseCard } from './GlimpseCard';
 import { buildCombinedActivity } from './ActivityHeatmap';
+import { safeHttpUrl } from '../utils/safeUrl';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_MS = 86_400_000;
@@ -138,7 +139,7 @@ function ProblemRow({ item }) {
                 ? { text: item.status, cls: 'border-violet-200 bg-[#8E33FF]/12 text-[#5119B7]' }
                 : null;
     return (<li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
-      {item.url ? (<a href={item.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#1C252E] hover:text-[#0052CC]">
+      {safeHttpUrl(item.url) ? (<a href={safeHttpUrl(item.url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#1C252E] hover:text-[#0052CC]">
           {item.title}
           <ExternalLink className="h-3 w-3 text-[#919EAB]"/>
         </a>) : (<span className="font-semibold text-[#1C252E]">{item.title}</span>)}
@@ -469,7 +470,7 @@ export function CodingActivityOverview({ cpProfile, contests, submissions, mente
                 const r = e.currentTarget.getBoundingClientRect();
                 setHover({ date: d.date, total: d.activity.total, x: r.left + r.width / 2, y: r.top });
             }} onMouseLeave={() => setHover(null)} aria-label={`${formatLongDate(d.date)}: ${d.activity.total} submissions`} className={`h-3 w-3 rounded-[3px] transition focus:outline-none ${swatchFor(d.activity.total)} ${selected === d.date
-                ? 'ring-2 ring-[#1C252E]'
+                ? 'ring-2 ring-[#1C252E] dark:ring-[#60A5FA]'
                 : 'hover:ring-1 hover:ring-[#006FEE]'}`}/>))}
                 </div>
                 <span className="mt-1.5 text-[11px] font-medium text-[#637381]">{m.label}</span>

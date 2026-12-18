@@ -57,7 +57,7 @@ def parse_contest_identifier(
         return "LeetCode", None, lc_match.group(1).lower()
 
     cc_match = re.search(
-        r"codechef\.com/(?:contests?/)?([A-Za-z0-9_-]+)", text, re.I
+        r"codechef\.com/(?:contests?/)?(?!problems/|users/)([A-Za-z0-9_-]+)", text, re.I
     )
     if cc_match:
         return "CodeChef", cc_match.group(1), None
@@ -121,9 +121,9 @@ class SyncService:
         cf_prev = ex_handles.get("codeforces") or (existing.get("codeforces") or {}).get("handle") or ""
         cc_prev = ex_handles.get("codechef") or (existing.get("codechef") or {}).get("username") or ""
 
-        lc_changed = lc_prev != (handles.get("leetcode") or "")
-        cf_changed = cf_prev != (handles.get("codeforces") or "")
-        cc_changed = cc_prev != (handles.get("codechef") or "")
+        lc_changed = lc_prev.strip().lower() != (handles.get("leetcode") or "").strip().lower()
+        cf_changed = cf_prev.strip().lower() != (handles.get("codeforces") or "").strip().lower()
+        cc_changed = cc_prev.strip().lower() != (handles.get("codechef") or "").strip().lower()
 
         changed_platforms: List[str] = []
         if lc_changed:
@@ -197,7 +197,8 @@ class SyncService:
                 "GitHub",
                 handles.get("github"),
                 bool(integrations.get("github", True)),
-                (ex_handles.get("github") or "") != (handles.get("github") or ""),
+                (ex_handles.get("github") or "").strip().lower()
+                != (handles.get("github") or "").strip().lower(),
                 existing.get("github"),
                 self.github,
                 "GitHub sync failed",
@@ -257,7 +258,10 @@ class SyncService:
             # Space members out so CodeChef/LeetCode don't rate-limit the server.
             if i and self.allow_live_cp_fetch:
                 await asyncio.sleep(1.5)
-            results.append(await self._sync_member_internal(m["id"]))
+            try:
+                results.append(await self._sync_member_internal(m["id"]))
+            except Exception as err:
+                results.append({"memberId": m["id"], "success": False, "errors": [str(err)]})
 
         await self._refresh_snapshots_for_today()
         return {
@@ -372,8 +376,17 @@ class SyncService:
             float(cc.get("rating") or 0),
         )
 
+        known_metrics = {"potd_verified", "total_solved", "streak_days", "best_rating"}
         for d in defs:
             metric = d.get("metric")
+            if metric not in known_metrics or not d.get("id"):
+                continue
+            try:
+                threshold = float(d.get("threshold") or 0)
+            except (TypeError, ValueError):
+                continue
+            if threshold <= 0:
+                continue
             curr_val: float = 0
             if metric == "potd_verified":
                 curr_val = verified_potds
@@ -384,15 +397,15 @@ class SyncService:
             elif metric == "best_rating":
                 curr_val = best_rating
 
-            if curr_val >= float(d.get("threshold") or 0):
+            if curr_val >= threshold:
                 unlocked = await self.repo.unlock_achievement(member_id, d["id"])
                 if unlocked:
                     await self.repo.create_notification(
                         {
                             "recipientId": member_id,
                             "type": "achievement",
-                            "title": f"Achievement Unlocked: {d['title']}",
-                            "message": d["description"],
+                            "title": f"Achievement Unlocked: {d.get('title') or d['id']}",
+                            "message": d.get("description") or "Milestone achieved!",
                             "link": "/achievements",
                         }
                     )

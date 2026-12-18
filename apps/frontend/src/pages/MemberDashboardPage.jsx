@@ -12,6 +12,7 @@ import { GlimpseCard } from '../components/GlimpseCard';
 import { PotdRevealControls } from '../components/PotdRevealControls';
 import { SyncButton } from '../components/SyncButton';
 import { hasSyncableProfile, linkedCpProfile } from '../services/linkedProfiles';
+import { safeHttpUrl } from '../utils/safeUrl';
 function formatNextContestCountdown(startIso, endIso, nowMs) {
     const startMs = Date.parse(startIso);
     const endMs = Date.parse(endIso);
@@ -40,11 +41,13 @@ export function MemberDashboardPage({ onNavigate, }) {
     const [unreadNotices, setUnreadNotices] = useState(0);
     const [nowMs, setNowMs] = useState(() => Date.now());
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(null);
     const [syncMessage, setSyncMessage] = useState(null);
     const [syncError, setSyncError] = useState(null);
     const loadDashboard = async () => {
         if (!user)
             return;
+        setLoadError(null);
         // Secondary data (contest calendar, notices) loads in the background so
         // the page renders as soon as the member's own profile is available.
         apiRequest('/analytics/contests/calendar')
@@ -52,8 +55,9 @@ export function MemberDashboardPage({ onNavigate, }) {
             .catch(() => setCalendarEvents([]));
         apiRequest('/notifications')
             .then((notifRes) => {
-            setNotices(notifRes.notifications ?? []);
-            setUnreadNotices(notifRes.unreadCount ?? 0);
+            const list = notifRes.notifications ?? [];
+            setNotices(list);
+            setUnreadNotices(list.filter((n) => !n.read).length);
         })
             .catch(() => { });
         if (isMentor) {
@@ -61,30 +65,45 @@ export function MemberDashboardPage({ onNavigate, }) {
                 .then((res) => setMenteeCount(res.mentors.find((m) => m.id === user.id)?.assignedCount ?? 0))
                 .catch(() => { });
         }
-        const [p, potd] = await Promise.all([
-            apiRequest(`/profiles/${user.id}`),
-            apiRequest('/potd/today'),
-        ]);
-        setProfileData(p);
-        setTodayPotd(potd);
+        try {
+            const [p, potd] = await Promise.all([
+                apiRequest(`/profiles/${user.id}`),
+                apiRequest('/potd/today'),
+            ]);
+            setProfileData(p);
+            setTodayPotd(potd);
+        }
+        catch (err) {
+            setLoadError(err instanceof Error ? err.message : 'Failed to load dashboard data.');
+        }
     };
     const handleMarkAllNoticesRead = async () => {
-        await apiRequest('/notifications/read-all', { method: 'POST' });
-        setNotices((prev) => prev.map((n) => ({ ...n, read: true })));
-        setUnreadNotices(0);
+        try {
+            await apiRequest('/notifications/read-all', { method: 'POST' });
+            setNotices((prev) => prev.map((n) => ({ ...n, read: true })));
+            setUnreadNotices(0);
+        }
+        catch {
+            // ignore transient error
+        }
     };
     const handleMarkNoticeRead = async (id) => {
-        await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
-        setNotices((prev) => {
-            const next = prev.map((n) => (n.id === id ? { ...n, read: true } : n));
-            setUnreadNotices(next.filter((n) => !n.read).length);
-            return next;
-        });
+        try {
+            await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
+            setNotices((prev) => {
+                const next = prev.map((n) => (n.id === id ? { ...n, read: true } : n));
+                setUnreadNotices(next.filter((n) => !n.read).length);
+                return next;
+            });
+        }
+        catch {
+            // ignore transient error
+        }
     };
     useEffect(() => {
         if (!user)
             return;
-        loadDashboard().finally(() => setLoading(false));
+        void loadDashboard().finally(() => setLoading(false));
     }, [user]);
     // A handle linked on My Profiles with no matching stats (just added or
     // changed) is synced automatically, once per handle set per browser session.
@@ -122,9 +141,17 @@ export function MemberDashboardPage({ onNavigate, }) {
         }, 5000);
         return () => window.clearTimeout(timer);
     }, [syncMessage, syncError]);
-    if (loading || !profileData) {
+    if (loading) {
         return (<div className="py-12 text-center text-sm text-[#637381]">
         Loading your ACM Ascent dashboard...
+      </div>);
+    }
+    if (!profileData) {
+        return (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-3 text-sm font-medium text-[#B71D18]">
+        {loadError || 'Unable to load your ACM Ascent dashboard.'}
+        <button type="button" onClick={() => { setLoading(true); void loadDashboard().finally(() => setLoading(false)); }} className="ml-3 underline">
+          Retry
+        </button>
       </div>);
     }
     // Only stats for the handles saved on My Profiles.
@@ -233,10 +260,10 @@ export function MemberDashboardPage({ onNavigate, }) {
               </p>
               <PotdRevealControls hints={todayPotd.potd.hints} topics={todayPotd.potd.topics}/>
               <div className="flex flex-wrap items-center gap-3 pt-2">
-                <a href={todayPotd.potd.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
-                  Open on {todayPotd.potd.platform}
-                  <ExternalLink className="h-3.5 w-3.5"/>
-                </a>
+                {safeHttpUrl(todayPotd.potd.url) && (<a href={safeHttpUrl(todayPotd.potd.url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8]">
+                    Open on {todayPotd.potd.platform}
+                    <ExternalLink className="h-3.5 w-3.5"/>
+                  </a>)}
                 <button onClick={() => onNavigate(isMentor ? 'potd-manage' : 'potd')} className="rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
                   {isMentor ? 'Review Submissions' : todayPotd.mySubmission
                 ? 'View / Update Submission'
@@ -272,9 +299,14 @@ export function MemberDashboardPage({ onNavigate, }) {
           {notices.length === 0 ? (<p className="text-sm text-[#919EAB]">
               No notices or announcements yet.
             </p>) : (<div className="max-h-[260px] space-y-2.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {notices.slice(0, 8).map((n) => (<div key={n.id} onClick={() => {
+              {notices.slice(0, 8).map((n) => (<div key={n.id} role={n.read ? undefined : 'button'} tabIndex={n.read ? undefined : 0} onClick={() => {
                     if (!n.read)
                         void handleMarkNoticeRead(n.id);
+                }} onKeyDown={(e) => {
+                    if (!n.read && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        void handleMarkNoticeRead(n.id);
+                    }
                 }} className={`rounded-xl border p-3.5 transition ${n.read
                     ? 'border-slate-200/80 bg-[#F9FAFB]'
                     : 'cursor-pointer border-[#006FEE]/30 bg-[#006FEE]/[0.06] hover:border-[#006FEE]/50'}`}>

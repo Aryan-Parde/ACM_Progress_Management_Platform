@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import math
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -53,7 +55,7 @@ def _resolve_assigned_mentor(date_str: str, rotation: Dict[str, Any]) -> Optiona
 @router.get("/rotation")
 async def get_rotation(
     days: int = Query(7, ge=1, le=30),
-    _auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(get_current_auth),
     state: AppState = Depends(get_state),
 ):
     rotation, mentors, history, rot_hist_res = await asyncio.gather(
@@ -62,21 +64,31 @@ async def get_rotation(
         state.repo.get_potd_history(),
         state.repo.storage.read_json("potds/rotation-history.json"),
     )
-    rotation_history = list(reversed(rot_hist_res.data)) if (rot_hist_res and rot_hist_res.data) else []
+    rotation_history = (
+        list(reversed(rot_hist_res.data))
+        if (auth.role != "member" and rot_hist_res and rot_hist_res.data)
+        else []
+    )
     mentor_map = {m["id"]: m["name"] for m in mentors}
     potd_by_date = {p["date"]: p for p in history}
     today_dt = _ist_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today_str = today_dt.strftime("%Y-%m-%d")
 
     schedule: List[Dict[str, Any]] = []
     for i in range(days):
         d = (today_dt + timedelta(days=i)).strftime("%Y-%m-%d")
         mentor_id = _resolve_assigned_mentor(d, rotation) or ""
+        potd_entry = potd_by_date.get(d)
+        if auth.role == "member" and potd_entry and (
+            d > today_str or potd_entry.get("status") != "published"
+        ):
+            potd_entry = None
         schedule.append(
             {
                 "date": d,
                 "mentorId": mentor_id,
                 "mentorName": mentor_map.get(mentor_id) or mentor_id or "Unassigned",
-                "potd": potd_by_date.get(d),
+                "potd": potd_entry,
             }
         )
 
@@ -200,10 +212,60 @@ async def auto_detect_potd(
             detail="Only active platform-linked accounts can auto-detect submissions",
         )
 
-    sync_result = await state.sync_service.sync_member(member_id)
+    cooldown_ms = 60_000.0
+    if auth.role == "member":
+        now_ms = time.time() * 1000.0
+        prev_ms = state.last_auto_detect_ms.get(member_id)
+        if state.redis_client and state.redis_client.enabled:
+            raw_prev = await state.redis_client.get(
+                state.redis_client.key("potd", "ad", member_id)
+            )
+            if raw_prev is not None:
+                try:
+                    prev_ms = float(raw_prev)
+                except ValueError:
+                    pass
+        if prev_ms is not None:
+            elapsed = now_ms - prev_ms
+            if elapsed < cooldown_ms:
+                retry_sec = max(1, math.ceil((cooldown_ms - max(0.0, elapsed)) / 1000.0))
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "error": f"Auto-detect cooldown active. Please wait {retry_sec}s before trying again.",
+                        "retryAfterSeconds": retry_sec,
+                    },
+                )
+        state.last_auto_detect_ms[member_id] = now_ms
+        if state.redis_client and state.redis_client.enabled:
+            await state.redis_client.set(
+                state.redis_client.key("potd", "ad", member_id),
+                str(now_ms),
+                ex=int(cooldown_ms / 1000),
+            )
+
+    try:
+        sync_result = await state.sync_service.sync_member(member_id)
+    except Exception:
+        if auth.role == "member":
+            state.last_auto_detect_ms.pop(member_id, None)
+            if state.redis_client and state.redis_client.enabled:
+                await state.redis_client.unlink(
+                    [state.redis_client.key("potd", "ad", member_id)]
+                )
+        raise
     profile = sync_result.get("profile") or await state.repo.get_cp_profile(member_id)
     if not profile:
-        return {"detected": [], "checkedPotds": 0, "syncResult": sync_result}
+        subs = await state.repo.get_member_submissions(member_id)
+        return {
+            "detected": [],
+            "alreadyVerified": [],
+            "alreadyPending": [],
+            "checkedPotds": 0,
+            "submissions": subs,
+            "syncWarnings": sync_result.get("errors") or [],
+            "syncResult": sync_result,
+        }
 
     result = await state.auto_detect.detect_for_member(
         member_id, profile, target_date
@@ -322,10 +384,14 @@ async def create_potd(
             raise HTTPException(
                 status_code=403, detail="Mentor POTD publishing is disabled by Core"
             )
-        if assigned_mentor_id and assigned_mentor_id != auth.user_id:
-            turn_name = next(
-                (m["name"] for m in mentors if m["id"] == assigned_mentor_id),
-                assigned_mentor_id,
+        if not assigned_mentor_id or assigned_mentor_id != auth.user_id:
+            turn_name = (
+                next(
+                    (m["name"] for m in mentors if m["id"] == assigned_mentor_id),
+                    assigned_mentor_id,
+                )
+                if assigned_mentor_id
+                else "another assigned mentor"
             )
             raise HTTPException(
                 status_code=403,
@@ -401,7 +467,20 @@ async def patch_potd(
         )
 
     patch_dict = patch.model_dump(exclude_none=True)
-    updated = {**existing, **patch_dict}
+    today = _ist_now().strftime("%Y-%m-%d")
+    if (
+        auth.role == "mentor"
+        and patch_dict.get("status") == "published"
+        and str(existing.get("date") or "") > today
+    ):
+        patch_dict["status"] = "scheduled"
+    updated = {
+        **existing,
+        **patch_dict,
+        "id": existing["id"],
+        "date": existing["date"],
+        "createdBy": existing.get("createdBy"),
+    }
     await state.repo.save_potd(updated)
     await state.leaderboard_service.invalidate()
     await state.audit.log(auth.user, "potd.update", "potd", existing["id"], patch_dict)
@@ -417,21 +496,35 @@ async def submit_potd(
     potd = await state.repo.get_potd_by_date(body.date)
     if not potd or potd.get("id") != body.potdId:
         raise HTTPException(status_code=404, detail="POTD not found for this date")
+    if potd.get("status") != "published":
+        raise HTTPException(
+            status_code=400, detail="Submissions are only accepted for published POTDs"
+        )
 
     now = datetime.now(timezone.utc)
     try:
-        dl_raw = potd["deadline"]
-        dl_dt = (
-            datetime.fromisoformat(dl_raw.replace("Z", "+00:00"))
-            if ("Z" in dl_raw or "+" in dl_raw)
-            else datetime.fromisoformat(f"{dl_raw}+05:30")
-        )
-        is_late = now.timestamp() > dl_dt.timestamp()
+        dl_raw = str(potd.get("deadline") or "")
+        if not dl_raw:
+            is_late = False
+        else:
+            import re as _re
+
+            has_tz = bool(_re.search(r"(Z|[+-]\d{2}:\d{2})$", dl_raw))
+            dl_dt = datetime.fromisoformat(
+                dl_raw.replace("Z", "+00:00") if has_tz else f"{dl_raw}+05:30"
+            )
+            is_late = now.timestamp() > dl_dt.timestamp()
     except ValueError:
         is_late = False
 
     member_id = auth.user_id
     existing = await state.repo.get_member_submissions(member_id)
+    prev = next((s for s in existing if s.get("potdId") == potd["id"]), None)
+    if prev and prev.get("status") in ("Verified", "Rejected"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot overwrite a {prev['status'].lower()} POTD submission",
+        )
     submission = {
         "id": f"sub-{uuid.uuid4().hex[:8]}",
         "potdId": potd["id"],
@@ -463,6 +556,10 @@ async def verify_submission(
     auth: AuthContext = Depends(require_roles("core", "mentor")),
     state: AppState = Depends(get_state),
 ):
+    if body.memberId == auth.user_id:
+        raise HTTPException(
+            status_code=403, detail="You cannot verify your own POTD submission"
+        )
     member = await state.repo.get_member_by_id(body.memberId)
     if not member and auth.role == "core":
         member = await state.repo.get_user_by_id(body.memberId)
@@ -523,6 +620,11 @@ async def add_potd_feedback(
     auth: AuthContext = Depends(require_roles("core", "mentor")),
     state: AppState = Depends(get_state),
 ):
+    if body.memberId == auth.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="You cannot leave feedback on your own POTD submission",
+        )
     member = await state.repo.get_member_by_id(body.memberId)
     if not member and auth.role == "core":
         member = await state.repo.get_user_by_id(body.memberId)
@@ -599,7 +701,10 @@ async def potd_analytics(
     ]
     verified = sum(1 for r in rows if is_submission_verified(r))
     pending = sum(
-        1 for r in rows if r["status"] in ("Submitted", "Submitted Manually", "Late")
+        1
+        for r in rows
+        if not is_submission_verified(r)
+        and r["status"] in ("Submitted", "Submitted Manually", "Late")
     )
     completed = sum(
         1 for r in rows if r["status"] not in ("Not Started", "Rejected")

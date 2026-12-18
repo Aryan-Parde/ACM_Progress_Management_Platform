@@ -240,6 +240,10 @@ class AuthStore(BaseAuthStore):
         self.file_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.file_path.with_name(f"{self.file_path.name}.{uuid.uuid4().hex}.tmp")
         tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
         tmp.replace(self.file_path)
 
     async def has_any_credentials(self) -> bool:
@@ -407,8 +411,8 @@ class AuthStore(BaseAuthStore):
             revoked = data.setdefault("revokedTokens", [])
             if jti not in revoked:
                 revoked.append(jti)
-                if len(revoked) > 500:
-                    data["revokedTokens"] = revoked[-500:]
+                if len(revoked) > 5000:
+                    data["revokedTokens"] = revoked[-5000:]
                 self._save(data)
 
         await self.write_queue.enqueue("auth-store", _task)
@@ -487,7 +491,7 @@ class SqlAlchemyAuthStore(BaseAuthStore):
                         session.execute(
                             select(RevokedTokenRow.jti)
                             .order_by(RevokedTokenRow.revoked_at.desc())
-                            .limit(500)
+                            .limit(5000)
                         )
                         .scalars()
                         .all()
@@ -714,11 +718,11 @@ class SqlAlchemyAuthStore(BaseAuthStore):
                         )
                     elif session.get(RevokedTokenRow, jti) is None:
                         session.add(RevokedTokenRow(jti=jti, revoked_at=now))
-                    # Prune oldest beyond 500
+                    # Prune oldest beyond 5000
                     keep_sub = (
                         select(RevokedTokenRow.jti)
                         .order_by(RevokedTokenRow.revoked_at.desc())
-                        .limit(500)
+                        .limit(5000)
                     )
                     session.execute(
                         delete(RevokedTokenRow).where(
@@ -745,11 +749,16 @@ def create_auth_store(
     return AuthStore(config.auth_store_dir, config.jwt_secret)
 
 
-async def ensure_seed_auth_credentials(repo: Any, auth_store: BaseAuthStore) -> None:
+async def ensure_seed_auth_credentials(
+    repo: Any, auth_store: BaseAuthStore, *, node_env: str = "development"
+) -> None:
     if isinstance(auth_store, SqlAlchemyAuthStore) and await auth_store.has_any_credentials():
         return
+    if node_env.lower() == "production" and os.getenv("ALLOW_DEFAULT_SEED", "").lower() != "true":
+        return
     users = await repo.get_all_users()
-    default_hash = hash_password("CodeHub@123")
+    seed_password = os.getenv("BOOTSTRAP_SEED_PASSWORD") or "CodeHub@123"
+    default_hash = hash_password(seed_password)
     now = _utc_now_iso()
     scrypt_supported = hasattr(hashlib, "scrypt")
     for user in users:

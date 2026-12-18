@@ -21,9 +21,11 @@ export function MentorDashboardPage({ view = 'overview', }) {
     const [menteeActivityView, setMenteeActivityView] = useState('coding');
     const [menteeAnalytics, setMenteeAnalytics] = useState(null);
     const [noticeComposerOpen, setNoticeComposerOpen] = useState(false);
+    const [noticeRecipientId, setNoticeRecipientId] = useState('');
     const [noticeTitle, setNoticeTitle] = useState('');
     const [noticeMessage, setNoticeMessage] = useState('');
     const [notice, setNotice] = useState(null);
+    const [errorBanner, setErrorBanner] = useState(null);
     const [pendingProfileRequests, setPendingProfileRequests] = useState([]);
     const [syncProgress, setSyncProgress] = useState(null);
     const autoSynced = useRef(new Set());
@@ -33,28 +35,46 @@ export function MentorDashboardPage({ view = 'overview', }) {
     const loadGroup = async () => {
         if (!user)
             return;
-        const [res, reqRes] = await Promise.all([
-            apiRequest(`/analytics/mentor/${user.id}`),
-            apiRequest('/profiles/change-requests').catch(() => ({ pendingApprovals: [] })),
-        ]);
-        setData(res);
-        setPendingProfileRequests(reqRes.pendingApprovals ?? []);
-        if (!selectedMemberId && res.memberSummaries[0]) {
-            setSelectedMemberId(res.memberSummaries[0].memberId);
+        try {
+            const [res, reqRes] = await Promise.all([
+                apiRequest(`/analytics/mentor/${user.id}`),
+                apiRequest('/profiles/change-requests').catch(() => ({ pendingApprovals: [] })),
+            ]);
+            setErrorBanner(null);
+            setData(res);
+            setPendingProfileRequests(reqRes.pendingApprovals ?? []);
+            if (!selectedRef.current && res.memberSummaries[0]) {
+                setSelectedMemberId(res.memberSummaries[0].memberId);
+            }
+            if (!noticeRecipientId && res.memberSummaries[0]) {
+                setNoticeRecipientId(res.memberSummaries[0].memberId);
+            }
+        }
+        catch (err) {
+            setErrorBanner(err instanceof Error ? err.message : 'Failed to load mentor analytics');
         }
     };
     const loadMentee = async (memberId) => {
         if (!memberId)
             return;
-        const res = await apiRequest(`/analytics/member/${memberId}`);
-        // Ignore a slow response for a mentee who is no longer selected.
-        if (selectedRef.current === memberId)
-            setMenteeAnalytics(res);
+        try {
+            const res = await apiRequest(`/analytics/member/${memberId}`);
+            // Ignore a slow response for a mentee who is no longer selected.
+            if (selectedRef.current === memberId)
+                setMenteeAnalytics(res);
+        }
+        catch (err) {
+            if (selectedRef.current === memberId) {
+                setMenteeAnalytics(null);
+                setErrorBanner(err instanceof Error ? err.message : 'Failed to load mentee analytics');
+            }
+        }
     };
     useEffect(() => {
         void loadGroup();
     }, [user?.id]);
     useEffect(() => {
+        setMenteeAnalytics(null);
         if (isMenteeView && selectedMemberId) {
             void loadMentee(selectedMemberId);
         }
@@ -78,7 +98,7 @@ export function MentorDashboardPage({ view = 'overview', }) {
                 try {
                     const res = await apiRequest(`/profiles/${m.memberId}/sync`, { method: 'POST' });
                     // A platform can also report its failure in the saved stats.
-                    const platformFailed = ['leetcode', 'codeforces', 'codechef']
+                    const platformFailed = ['leetcode', 'codeforces', 'codechef', 'github']
                         .some((key) => res.profile?.[key]?.syncStatus === 'error');
                     if (!res.success || platformFailed)
                         failed.push(m.name);
@@ -114,36 +134,54 @@ export function MentorDashboardPage({ view = 'overview', }) {
     const selectedMentee = data?.memberSummaries.find((m) => m.memberId === selectedMemberId);
     const handlePostNotice = async (e) => {
         e.preventDefault();
-        if (isMenteeView && !selectedMentee)
+        setErrorBanner(null);
+        const target = isMenteeView
+            ? selectedMentee
+            : data?.memberSummaries.find((m) => m.memberId === noticeRecipientId);
+        if (!target) {
+            setErrorBanner('Select an assigned mentee to send a message.');
             return;
-        const recipientId = isMenteeView ? selectedMentee.memberId : 'all';
-        await apiRequest('/notifications/announce', {
-            method: 'POST',
-            body: JSON.stringify({
-                title: noticeTitle,
-                message: noticeMessage,
-                recipientId,
-            }),
-        });
-        setNoticeTitle('');
-        setNoticeMessage('');
-        setNoticeComposerOpen(false);
-        setNotice(isMenteeView ? `Notice sent to ${selectedMentee.name}.` : 'Notice posted to all members.');
+        }
+        try {
+            await apiRequest('/notifications/announce', {
+                method: 'POST',
+                body: JSON.stringify({
+                    title: noticeTitle,
+                    message: noticeMessage,
+                    recipientId: target.memberId,
+                }),
+            });
+            setNoticeTitle('');
+            setNoticeMessage('');
+            setNoticeComposerOpen(false);
+            setNotice(`Message sent to ${target.name}.`);
+        }
+        catch (err) {
+            setErrorBanner(err instanceof Error ? err.message : 'Failed to send message');
+        }
     };
     const handleExportCsv = async () => {
         if (!user)
             return;
-        const csv = await apiRequest(`/analytics/mentor/${user.id}/report?format=csv`);
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `mentor-${user.id}-group-report.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
+        try {
+            setErrorBanner(null);
+            const csv = await apiRequest(`/analytics/mentor/${user.id}/report?format=csv`);
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `mentor-${user.id}-group-report.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        catch (err) {
+            setErrorBanner(err instanceof Error ? err.message : 'Failed to export group CSV');
+        }
     };
     if (!data) {
-        return (<div className="py-12 text-center text-sm text-[#637381]">
+        return errorBanner ? (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-3 text-sm font-medium text-[#B71D18]">
+          {errorBanner}
+        </div>) : (<div className="py-12 text-center text-sm text-[#637381]">
         Loading mentor analytics...
       </div>);
     }
@@ -185,9 +223,9 @@ export function MentorDashboardPage({ view = 'overview', }) {
             </p>)}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setNoticeComposerOpen((v) => !v)} disabled={isMenteeView && !selectedMentee} className="inline-flex items-center gap-2 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="button" onClick={() => setNoticeComposerOpen((v) => !v)} disabled={isMenteeView ? !selectedMentee : data.memberSummaries.length === 0} className="inline-flex items-center gap-2 rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:cursor-not-allowed disabled:opacity-50">
             <Megaphone className="h-3.5 w-3.5"/>
-            {isMenteeView ? 'Message Mentee' : 'Post Notice'}
+            Message Mentee
           </button>
           <button type="button" onClick={() => void syncMentees(syncable)} disabled={!!syncProgress || syncable.length === 0} title={syncable.length === 0 ? 'No mentee has linked LeetCode, Codeforces or CodeChef yet' : undefined} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C252E] transition hover:bg-[#F4F6F8] disabled:cursor-not-allowed disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 text-[#006FEE] ${syncProgress ? 'animate-spin' : ''}`}/>
@@ -208,15 +246,19 @@ export function MentorDashboardPage({ view = 'overview', }) {
               <div className="flex items-center gap-2">
                 <Megaphone className="h-4 w-4 text-[#FFAB00]"/>
                 <h2 className="text-sm font-semibold text-[#1C252E]">
-                  {isMenteeView ? 'Message Mentee' : 'Publish Notice'}
+                  Message Mentee
                 </h2>
               </div>
-              <span className="text-xs text-[#637381]">
-                To:{' '}
-                <span className="font-semibold text-[#1C252E]">
-                  {isMenteeView ? selectedMentee?.name : 'All Members'}
-                </span>
-              </span>
+              {isMenteeView ? (<span className="text-xs text-[#637381]">
+                  To:{' '}
+                  <span className="font-semibold text-[#1C252E]">
+                    {selectedMentee?.name}
+                  </span>
+                </span>) : (<select aria-label="Select mentee recipient" value={noticeRecipientId} onChange={(e) => setNoticeRecipientId(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
+                  {data.memberSummaries.map((m) => (<option key={m.memberId} value={m.memberId}>
+                      {m.name}
+                    </option>))}
+                </select>)}
             </div>
             <input required value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder="Notice title..." className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
             <textarea required rows={2} value={noticeMessage} onChange={(e) => setNoticeMessage(e.target.value)} placeholder="Write announcement or notice details..." className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
@@ -231,6 +273,9 @@ export function MentorDashboardPage({ view = 'overview', }) {
           </form>
         </GlimpseCard>)}
 
+      {errorBanner && (<div className="rounded-xl border border-[#FF5630]/25 bg-[#FF5630]/10 px-4 py-2.5 text-sm font-medium text-[#B71D18]">
+          {errorBanner}
+        </div>)}
       {notice && (<div className="rounded-xl border border-[#006FEE]/25 bg-[#006FEE]/10 px-4 py-2.5 text-sm font-medium text-[#0052CC]">
           {notice}
         </div>)}
@@ -238,9 +283,9 @@ export function MentorDashboardPage({ view = 'overview', }) {
       {isMenteeView && <ProfileChangeRequestsPanel title="Member Profile Change Requests" subtitle="Members require your permission before their CP handles are updated." requests={pendingProfileRequests} onReviewed={async (msg) => {
             setNotice(msg);
             await loadGroup();
-            if (selectedMemberId)
-                await loadMentee(selectedMemberId);
-        }} onError={(errMsg) => setNotice(errMsg)}/>}
+            if (selectedRef.current)
+                await loadMentee(selectedRef.current);
+        }} onError={(errMsg) => setErrorBanner(errMsg)}/>}
 
       {!isMenteeView && (<>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -370,9 +415,7 @@ export function MentorDashboardPage({ view = 'overview', }) {
               </div>
               <div className="rounded-lg border border-slate-200/80 bg-[#F9FAFB] px-3 py-2">
                 <span className="font-semibold text-[#0052CC]">CC:</span>{' '}
-                {menteeCp.codechef?.rating ??
-                menteeCp.codechef?.highestRating ??
-                '—'}{' '}
+                {menteeCp.codechef?.rating ?? '—'}{' '}
                 ({menteeCp.codechef?.solvedCount ?? 0} solved)
               </div>
             </div>

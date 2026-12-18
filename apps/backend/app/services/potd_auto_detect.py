@@ -21,15 +21,19 @@ def _utc_now_iso() -> str:
 
 
 def extract_leetcode_slug(url: str) -> Optional[str]:
-    m = re.search(r"leetcode\.com/problems/([^/?#]+)", url, re.I)
+    m = re.search(r"^https?://(?:www\.)?leetcode\.com/problems/([^/?#]+)", url, re.I)
     return m.group(1).lower() if m else None
 
 
 def extract_codeforces_key(url: str) -> Optional[Tuple[int, str]]:
     m = re.search(
-        r"codeforces\.com/problemset/problem/(\d+)/([A-Za-z0-9]+)", url, re.I
+        r"^https?://(?:www\.)?codeforces\.com/problemset/problem/(\d+)/([A-Za-z0-9]+)",
+        url,
+        re.I,
     ) or re.search(
-        r"codeforces\.com/(?:contest|gym)/(\d+)/problem/([A-Za-z0-9]+)", url, re.I
+        r"^https?://(?:www\.)?codeforces\.com/(?:contest|gym)/(\d+)/problem/([A-Za-z0-9]+)",
+        url,
+        re.I,
     )
     if not m:
         return None
@@ -37,7 +41,11 @@ def extract_codeforces_key(url: str) -> Optional[Tuple[int, str]]:
 
 
 def extract_codechef_code(url: str) -> Optional[str]:
-    m = re.search(r"codechef\.com/(?:[^/]+/)?problems/([A-Z0-9_]+)", url, re.I)
+    m = re.search(
+        r"^https?://(?:www\.)?codechef\.com/(?:[^/]+/)?problems/([A-Z0-9_]+)",
+        url,
+        re.I,
+    )
     return m.group(1).upper() if m else None
 
 
@@ -186,7 +194,7 @@ class PotdAutoDetectService:
             p
             for p in potd_history
             if (
-                p.get("date") == target_date and p.get("status") != "scheduled"
+                p.get("date") == target_date and p.get("status") == "published"
                 if target_date
                 else p.get("status") == "published"
                 and min_window_date <= str(p.get("date", "")) <= today_str
@@ -203,10 +211,14 @@ class PotdAutoDetectService:
 
         for potd in candidates:
             prev = sub_by_potd.get(potd["id"])
-            if prev and prev.get("status") == "Verified":
-                already_verified.append(prev)
+            if prev and prev.get("status") in ("Verified", "Rejected"):
+                if prev.get("status") == "Verified":
+                    already_verified.append(prev)
                 continue
             if prev and prev.get("autoDetected") and prev.get("status") == "Submitted":
+                if prev.get("isLate"):
+                    already_pending.append(prev)
+                    continue
                 upgraded = {
                     **prev,
                     "status": "Verified",
@@ -225,7 +237,6 @@ class PotdAutoDetectService:
                 and prev.get("status") == "Late"
                 and prev.get("autoDetected")
                 and prev.get("submissionId")
-                and prev.get("detectedPlatform") == potd.get("platform")
             ):
                 already_pending.append(prev)
                 continue

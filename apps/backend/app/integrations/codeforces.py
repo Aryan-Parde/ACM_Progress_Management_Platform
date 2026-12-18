@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
@@ -10,6 +11,20 @@ import httpx
 from .live_fetch import LIVE_FETCH_OFF_MSG
 
 from .solved_history import merge_solved_history
+
+_CF_HANDLE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+def _is_valid_cf_handle(handle: str) -> bool:
+    h = (handle or "").strip()
+    return bool(h and h != "." and ".." not in h and _CF_HANDLE_RE.fullmatch(h))
+
+
+def _safe_json(res: httpx.Response) -> Any:
+    try:
+        return res.json()
+    except Exception:
+        return None
 
 
 def _utc_now_iso() -> str:
@@ -56,29 +71,63 @@ class CodeforcesClient:
                 "contests": [],
             }
 
-        enc = quote(handle, safe="")
+        cleaned_handle = (handle or "").strip()
+        if not _is_valid_cf_handle(cleaned_handle):
+            raise RuntimeError(f'Invalid Codeforces handle "{handle}"')
+
+        enc = quote(cleaned_handle, safe="")
         async with httpx.AsyncClient(timeout=10.0) as client:
-            info_res, rating_res, status_res = await asyncio.gather(
-                client.get(f"{self.base_url}/user.info?handles={enc}"),
-                client.get(f"{self.base_url}/user.rating?handle={enc}"),
-                client.get(f"{self.base_url}/user.status?handle={enc}&from=1&count=1000"),
-            )
+            # Query sequentially with small gaps so Codeforces does not self-rate-limit (429/503).
+            info_res = await client.get(f"{self.base_url}/user.info?handles={enc}")
+            if info_res.status_code >= 400:
+                if info_res.status_code == 400:
+                    # Codeforces answers 400 (FAILED: handle not found) for unknown handles.
+                    raise RuntimeError(f'Codeforces handle "{cleaned_handle}" not found')
+                raise RuntimeError(f"Codeforces user.info HTTP {info_res.status_code}")
+            if info_res.status_code != 200:
+                raise RuntimeError(f"Codeforces user.info HTTP {info_res.status_code}")
 
-        if info_res.status_code >= 400:
-            if info_res.status_code == 400:
-                # Codeforces answers 400 (FAILED: handle not found) for unknown handles.
-                raise RuntimeError(f'Codeforces handle "{handle}" not found')
-            raise RuntimeError(f"Codeforces user.info HTTP {info_res.status_code}")
+            info_json = _safe_json(info_res)
+            if not isinstance(info_json, dict) or info_json.get("status") != "OK":
+                comment = (info_json or {}).get("comment") if isinstance(info_json, dict) else "invalid response"
+                raise RuntimeError(f'Codeforces user.info failed for "{cleaned_handle}": {comment}')
+            users = info_json.get("result") or []
+            if not users:
+                raise RuntimeError(f'Codeforces handle "{cleaned_handle}" not found')
+            user = users[0]
 
-        info_json = info_res.json()
-        users = info_json.get("result") or []
-        if not users:
-            raise RuntimeError(f'Codeforces handle "{handle}" not found')
-        user = users[0]
+            await asyncio.sleep(0.25)
+            rating_res = await client.get(f"{self.base_url}/user.rating?handle={enc}")
+            if rating_res.status_code != 200:
+                raise RuntimeError(f"Codeforces user.rating HTTP {rating_res.status_code}")
+            rating_json = _safe_json(rating_res)
+            if not isinstance(rating_json, dict) or rating_json.get("status") != "OK":
+                comment = (rating_json or {}).get("comment") if isinstance(rating_json, dict) else "invalid response"
+                raise RuntimeError(f'Codeforces user.rating failed for "{cleaned_handle}": {comment}')
+            rating_rows = rating_json.get("result") or []
 
-        submissions = (
-            (status_res.json().get("result") or []) if status_res.status_code < 400 else []
-        )
+            submissions: List[Dict[str, Any]] = []
+            page_size = 1000
+            max_pages = 5
+            truncated = False
+            for page in range(max_pages):
+                await asyncio.sleep(0.25)
+                offset = page * page_size + 1
+                status_res = await client.get(
+                    f"{self.base_url}/user.status?handle={enc}&from={offset}&count={page_size}"
+                )
+                if status_res.status_code != 200:
+                    raise RuntimeError(f"Codeforces user.status HTTP {status_res.status_code}")
+                status_json = _safe_json(status_res)
+                if not isinstance(status_json, dict) or status_json.get("status") != "OK":
+                    comment = (status_json or {}).get("comment") if isinstance(status_json, dict) else "invalid response"
+                    raise RuntimeError(f'Codeforces user.status failed for "{cleaned_handle}": {comment}')
+                batch = status_json.get("result") or []
+                submissions.extend(batch)
+                if len(batch) < page_size:
+                    break
+                if page == max_pages - 1:
+                    truncated = True
 
         solved_keys = set()
         topics: Dict[str, int] = {}
@@ -120,9 +169,12 @@ class CodeforcesClient:
                             ),
                         }
                     )
-                key = f"{problem.get('contestId') or 'x'}-{problem.get('index', '')}"
+                key = f"{cid or 'x'}-{problem.get('index', '')}"
                 if cid and ts:
-                    section = "gym" if int(cid) >= 100000 else "contest"
+                    try:
+                        section = "gym" if int(cid) >= 100000 else "contest"
+                    except (TypeError, ValueError):
+                        section = "contest"
                     solved_entries.append(
                         {
                             "id": key,
@@ -143,9 +195,6 @@ class CodeforcesClient:
                         bucket = str(problem["rating"])
                         rating_dist[bucket] = rating_dist.get(bucket, 0) + 1
 
-        rating_rows = (
-            (rating_res.json().get("result") or []) if rating_res.status_code < 400 else []
-        )
         contests: List[Dict[str, Any]] = [
             {
                 "id": f"cf-{member_id}-{c['contestId']}",
@@ -172,7 +221,11 @@ class CodeforcesClient:
                 if not earliest_fetched or d < earliest_fetched:
                     submission_calendar[d] = int(cnt)
         for d, cnt in fresh_calendar.items():
-            submission_calendar[d] = cnt
+            if truncated and earliest_fetched and d == earliest_fetched:
+                old_cnt = int((ex.get("submissionCalendar") or {}).get(d) or 0)
+                submission_calendar[d] = max(old_cnt, cnt)
+            else:
+                submission_calendar[d] = cnt
 
         return {
             "stats": {
@@ -210,9 +263,13 @@ class CodeforcesClient:
         handle_to_members: Dict[str, List[str]] = {}
         unique_handles: List[str] = []
         seen_lower = set()
+        errors: List[str] = []
         for mid, raw_handle in handles_by_member.items():
             cleaned = (raw_handle or "").strip()
             if not cleaned:
+                continue
+            if not _is_valid_cf_handle(cleaned):
+                errors.append(f'Codeforces: skipped invalid handle "{cleaned}"')
                 continue
             key = cleaned.lower()
             handle_to_members.setdefault(key, []).append(mid)
@@ -221,10 +278,37 @@ class CodeforcesClient:
                 unique_handles.append(cleaned)
 
         if not unique_handles:
-            return {"contests": [], "errors": []}
+            return {"contests": [], "errors": errors}
 
-        errors: List[str] = []
         target_cids: List[int] = []
+        contest_start_dates: Dict[int, str] = {}
+
+        async def _fetch_standings_chunk(
+            client: httpx.AsyncClient, cid: int, handles: List[str]
+        ) -> List[Dict[str, Any]]:
+            if not handles:
+                return []
+            joined = ";".join(handles)
+            try:
+                res = await client.get(
+                    f"{self.base_url}/contest.standings?contestId={cid}"
+                    f"&handles={quote(joined, safe=';')}&showUnofficial=false"
+                )
+            except Exception as err:
+                if len(handles) == 1:
+                    errors.append(f"Codeforces: standings error for {handles[0]} ({type(err).__name__})")
+                    return []
+                return []
+            if res.status_code == 200:
+                payload = _safe_json(res)
+                if isinstance(payload, dict) and payload.get("status") == "OK":
+                    return [payload]
+            if res.status_code == 400 and len(handles) > 1:
+                mid_idx = len(handles) // 2
+                left = await _fetch_standings_chunk(client, cid, handles[:mid_idx])
+                right = await _fetch_standings_chunk(client, cid, handles[mid_idx:])
+                return left + right
+            return []
 
         async with httpx.AsyncClient(timeout=12.0) as client:
             if contest_id:
@@ -233,16 +317,22 @@ class CodeforcesClient:
                 except ValueError:
                     return {
                         "contests": [],
-                        "errors": [f'Codeforces: invalid contest ID "{contest_id}"'],
+                        "errors": errors + [f'Codeforces: invalid contest ID "{contest_id}"'],
                     }
             elif date_str:
                 list_res = await client.get(f"{self.base_url}/contest.list?gym=false")
-                if list_res.status_code >= 400:
+                if list_res.status_code != 200:
                     return {
                         "contests": [],
-                        "errors": [f"Codeforces contest.list HTTP {list_res.status_code}"],
+                        "errors": errors + [f"Codeforces contest.list HTTP {list_res.status_code}"],
                     }
-                rows = (list_res.json().get("result") or [])
+                list_payload = _safe_json(list_res)
+                if not isinstance(list_payload, dict) or list_payload.get("status") != "OK":
+                    return {
+                        "contests": [],
+                        "errors": errors + ["Codeforces contest.list failed"],
+                    }
+                rows = list_payload.get("result") or []
                 for c in rows:
                     if c.get("phase") != "FINISHED":
                         continue
@@ -253,47 +343,41 @@ class CodeforcesClient:
                     start_d = datetime.fromtimestamp(start_ts, tz=timezone.utc).strftime("%Y-%m-%d")
                     end_d = datetime.fromtimestamp(end_ts, tz=timezone.utc).strftime("%Y-%m-%d")
                     if date_str in (start_d, end_d):
-                        target_cids.append(int(c["id"]))
+                        cid_int = int(c["id"])
+                        target_cids.append(cid_int)
+                        contest_start_dates[cid_int] = start_d
                         if len(target_cids) >= 5:
                             break
             else:
-                return {"contests": [], "errors": []}
+                return {"contests": [], "errors": errors}
 
             if not target_cids:
-                return {"contests": [], "errors": []}
+                return {"contests": [], "errors": errors}
 
             all_records: List[Dict[str, Any]] = []
             for cid in target_cids:
                 handle_chunks = [
-                    ";".join(unique_handles[i : i + 100])
+                    unique_handles[i : i + 100]
                     for i in range(0, len(unique_handles), 100)
                 ]
-                rating_coro = client.get(f"{self.base_url}/contest.ratingChanges?contestId={cid}")
-                standings_coros = [
-                    client.get(
-                        f"{self.base_url}/contest.standings?contestId={cid}"
-                        f"&handles={quote(chunk, safe=';')}&showUnofficial=false"
+                try:
+                    rating_res: Any = await client.get(
+                        f"{self.base_url}/contest.ratingChanges?contestId={cid}"
                     )
-                    for chunk in handle_chunks
-                ]
-                responses = await asyncio.gather(
-                    rating_coro, *standings_coros, return_exceptions=True
-                )
-                rating_res = responses[0]
-                standings_responses = responses[1:]
+                except Exception as err:
+                    rating_res = err
+                standings_payloads: List[Dict[str, Any]] = []
+                for chunk in handle_chunks:
+                    standings_payloads.extend(
+                        await _fetch_standings_chunk(client, cid, chunk)
+                    )
 
                 standings_by_handle: Dict[str, Dict[str, Any]] = {}
                 contest_name = f"Codeforces Contest #{cid}"
-                contest_date = date_str or _utc_now_iso()[:10]
-                standings_ok = False
+                contest_date = contest_start_dates.get(cid) or date_str or _utc_now_iso()[:10]
+                standings_ok = bool(standings_payloads)
 
-                for st_res in standings_responses:
-                    if isinstance(st_res, Exception) or st_res.status_code >= 400:
-                        continue
-                    payload = st_res.json()
-                    if payload.get("status") != "OK":
-                        continue
-                    standings_ok = True
+                for payload in standings_payloads:
                     result = payload.get("result") or {}
                     c_meta = result.get("contest") or {}
                     if c_meta.get("name"):
@@ -303,11 +387,13 @@ class CodeforcesClient:
                             c_meta["startTimeSeconds"], tz=timezone.utc
                         ).strftime("%Y-%m-%d")
                     for row in result.get("rows") or []:
-                        solved = sum(
-                            1
-                            for pr in (row.get("problemResults") or [])
-                            if float(pr.get("points") or 0) > 0
-                        )
+                        solved = 0
+                        for pr in row.get("problemResults") or []:
+                            try:
+                                if float(pr.get("points") or 0) > 0:
+                                    solved += 1
+                            except (TypeError, ValueError):
+                                continue
                         rank = row.get("rank")
                         for p_member in (row.get("party") or {}).get("members") or []:
                             h_lower = (p_member.get("handle") or "").lower()
@@ -318,25 +404,20 @@ class CodeforcesClient:
                                 }
 
                 rating_by_handle: Dict[str, Dict[str, Any]] = {}
-                if not isinstance(rating_res, Exception) and rating_res.status_code < 400:
-                    r_payload = rating_res.json()
-                    if r_payload.get("status") == "OK":
+                if not isinstance(rating_res, Exception) and rating_res.status_code == 200:
+                    r_payload = _safe_json(rating_res)
+                    if isinstance(r_payload, dict) and r_payload.get("status") == "OK":
                         for r in r_payload.get("result") or []:
                             h_lower = (r.get("handle") or "").lower()
                             if r.get("contestName"):
                                 contest_name = r["contestName"]
                             if h_lower in handle_to_members:
-                                r_date = contest_date
-                                if isinstance(r.get("ratingUpdateTimeSeconds"), (int, float)):
-                                    r_date = datetime.fromtimestamp(
-                                        r["ratingUpdateTimeSeconds"], tz=timezone.utc
-                                    ).strftime("%Y-%m-%d")
                                 rating_by_handle[h_lower] = {
                                     "rank": r.get("rank"),
                                     "ratingBefore": r.get("oldRating"),
                                     "ratingAfter": r.get("newRating"),
                                     "ratingDelta": r["newRating"] - r["oldRating"],
-                                    "date": r_date,
+                                    "date": contest_date,
                                 }
 
                 if not standings_ok and not rating_by_handle:

@@ -41,6 +41,7 @@ class AppState:
     contest_calendar: ContestCalendarService
     redis_client: Optional[BaseRedisClient] = None
     last_manual_sync_ms: Dict[str, float] = field(default_factory=dict)
+    last_auto_detect_ms: Dict[str, float] = field(default_factory=dict)
 
 
 def get_state(request: Request) -> AppState:
