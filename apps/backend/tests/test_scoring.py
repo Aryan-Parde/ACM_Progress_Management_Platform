@@ -4,7 +4,11 @@ from datetime import datetime, timedelta, timezone
 import unittest
 
 from app.scoring import compute_club_scores
-from app.services.leaderboard_service import LeaderboardService, _compute_overall_streak
+from app.services.leaderboard_service import (
+    LeaderboardService,
+    _compute_overall_streak,
+    _compute_potd_streak,
+)
 
 
 class _FakeRepo:
@@ -228,3 +232,30 @@ class TestLeaderboardPlatformSort(unittest.IsolatedAsyncioTestCase):
             [],
         )
         self.assertEqual(streak, 3)
+
+    def test_potd_streak_uses_ist_date_and_ignores_unsolved_today(self) -> None:
+        ist_now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+        today_ist = ist_now.strftime("%Y-%m-%d")
+        yesterday_ist = (ist_now - timedelta(days=1)).strftime("%Y-%m-%d")
+        day_before_ist = (ist_now - timedelta(days=2)).strftime("%Y-%m-%d")
+        tomorrow_ist = (ist_now + timedelta(days=1)).strftime("%Y-%m-%d")
+
+        history = [
+            {"id": "POTD-TOM", "date": tomorrow_ist, "status": "published"},
+            {"id": "POTD-TOD", "date": today_ist, "status": "published"},
+            {"id": "POTD-YES", "date": yesterday_ist, "status": "published"},
+            {"id": "POTD-PRE", "date": day_before_ist, "status": "published"},
+        ]
+        # Before today's POTD is verified, yesterday + day before give a 2-day streak
+        before_subs = [
+            {"potdId": "POTD-YES", "date": yesterday_ist, "status": "Verified"},
+            {"potdId": "POTD-PRE", "date": day_before_ist, "status": "Verified"},
+        ]
+        self.assertEqual(_compute_potd_streak(before_subs, history), 2)
+
+        # Once today's POTD is verified, streak increments to 3
+        after_subs = [
+            {"potdId": "POTD-TOD", "date": today_ist, "status": "Verified"},
+            *before_subs,
+        ]
+        self.assertEqual(_compute_potd_streak(after_subs, history), 3)

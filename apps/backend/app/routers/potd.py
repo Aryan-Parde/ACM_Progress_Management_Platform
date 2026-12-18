@@ -154,6 +154,7 @@ async def get_today_potd(
     if potd and potd.get("status") == "scheduled":
         potd = {**potd, "status": "published"}
         await state.repo.save_potd(potd)
+        await state.leaderboard_service.invalidate()
 
     if (not potd or potd.get("status") != "published") and ist_now.hour < 3:
         yesterday = (ist_now - timedelta(days=1)).strftime("%Y-%m-%d")
@@ -206,6 +207,8 @@ async def auto_detect_potd(
     result = await state.auto_detect.detect_for_member(
         member_id, profile, target_date
     )
+    if result["detected"]:
+        await state.leaderboard_service.invalidate()
     subs = await state.repo.get_member_submissions(member_id)
     newly_ids = set(sync_result.get("autoDetectedPotds") or [])
     newly_from_sync = [s for s in subs if s.get("potdId") in newly_ids]
@@ -359,6 +362,7 @@ async def create_potd(
     await state.repo.save_potd(potd)
 
     if potd["status"] == "published":
+        await state.leaderboard_service.invalidate()
         await state.repo.create_notification(
             {
                 "recipientId": "all",
@@ -398,6 +402,7 @@ async def patch_potd(
     patch_dict = patch.model_dump(exclude_none=True)
     updated = {**existing, **patch_dict}
     await state.repo.save_potd(updated)
+    await state.leaderboard_service.invalidate()
     await state.audit.log(auth.user, "potd.update", "potd", existing["id"], patch_dict)
     return {"potd": updated}
 
@@ -440,6 +445,7 @@ async def submit_potd(
     }
     filtered = [s for s in existing if s.get("potdId") != potd["id"]]
     await state.repo.save_member_submissions(member_id, [submission] + filtered)
+    await state.leaderboard_service.invalidate()
     await state.audit.log(
         auth.user,
         "potd.submit",
@@ -482,6 +488,7 @@ async def verify_submission(
     copy = list(subs)
     copy[idx] = updated
     await state.repo.save_member_submissions(body.memberId, copy)
+    await state.leaderboard_service.invalidate()
 
     await state.repo.create_notification(
         {
@@ -541,6 +548,7 @@ async def add_potd_feedback(
     copy = list(subs)
     copy[idx] = updated
     await state.repo.save_member_submissions(body.memberId, copy)
+    await state.leaderboard_service.invalidate()
 
     await state.repo.create_notification(
         {

@@ -242,6 +242,16 @@ class TestApiIntegration(unittest.TestCase):
         mentor_b = self.login_as("mentor.b@acm.college.edu")
         member_token = self.login_as("aarav@college.edu")
 
+        # Warm leaderboard cache before submitting & verifying today's POTD
+        warm = self.client.get(
+            "/api/leaderboard?type=acm-potd",
+            headers={"Authorization": f"Bearer {core_token}"},
+        )
+        self.assertEqual(warm.status_code, 200)
+        warm_m1 = next(e for e in warm.json()["entries"] if e["memberId"] == "member-001")
+        self.assertEqual(warm_m1["potdsVerified"], 0)
+        self.assertEqual(warm_m1["potdStreak"], 0)
+
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         sub_res = self.client.post(
             "/api/potd/submit",
@@ -296,6 +306,7 @@ class TestApiIntegration(unittest.TestCase):
         self.assertEqual(lb.status_code, 200)
         self.assertEqual(lb.json()["entries"][0]["memberId"], "member-001")
         self.assertEqual(lb.json()["entries"][0]["potdsVerified"], 1)
+        self.assertEqual(lb.json()["entries"][0]["potdStreak"], 1)
 
     def test_contest_calendar(self) -> None:
         member_token = self.login_as("aarav@college.edu")

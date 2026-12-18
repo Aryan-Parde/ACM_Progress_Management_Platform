@@ -219,15 +219,24 @@ def _compute_potd_streak(
         reverse=True,
     )
     if published:
-        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        ist_now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+        today_ist = ist_now.strftime("%Y-%m-%d")
+        yesterday_ist = (ist_now - timedelta(days=1)).strftime("%Y-%m-%d")
+
+        # Skip leading unsolved POTDs whose deadline hasn't expired yet (today IST,
+        # future-dated entries, or yesterday IST before the 3:00 AM IST cutoff).
         start_idx = 0
-        first = published[0]
-        first_solved = (
-            str(first.get("id") or "") in solved_ids
-            or str(first.get("date") or "")[:10] in solved_dates
-        )
-        if not first_solved and str(first.get("date") or "")[:10] == today_str:
-            start_idx = 1
+        while start_idx < len(published):
+            entry = published[start_idx]
+            entry_id = str(entry.get("id") or "")
+            entry_date = str(entry.get("date") or "")[:10]
+            entry_solved = entry_id in solved_ids or entry_date in solved_dates
+            if entry_solved:
+                break
+            if entry_date >= today_ist or (ist_now.hour < 3 and entry_date == yesterday_ist):
+                start_idx += 1
+            else:
+                break
 
         streak = 0
         for p in published[start_idx:]:
