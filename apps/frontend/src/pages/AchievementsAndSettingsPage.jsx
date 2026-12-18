@@ -12,6 +12,7 @@ export function SettingsPage() {
     const [enrollmentId, setEnrollmentId] = useState(user?.enrollmentId ?? '');
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
     const [message, setMessage] = useState(null);
     const [error, setError] = useState(null);
     const parsedEnrollment = parseEnrollmentId(enrollmentId);
@@ -22,6 +23,10 @@ export function SettingsPage() {
         const cleanedEnrollment = normalizeEnrollmentId(enrollmentId);
         if (cleanedEnrollment && !parsedEnrollment.valid) {
             setError(parsedEnrollment.error);
+            return;
+        }
+        if (newPassword && newPassword !== confirmPassword) {
+            setError('New password and confirm password do not match.');
             return;
         }
         try {
@@ -38,6 +43,7 @@ export function SettingsPage() {
             await refreshUser();
             setCurrentPassword('');
             setNewPassword('');
+            setConfirmPassword('');
             setMessage('Account settings updated.');
         }
         catch (err) {
@@ -93,9 +99,10 @@ export function SettingsPage() {
           <p className="text-xs font-semibold uppercase tracking-wider text-[#637381]">
             Change Password (optional)
           </p>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <input type="password" placeholder="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
-            <input type="password" placeholder="New password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+            <input type="password" placeholder="New password" minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+            <input type="password" placeholder="Confirm new password" required={Boolean(newPassword)} minLength={6} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
           </div>
 
           <button type="submit" className="inline-flex items-center gap-2 rounded-lg bg-[#006FEE] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC]">
