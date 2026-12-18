@@ -107,7 +107,7 @@ export function LoginPage() {
             <p className="text-[10px] font-semibold uppercase tracking-wider text-[#637381]">
               Developed by
             </p>
-            <p className="mt-1.5 text-xs font-medium text-[#C4CDD5]">
+            <p className="mt-1.5 text-xs font-semibold text-white">
               {developers.join(' · ')}
             </p>
             <p className="mt-1.5 text-[11px] text-[#919EAB]">Batch of 2029</p>
