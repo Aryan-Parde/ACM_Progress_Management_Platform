@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+    findMyRank,
     getColumnsForLeaderboardType,
     getYearFilterOptionsForRole,
     isPlatformLeaderboardType,
@@ -157,16 +158,30 @@ describe('Leaderboard platform columns', () => {
         expect(html).not.toContain('Normalized scoring:');
     });
 
-    it('restricts mentor leaderboard view to First Year and own mentees', () => {
-        expect(getYearFilterOptionsForRole('mentor')).toEqual([
-            { value: '1st', label: '1st Years' },
-        ]);
-        expect(getYearFilterOptionsForRole('core')).toEqual(YEAR_FILTER_OPTIONS);
+    it('gives each role its own year buttons', () => {
+        const labels = (role) => getYearFilterOptionsForRole(role).map((o) => o.label);
+        expect(labels('core')).toEqual(['All Years', '1st Years', '2nd Years', '3rd Years']);
+        expect(labels('mentor')).toEqual(['1st + 2nd Years', '1st Years', '2nd Years']);
+        expect(labels('member')).toEqual(['1st Years']);
 
         const mentorHtml = renderToStaticMarkup(<LeaderboardPage userRole="mentor"/>);
-        expect(mentorHtml).toContain('First Year + your mentees');
-        expect(mentorHtml).not.toContain('2nd Years');
+        expect(mentorHtml).toMatch(/aria-pressed="true"[^>]*>1st \+ 2nd Years</);
+        expect(mentorHtml).toContain('>2nd Years</button>');
         expect(mentorHtml).not.toContain('3rd Years');
         expect(mentorHtml).not.toContain('All Years');
+    });
+
+    it('shows mentees a fixed 1st Years label instead of buttons', () => {
+        const html = renderToStaticMarkup(<LeaderboardPage userRole="member"/>);
+        expect(html).toContain('1st Years');
+        expect(html).not.toContain('aria-pressed');
+        expect(html).not.toContain('2nd Years');
+    });
+
+    it('finds the signed-in user in the rows', () => {
+        const rows = [{ memberId: 'a', rank: 1 }, { memberId: 'me', rank: 7 }];
+        expect(findMyRank(rows, 'me')).toBe(7);
+        expect(findMyRank(rows, 'nobody')).toBeNull();
+        expect(findMyRank(rows, undefined)).toBeNull();
     });
 });

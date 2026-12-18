@@ -21,34 +21,50 @@ VALID_TYPES = {
 }
 
 
+# Which years each role may see. "All" for a role means these years together;
+# Core's "All" means everyone, whatever their year.
+YEARS_BY_ROLE = {
+    "core": ("1st", "2nd", "3rd"),
+    "mentor": ("1st", "2nd"),
+    "member": ("1st",),
+}
+_YEAR_NAMES = {"1st": "1st year", "2nd": "2nd year", "3rd": "3rd year"}
+
+
 @router.get("")
 async def get_leaderboard(
     type: str = Query("acm-overall"),
     mentorId: Optional[str] = Query(None),
     sortBy: Optional[str] = Query("rating"),
     year: Optional[str] = Query(None),
-    auth: AuthContext = Depends(require_roles("core", "mentor")),
+    auth: AuthContext = Depends(require_roles("core", "mentor", "member")),
     state: AppState = Depends(get_state),
 ):
-    effective_year = year
+    allowed = YEARS_BY_ROLE[auth.role]
+    requested = normalize_year_filter(year)
+    if requested is not None and requested not in allowed:
+        names = " and ".join(_YEAR_NAMES[y] for y in allowed)
+        raise HTTPException(
+            status_code=403,
+            detail=f"You can only view the {names} leaderboard",
+        )
+
+    years = None
     include_mentees_of = None
-    if auth.role == "mentor":
-        # Mentors see 1st years plus their own mentees.
-        include_mentees_of = auth.user_id
-        if year is not None and year.strip() != "":
-            if normalize_year_filter(year) != "1st":
-                raise HTTPException(
-                    status_code=403,
-                    detail="Mentors only have access to the 1st year leaderboard",
-                )
-        effective_year = "1st"
+    if requested is not None:
+        years = (requested,)
+    elif auth.role != "core":
+        years = allowed
+        if auth.role == "mentor":
+            # The combined view also keeps the mentor's own mentees.
+            include_mentees_of = auth.user_id
 
     lb_type = type if type in VALID_TYPES else "acm-overall"
     sort_by = "solved" if sortBy == "solved" else "rating"
     return await state.leaderboard_service.get_leaderboard(
         lb_type,
-        mentorId,
+        mentorId if auth.role == "core" else None,
         sort_by=sort_by,
-        year_filter=effective_year,
+        years=years,
         include_mentees_of=include_mentees_of,
     )

@@ -285,15 +285,21 @@ class LeaderboardService:
         sort_by: str = "rating",
         year_filter: Optional[str] = None,
         include_mentees_of: Optional[str] = None,
+        years: Optional[Any] = None,
     ) -> Dict[str, Any]:
-        """include_mentees_of: a mentor id whose mentees are kept even when the
-        year filter would drop them (their year may be written as a batch such
-        as "2026" rather than "1st Year")."""
-        normalized_year = normalize_year_filter(year_filter)
+        """years: years of study to keep ("1st", "2nd", ...); year_filter is a
+        single year in any spelling. Neither means everyone.
+        include_mentees_of: a mentor id whose mentees are kept whatever their year."""
+        if years:
+            year_set = sorted({y for y in (normalize_year_filter(v) for v in years) if y})
+        else:
+            single = normalize_year_filter(year_filter)
+            year_set = [single] if single else []
+        normalized_year = year_set[0] if len(year_set) == 1 else None
         platform_sort = "solved" if sort_by == "solved" else "rating"
         cache_suffix = (
-            f"{lb_type}:{mentor_id_filter or 'all'}:{platform_sort}:{normalized_year or 'all'}"
-            f":{include_mentees_of or '-'}"
+            f"{lb_type}:{mentor_id_filter or 'all'}:{platform_sort}:"
+            f"{'+'.join(year_set) or 'all'}:{include_mentees_of or '-'}"
         )
         ver: Optional[str] = None
         l1_key: Optional[str] = None
@@ -399,11 +405,11 @@ class LeaderboardService:
         if mentor_id_filter:
             entries = [e for e in entries if e.get("mentorId") == mentor_id_filter]
 
-        if normalized_year:
+        if year_set:
             entries = [
                 e
                 for e in entries
-                if e.get("yearOfStudy") == normalized_year
+                if e.get("yearOfStudy") in year_set
                 or (include_mentees_of and e.get("mentorId") == include_mentees_of)
             ]
 
@@ -437,6 +443,7 @@ class LeaderboardService:
             "type": lb_type,
             "sortBy": platform_sort if lb_type in PLATFORM_SORT_FIELDS else None,
             "year": normalized_year,
+            "years": year_set,
             "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "entries": entries,
         }

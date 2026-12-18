@@ -19,11 +19,27 @@ export const YEAR_FILTER_OPTIONS = [
     { value: '2nd', label: '2nd Years' },
     { value: '3rd', label: '3rd Years' },
 ];
+// Core: every year. Mentors: 1st and 2nd years, together or one at a time.
+// Mentees: 1st years only. The server enforces the same rules.
 export function getYearFilterOptionsForRole(role) {
     if (role === 'mentor') {
-        return YEAR_FILTER_OPTIONS.filter((opt) => opt.value === '1st');
+        return [
+            { value: 'all', label: '1st + 2nd Years' },
+            { value: '1st', label: '1st Years' },
+            { value: '2nd', label: '2nd Years' },
+        ];
+    }
+    if (role === 'member') {
+        return [{ value: '1st', label: '1st Years' }];
     }
     return YEAR_FILTER_OPTIONS;
+}
+export function findMyRank(rows, userId) {
+    if (!userId) {
+        return null;
+    }
+    const mine = rows.find((r) => r.memberId === userId);
+    return mine ? mine.rank : null;
 }
 export function isPlatformLeaderboardType(type) {
     return type === 'leetcode' || type === 'codeforces' || type === 'codechef';
@@ -236,21 +252,17 @@ const OVERALL_SCORE_BREAKDOWN = [
         detail: 'Share of published club POTDs solved (Verified = 1.0, Late = 0.5), capped at 100.',
     },
 ];
-export function LeaderboardPage({ userRole = 'core' }) {
-    const isMentor = userRole === 'mentor';
+export function LeaderboardPage({ userRole = 'core', currentUserId }) {
+    const yearOptions = getYearFilterOptionsForRole(userRole);
     const [activeType, setActiveType] = useState('acm-overall');
     const [rankBy, setRankBy] = useState('rating');
-    const [yearFilter, setYearFilter] = useState(isMentor ? '1st' : 'all');
+    const [yearFilter, setYearFilter] = useState(yearOptions[0].value);
     const [entries, setEntries] = useState([]);
     const [scoreInfoOpen, setScoreInfoOpen] = useState(false);
     const isPlatformTab = isPlatformLeaderboardType(activeType);
     const isOverallTab = activeType === 'acm-overall';
-    const effectiveYearFilter = isMentor ? '1st' : yearFilter;
-    useEffect(() => {
-        if (isMentor) {
-            setYearFilter('1st');
-        }
-    }, [isMentor]);
+    const effectiveYearFilter = yearFilter;
+    const myRank = findMyRank(entries, currentUserId);
     useEffect(() => {
         if (!isOverallTab) {
             setScoreInfoOpen(false);
@@ -326,11 +338,14 @@ export function LeaderboardPage({ userRole = 'core' }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {isMentor ? (<div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#637381]">
+          {myRank !== null && (<span className="rounded-lg bg-[#006FEE]/10 px-3 py-1.5 text-xs font-semibold text-[#0052CC]">
+              Your rank: <span className="font-num">#{myRank}</span>
+            </span>)}
+          {yearOptions.length === 1 ? (<div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#637381]">
               <span>Year</span>
-              <span className="font-semibold text-[#0052CC]">First Year + your mentees</span>
+              <span className="font-semibold text-[#0052CC]">{yearOptions[0].label}</span>
             </div>) : (<div role="group" aria-label="Filter by year" className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1">
-              {getYearFilterOptionsForRole(userRole).map((opt) => (<button key={opt.value} type="button" aria-pressed={yearFilter === opt.value} onClick={() => setYearFilter(opt.value)} className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${yearFilter === opt.value
+              {yearOptions.map((opt) => (<button key={opt.value} type="button" aria-pressed={yearFilter === opt.value} onClick={() => setYearFilter(opt.value)} className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${yearFilter === opt.value
                     ? 'bg-[#006FEE] text-white'
                     : 'text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]'}`}>{opt.label}</button>))}
             </div>)}
@@ -361,7 +376,7 @@ export function LeaderboardPage({ userRole = 'core' }) {
                   <td colSpan={columns.length} className="py-8 text-center text-xs text-[#919EAB]">
                     No members found for the selected year filter.
                   </td>
-                </tr>) : (entries.map((row) => (<tr key={row.memberId} className="hover:bg-[#F9FAFB]">
+                </tr>) : (entries.map((row) => (<tr key={row.memberId} className={row.memberId === currentUserId ? 'bg-[#006FEE]/10' : 'hover:bg-[#F9FAFB]'}>
                     {columns.map((col) => {
                     const activeMetricClass = isPlatformTab && col.metric === rankBy
                         ? 'font-semibold text-[#0052CC]'

@@ -21,12 +21,18 @@ router = APIRouter(prefix="/api/mentors", tags=["mentors"])
 
 @router.get("")
 async def list_mentors(
-    _auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(get_current_auth),
     state: AppState = Depends(get_state),
 ):
     mentors, members = await asyncio.gather(
         state.repo.get_mentors(), state.repo.get_members()
     )
+    # Core sees every mentor; a mentor sees only themself and a mentee only
+    # their own mentor, so nobody can look up other mentors' details.
+    if auth.role == "mentor":
+        mentors = [m for m in mentors if m["id"] == auth.user_id]
+    elif auth.role == "member":
+        mentors = [m for m in mentors if m["id"] == auth.user.get("mentorId")]
     enriched = [
         {
             **mentor,

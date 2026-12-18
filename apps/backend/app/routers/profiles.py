@@ -386,6 +386,8 @@ async def get_profile(
     if not member:
         raise HTTPException(status_code=404, detail="Member profile not found")
 
+    if auth.role == "member" and auth.user_id != target_id:
+        raise HTTPException(status_code=403, detail="You can only view your own profile")
     if (
         auth.role == "mentor"
         and auth.user_id != target_id
@@ -432,6 +434,8 @@ async def get_profile_stats(
         member = await state.repo.get_user_by_id(target_id)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
+    if auth.role == "member" and auth.user_id != target_id:
+        raise HTTPException(status_code=403, detail="You can only view your own profile")
     if (
         auth.role == "mentor"
         and auth.user_id != target_id
