@@ -718,12 +718,24 @@ class TestApiIntegration(unittest.TestCase):
         self.assertEqual(res_m.status_code, 200, res_m.text)
         self.assertEqual({e["memberId"] for e in res_m.json()["entries"]}, first_years)
 
+        # A 2nd-year mentee sees all 2nd years, and only them
+        sy_token = self.app.state.container.auth_store.sign_token(
+            {"sub": "sy-001", "email": "sy1@college.edu", "role": "member"}
+        )
+        sy_headers = {"Authorization": f"Bearer {sy_token}"}
+        res_sy = self.client.get("/api/leaderboard?type=acm-overall", headers=sy_headers)
+        self.assertEqual(res_sy.status_code, 200, res_sy.text)
+        self.assertEqual({e["memberId"] for e in res_sy.json()["entries"]}, second_years)
+        self.assertEqual(res_sy.json()["year"], "2nd")
+        self.assertEqual(ids_for(sy_headers, "&year=2nd"), second_years)
+
         # Years outside a role's range are refused
         for headers, query in (
             (mentor_headers, "&year=3rd"),
             (mentor_b, "&year=third"),
             (member_headers, "&year=2nd"),
             (member_headers, "&year=3rd"),
+            (sy_headers, "&year=1st"),
         ):
             r = self.client.get(f"/api/leaderboard?type=acm-overall{query}", headers=headers)
             self.assertEqual(r.status_code, 403, f"Expected 403 for {query}")

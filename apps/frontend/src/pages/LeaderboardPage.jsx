@@ -21,7 +21,7 @@ export const YEAR_FILTER_OPTIONS = [
     { value: '4th', label: '4th Years' },
 ];
 // Core: every year. Mentors: 1st and 2nd years, together or one at a time.
-// Mentees: 1st years only. The server enforces the same rules.
+// Mentees: their own year only (the server picks it). The server enforces the same rules.
 export function getYearFilterOptionsForRole(role) {
     if (role === 'mentor') {
         return [
@@ -31,7 +31,7 @@ export function getYearFilterOptionsForRole(role) {
         ];
     }
     if (role === 'member') {
-        return [{ value: '1st', label: '1st Years' }];
+        return [{ value: 'all', label: 'My Year' }];
     }
     return YEAR_FILTER_OPTIONS;
 }
@@ -259,6 +259,7 @@ export function LeaderboardPage({ userRole = 'core', currentUserId }) {
     const [rankBy, setRankBy] = useState('rating');
     const [yearFilter, setYearFilter] = useState(yearOptions[0].value);
     const [entries, setEntries] = useState([]);
+    const [shownYear, setShownYear] = useState(null);
     const [scoreInfoOpen, setScoreInfoOpen] = useState(false);
     const isPlatformTab = isPlatformLeaderboardType(activeType);
     const isOverallTab = activeType === 'acm-overall';
@@ -277,7 +278,10 @@ export function LeaderboardPage({ userRole = 'core', currentUserId }) {
         if (effectiveYearFilter !== 'all') {
             params.set('year', effectiveYearFilter);
         }
-        apiRequest(`/leaderboard?${params.toString()}`).then((res) => setEntries(res.entries));
+        apiRequest(`/leaderboard?${params.toString()}`).then((res) => {
+            setEntries(res.entries);
+            setShownYear(res.year ?? null);
+        });
     }, [activeType, rankBy, effectiveYearFilter, isPlatformTab]);
     const columns = getColumnsForLeaderboardType(activeType);
     return (<div className="space-y-6">
@@ -344,7 +348,7 @@ export function LeaderboardPage({ userRole = 'core', currentUserId }) {
             </span>)}
           {yearOptions.length === 1 ? (<div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#637381]">
               <span>Year</span>
-              <span className="font-semibold text-[#0052CC]">{yearOptions[0].label}</span>
+              <span className="font-semibold text-[#0052CC]">{shownYear ? `${shownYear} Years` : yearOptions[0].label}</span>
             </div>) : (<div role="group" aria-label="Filter by year" className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1">
               {yearOptions.map((opt) => (<button key={opt.value} type="button" aria-pressed={yearFilter === opt.value} onClick={() => setYearFilter(opt.value)} className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${yearFilter === opt.value
                     ? 'bg-[#006FEE] text-white'

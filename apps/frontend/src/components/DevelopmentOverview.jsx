@@ -11,7 +11,7 @@ import { GlimpseCard } from './GlimpseCard';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_MS = 86_400_000;
-const SWATCHES = ['bg-slate-200/80', 'bg-[#9BE9A8]', 'bg-[#40C463]', 'bg-[#30A14E]', 'bg-[#216E39]'];
+const SWATCHES = ['bg-slate-200/80', 'bg-[#BFDBFE]', 'bg-[#60A5FA]', 'bg-[#006FEE]', 'bg-[#0052CC]'];
 const LANGUAGE_COLORS = {
     JavaScript: '#F1E05A',
     TypeScript: '#3178C6',
@@ -193,7 +193,7 @@ function ContributionHeatmap({ calendar }) {
       </div>
 
       {hover && typeof document !== 'undefined' && createPortal(<div role="tooltip" style={{ left: hover.x, top: hover.y - 8 }} className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-slate-200 bg-[#141A21] px-2.5 py-1.5 text-center text-xs text-white shadow-lg">
-          <span className="font-num font-bold text-[#40C463]">{hover.count}</span>
+          <span className="font-num font-bold text-[#60A5FA]">{hover.count}</span>
           <span className="text-slate-200"> contribution{hover.count === 1 ? '' : 's'}</span>
           <span className="block text-[10px] text-[#919EAB]">{formatLongDate(hover.date)}</span>
         </div>, document.body)}
