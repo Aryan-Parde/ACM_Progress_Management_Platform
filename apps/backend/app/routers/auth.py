@@ -150,6 +150,8 @@ async def register_invite(
                 detail="Enrollment ID is already registered to another user",
             )
         invite_updates["enrollmentId"] = body.enrollmentId
+    if body.year:
+        invite_updates["year"] = body.year
     user = await _update_user_record(state, cred["userId"], invite_updates)
     if not user:
         raise HTTPException(status_code=404, detail="User profile not found")
@@ -257,6 +259,8 @@ async def update_own_profile(
         updates["branch"] = body.branch
     if body.academicYear:
         updates["academicYear"] = body.academicYear
+    if body.year:
+        updates["year"] = body.year
     if body.enrollmentId:
         if await state.repo.is_enrollment_id_taken(
             body.enrollmentId, exclude_user_id=user["id"]
@@ -271,6 +275,8 @@ async def update_own_profile(
 
     if updates:
         updated = await _update_user_record(state, user["id"], updates)
+        if any(k in updates for k in ("name", "branch", "academicYear", "year")):
+            await state.leaderboard_service.invalidate()
         if updated:
             return {"user": updated}
 

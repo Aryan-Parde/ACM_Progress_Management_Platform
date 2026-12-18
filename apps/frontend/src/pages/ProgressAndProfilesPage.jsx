@@ -9,6 +9,7 @@ import { SyncButton } from '../components/SyncButton';
 import { PlatformHandlesPanel } from '../components/PlatformHandlesPanel';
 import { hasSyncableProfile, linkedCpProfile } from '../services/linkedProfiles';
 import { AwardsCard, ContestRankingsCard, ContestsAttendedCard, ProblemsSolvedCard, TopicAnalysisCard, } from '../components/ProgressStatsCards';
+import { inferStudyYear, STUDY_YEAR_OPTIONS } from '../utils/studyYear';
 // Rated platforms on this page, mapped to their handle key on My Profiles.
 const RATED_PLATFORM_KEYS = { LeetCode: 'leetcode', Codeforces: 'codeforces', CodeChef: 'codechef' };
 const PLATFORM_RATING_FIELD = {
@@ -174,6 +175,11 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
     const [message, setMessage] = useState(null);
     const [syncErrors, setSyncErrors] = useState([]);
     const [error, setError] = useState(null);
+    const [studyYear, setStudyYear] = useState(() => inferStudyYear(user));
+    const [savingYear, setSavingYear] = useState(false);
+    useEffect(() => {
+        setStudyYear(inferStudyYear(user));
+    }, [user?.id, user?.year, user?.academicYear]);
     useEffect(() => {
         setGraphSettings(loadGraphSettings(user?.id));
     }, [user?.id]);
@@ -220,6 +226,31 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
         }, 5000);
         return () => window.clearTimeout(timer);
     }, [message, error, data]);
+    const handleSaveYear = async (e) => {
+        e.preventDefault();
+        if (!studyYear) {
+            setError('Please select your year (1st, 2nd, 3rd, or 4th).');
+            return;
+        }
+        setError(null);
+        setMessage(null);
+        setSavingYear(true);
+        try {
+            await apiRequest('/auth/profile', {
+                method: 'PATCH',
+                body: JSON.stringify({ year: studyYear }),
+            });
+            await refreshUser();
+            await load();
+            setMessage(`Profile year updated to ${studyYear} Year for leaderboards.`);
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to update year');
+        }
+        finally {
+            setSavingYear(false);
+        }
+    };
     const handleSaveHandles = async (payload) => {
         setError(null);
         setMessage(null);
@@ -331,6 +362,29 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
         </div>)}
 
       {tab === 'profiles' && (<>
+          <GlimpseCard delayMs={0} className="p-5">
+            <form onSubmit={handleSaveYear} className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold text-[#1C252E]">
+                  Academic Study Year
+                </h2>
+                <p className="text-xs text-[#637381]">
+                  Select your current year (1st, 2nd, 3rd, or 4th). This places you in the matching year leaderboard.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select aria-label="Study Year" value={studyYear} onChange={(e) => setStudyYear(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
+                  <option value="">Select Year</option>
+                  {STUDY_YEAR_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>))}
+                </select>
+                <button type="submit" disabled={savingYear || !studyYear} className="rounded-lg bg-[#006FEE] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0052CC] disabled:opacity-50">
+                  {savingYear ? 'Saving...' : 'Save Year'}
+                </button>
+              </div>
+            </form>
+          </GlimpseCard>
           <PlatformHandlesPanel user={user} platforms={data.member.platforms} cpProfile={data.cpProfile} syncErrors={syncErrors} latestRequest={myChangeRequests[0]} onSubmit={handleSaveHandles} onCancelRequest={(id) => void handleCancelRequest(id)}/>
         </>)}
 

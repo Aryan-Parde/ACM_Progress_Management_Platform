@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
+import { inferStudyYear, STUDY_YEAR_OPTIONS } from '../utils/studyYear';
 
 export function buildUserManageActions({
   target,
@@ -125,6 +126,7 @@ export function UserManageModal({
   onClose,
   onResendInvite,
   onCancelInvite,
+  onUpdateYear,
   onResetPassword,
   onPromoteToMentor,
   onPromoteToCore,
@@ -132,12 +134,14 @@ export function UserManageModal({
   onToggleStatus,
 }) {
   const [pendingAction, setPendingAction] = useState(null);
+  const [draftYear, setDraftYear] = useState(() => inferStudyYear(target));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setPendingAction(null);
+    setDraftYear(inferStudyYear(target));
     setBusy(false);
-  }, [target?.id, kind]);
+  }, [target?.id, target?.year, target?.academicYear, kind]);
 
   useEffect(() => {
     if (!target) return;
@@ -238,7 +242,7 @@ export function UserManageModal({
               Branch &amp; Year
             </dt>
             <dd className="mt-0.5 font-medium text-[#1C252E]">
-              {target.branch} &middot; {target.academicYear}
+              {target.branch} &middot; {target.year ? `${target.year} Year` : target.academicYear}
             </dd>
           </div>
           {isMember ? (
@@ -320,6 +324,38 @@ export function UserManageModal({
             <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#637381]">
               <KeyRound className="h-3 w-3" /> Actions
             </p>
+            {onUpdateYear && (
+              <div className="mb-3 flex items-center gap-2 rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-2.5">
+                <select
+                  aria-label="Member Year"
+                  value={draftYear}
+                  onChange={(e) => setDraftYear(e.target.value)}
+                  className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none"
+                >
+                  <option value="">Select Year (1st–4th)</option>
+                  {STUDY_YEAR_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!draftYear || draftYear === inferStudyYear(target)}
+                  onClick={() =>
+                    setPendingAction({
+                      id: 'update-year',
+                      label: `Set Year to ${draftYear} Year`,
+                      confirmText: `Change ${target.name}'s study year to ${draftYear} Year? Leaderboards will update accordingly.`,
+                      run: () => onUpdateYear(target, draftYear),
+                    })
+                  }
+                  className="rounded-lg border border-[#006FEE]/35 bg-[#006FEE]/10 px-3 py-1.5 text-xs font-semibold text-[#0052CC] hover:bg-[#006FEE]/20 disabled:opacity-45"
+                >
+                  Update Year
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {actions.map((act) => (
                 <button

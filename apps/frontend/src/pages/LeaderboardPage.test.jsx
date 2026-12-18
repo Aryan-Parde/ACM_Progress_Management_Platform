@@ -113,18 +113,19 @@ describe('Leaderboard platform columns', () => {
         }
     });
 
-    it('provides All Years, 1st Years, 2nd Years and 3rd Years filter options', () => {
+    it('provides All Years, 1st Years, 2nd Years, 3rd Years and 4th Years filter options', () => {
         expect(YEAR_FILTER_OPTIONS).toEqual([
             { value: 'all', label: 'All Years' },
             { value: '1st', label: '1st Years' },
             { value: '2nd', label: '2nd Years' },
             { value: '3rd', label: '3rd Years' },
+            { value: '4th', label: '4th Years' },
         ]);
     });
 
     it('shows Core the year filter as buttons, with All Years selected', () => {
         const html = renderToStaticMarkup(<LeaderboardPage userRole="core"/>);
-        for (const label of ['All Years', '1st Years', '2nd Years', '3rd Years']) {
+        for (const label of ['All Years', '1st Years', '2nd Years', '3rd Years', '4th Years']) {
             expect(html).toContain(`>${label}</button>`);
         }
         expect(html).toMatch(/aria-pressed="true"[^>]*>All Years</);
@@ -160,7 +161,7 @@ describe('Leaderboard platform columns', () => {
 
     it('gives each role its own year buttons', () => {
         const labels = (role) => getYearFilterOptionsForRole(role).map((o) => o.label);
-        expect(labels('core')).toEqual(['All Years', '1st Years', '2nd Years', '3rd Years']);
+        expect(labels('core')).toEqual(['All Years', '1st Years', '2nd Years', '3rd Years', '4th Years']);
         expect(labels('mentor')).toEqual(['1st + 2nd Years', '1st Years', '2nd Years']);
         expect(labels('member')).toEqual(['1st Years']);
 

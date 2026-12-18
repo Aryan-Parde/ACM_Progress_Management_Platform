@@ -634,3 +634,50 @@ class TestAuthAndUserManagement(unittest.TestCase):
             self.client.get("/api/analytics/club", headers=secondary_headers).status_code,
             200,
         )
+
+    def test_profile_year_field_1st_to_4th_updates_leaderboard(self) -> None:
+        core_token = self.login_as("core@acm.college.edu")["token"]
+        core_headers = {"Authorization": f"Bearer {core_token}"}
+
+        created = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "Senior Member",
+                "email": "senior@acm.college.edu",
+                "branch": "CSE",
+                "academicYear": "2027",
+                "year": "4th",
+                "password": "UserPass123",
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        uid = created.json()["user"]["id"]
+        self.assertEqual(created.json()["user"]["year"], "4th")
+
+        lb4 = self.client.get("/api/leaderboard?type=acm-overall&year=4th", headers=core_headers)
+        self.assertEqual(lb4.status_code, 200, lb4.text)
+        self.assertEqual([e["memberId"] for e in lb4.json()["entries"]], [uid])
+
+        # Invalid year value rejected
+        bad = self.client.patch(
+            f"/api/users/{uid}",
+            headers=core_headers,
+            json={"year": "5th"},
+        )
+        self.assertEqual(bad.status_code, 400, bad.text)
+
+        # Updating profile year via /auth/profile moves user into 3rd year leaderboard
+        user_token = self.login_as("senior@acm.college.edu", "UserPass123")["token"]
+        upd = self.client.patch(
+            "/api/auth/profile",
+            headers={"Authorization": f"Bearer {user_token}"},
+            json={"year": "3rd"},
+        )
+        self.assertEqual(upd.status_code, 200, upd.text)
+        self.assertEqual(upd.json()["user"]["year"], "3rd")
+
+        lb4_after = self.client.get("/api/leaderboard?type=acm-overall&year=4th", headers=core_headers)
+        self.assertEqual(lb4_after.json()["entries"], [])
+        lb3_after = self.client.get("/api/leaderboard?type=acm-overall&year=3rd", headers=core_headers)
+        self.assertEqual([e["memberId"] for e in lb3_after.json()["entries"]], [uid])

@@ -4,11 +4,13 @@ import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { normalizeEnrollmentId, parseEnrollmentId } from '../utils/enrollment';
+import { inferStudyYear, STUDY_YEAR_OPTIONS } from '../utils/studyYear';
 export function SettingsPage() {
     const { user, refreshUser } = useAuth();
     const [name, setName] = useState(user?.name ?? '');
     const [branch, setBranch] = useState(user?.branch ?? '');
     const [academicYear, setAcademicYear] = useState(user?.academicYear ?? '');
+    const [studyYear, setStudyYear] = useState(() => inferStudyYear(user));
     const [enrollmentId, setEnrollmentId] = useState(user?.enrollmentId ?? '');
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
@@ -36,6 +38,7 @@ export function SettingsPage() {
                     name,
                     branch,
                     academicYear,
+                    ...(studyYear ? { year: studyYear } : {}),
                     ...(cleanedEnrollment ? { enrollmentId: cleanedEnrollment } : {}),
                     ...(newPassword ? { currentPassword, newPassword } : {}),
                 }),
@@ -75,6 +78,17 @@ export function SettingsPage() {
             <div>
               <label className="mb-1 block text-xs font-medium text-[#637381]">Branch</label>
               <input value={branch} onChange={(e) => setBranch(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none"/>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#637381]">
+                Study Year (Leaderboard)
+              </label>
+              <select aria-label="Study Year" value={studyYear} onChange={(e) => setStudyYear(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
+                <option value="">Select Year</option>
+                {STUDY_YEAR_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>))}
+              </select>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-[#637381]">

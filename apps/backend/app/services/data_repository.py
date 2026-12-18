@@ -41,13 +41,24 @@ class DataRepository:
 
     async def get_members(self) -> List[Dict[str, Any]]:
         items = await self.storage.read_prefix_json("users/members")
-        return [{**data, "enrollmentId": data.get("enrollmentId")} for _path, data in items]
+        return [
+            {
+                **data,
+                "enrollmentId": data.get("enrollmentId"),
+                "year": data.get("year"),
+            }
+            for _path, data in items
+        ]
 
     async def get_member_by_id(self, member_id: str) -> Optional[Dict[str, Any]]:
         res = await self.storage.read_json(f"users/members/{member_id}.json")
         if not res or not res.data:
             return None
-        return {**res.data, "enrollmentId": res.data.get("enrollmentId")}
+        return {
+            **res.data,
+            "enrollmentId": res.data.get("enrollmentId"),
+            "year": res.data.get("year"),
+        }
 
     async def save_member(self, member: Dict[str, Any]) -> None:
         await self.storage.update_json(
@@ -95,6 +106,7 @@ class DataRepository:
             **user,
             "role": role,
             "enrollmentId": user.get("enrollmentId"),
+            "year": user.get("year"),
             "platforms": user.get("platforms", {}),
             "emailVerified": user.get("emailVerified", True),
         }

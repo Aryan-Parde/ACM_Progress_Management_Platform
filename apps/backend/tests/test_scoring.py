@@ -182,6 +182,27 @@ class TestLeaderboardPlatformSort(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([e["memberId"] for e in third["entries"]], ["m3"])
         self.assertEqual(third["entries"][0]["rank"], 1)
 
+    async def test_explicit_profile_year_overrides_academic_year_on_leaderboard(self) -> None:
+        repo = _FakeRepo()
+        # Simulate member with explicit year="4th" despite academicYear="2nd Year"
+        repo._orig_get_members = repo.get_members
+
+        async def _patched_members():
+            rows = await repo._orig_get_members()
+            return [{**r, "year": "4th"} if r["id"] == "m2" else r for r in rows]
+
+        repo.get_members = _patched_members  # type: ignore[method-assign]
+        svc = LeaderboardService(repo)  # type: ignore[arg-type]
+
+        fourth = await svc.get_leaderboard("acm-overall", year_filter="4th")
+        self.assertEqual(fourth["year"], "4th")
+        self.assertEqual([e["memberId"] for e in fourth["entries"]], ["m2"])
+        self.assertEqual(fourth["entries"][0]["year"], "4th")
+        self.assertEqual(fourth["entries"][0]["yearOfStudy"], "4th")
+
+        second = await svc.get_leaderboard("acm-overall", year_filter="2nd")
+        self.assertEqual(second["entries"], [])
+
     async def test_acm_potd_streak_calculation(self) -> None:
         svc = LeaderboardService(_FakeRepo())  # type: ignore[arg-type]
         potd_lb = await svc.get_leaderboard("acm-potd")

@@ -18,6 +18,7 @@ export const YEAR_FILTER_OPTIONS = [
     { value: '1st', label: '1st Years' },
     { value: '2nd', label: '2nd Years' },
     { value: '3rd', label: '3rd Years' },
+    { value: '4th', label: '4th Years' },
 ];
 // Core: every year. Mentors: 1st and 2nd years, together or one at a time.
 // Mentees: 1st years only. The server enforces the same rules.

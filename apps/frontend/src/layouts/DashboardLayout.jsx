@@ -5,6 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
 import { parseEnrollmentId } from '../utils/enrollment';
 import { filterNavItemsForUser } from '../utils/adminAccess';
+import { inferStudyYear, STUDY_YEAR_OPTIONS } from '../utils/studyYear';
 const NAV_BY_ROLE = {
     member: [
         { key: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4"/> },
@@ -59,6 +60,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     const [confirmNewPw, setConfirmNewPw] = useState('');
     const [emailInput, setEmailInput] = useState('');
     const [enrollmentIdInput, setEnrollmentIdInput] = useState('');
+    const [studyYearInput, setStudyYearInput] = useState('');
     const [pwError, setPwError] = useState(null);
     const [pwSaving, setPwSaving] = useState(false);
     const loadNotifications = async () => {
@@ -99,8 +101,10 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     };
     const needsEmail = !String(user?.email ?? '').trim();
     const needsEnrollmentId = !user?.enrollmentId;
+    const needsStudyYear = !user?.year;
     const needsOnboarding = Boolean(user?.mustChangePassword || needsEmail || needsEnrollmentId);
     const parsedEnrollment = parseEnrollmentId(enrollmentIdInput);
+    const effectiveStudyYear = studyYearInput || inferStudyYear(user);
     const handleForcePasswordChange = async (e) => {
         e.preventDefault();
         setPwError(null);
@@ -128,6 +132,13 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
             }
             payload.enrollmentId = parsedEnrollment.normalized;
         }
+        if (needsStudyYear) {
+            if (!effectiveStudyYear) {
+                setPwError('Please select your study year (1st, 2nd, 3rd, or 4th).');
+                return;
+            }
+            payload.year = effectiveStudyYear;
+        }
         setPwSaving(true);
         try {
             await apiRequest('/auth/profile', {
@@ -139,6 +150,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
             setConfirmNewPw('');
             setEmailInput('');
             setEnrollmentIdInput('');
+            setStudyYearInput('');
             await refreshUser();
         }
         catch (err) {
@@ -306,6 +318,17 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
                     ? `Year ${parsedEnrollment.parts.enrollmentYear} · Dept ${parsedEnrollment.parts.department} · ID ${parsedEnrollment.parts.studentNumber}`
                     : 'Format: 2-letter program + 2-digit year + dept + 3-digit roll (BT25CSE027)'}
                     </p>
+                  </div>)}
+                {needsStudyYear && (<div>
+                    <label className="mb-1 block text-xs font-semibold text-[#1C252E]">
+                      Year of Study
+                    </label>
+                    <select required aria-label="Onboarding Year of Study" value={effectiveStudyYear} onChange={(e) => setStudyYearInput(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
+                      <option value="">Select Year (1st, 2nd, 3rd, or 4th)</option>
+                      {STUDY_YEAR_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>))}
+                    </select>
                   </div>)}
                 {user.mustChangePassword && (<>
                     <input type="password" required placeholder="Current (Temporary) Password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>

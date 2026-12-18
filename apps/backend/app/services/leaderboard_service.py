@@ -74,14 +74,22 @@ def year_of_study(
     member_id: str = "",
     enrollment_id: Optional[str] = None,
     today: Optional[date] = None,
+    year: Optional[str] = None,
 ) -> Optional[str]:
     """Return "1st".."4th" for a user, or None when it cannot be told.
 
-    The academic year may be written out ("1st Year", "SY") or saved as the
-    year the student joined ("2026"). An Enrollment ID like BT25CSE027 (joined
-    2025) and demo ids such as "fy-001" are used when the year says nothing.
+    Uses the explicit profile ``year`` ("1st".."4th") when present; otherwise
+    falls back to ``academicYear``, Enrollment ID (BT25CSE027 -> joined 2025),
+    or demo id prefixes such as "fy-001".
     """
     today = today or datetime.now(timezone.utc).date()
+    explicit = str(year or "").strip().lower()
+    if explicit:
+        if explicit in _YEAR_ALIASES:
+            return _YEAR_ALIASES[explicit]
+        for label, words in _YEAR_WORDS:
+            if any(w in explicit for w in words):
+                return label
     raw = str(academic_year or "").strip().lower()
     if raw in _YEAR_ALIASES:
         return _YEAR_ALIASES[raw]
@@ -359,6 +367,12 @@ class LeaderboardService:
             cf = prof.get("codeforces") or {}
             cc = prof.get("codechef") or {}
             mentor_id = user.get("mentorId")
+            resolved_year = year_of_study(
+                user.get("academicYear"),
+                user["id"],
+                user.get("enrollmentId"),
+                year=user.get("year"),
+            )
             entries.append(
                 {
                     "rank": 0,
@@ -366,9 +380,8 @@ class LeaderboardService:
                     "name": user["name"],
                     "branch": user["branch"],
                     "academicYear": user["academicYear"],
-                    "yearOfStudy": year_of_study(
-                        user.get("academicYear"), user["id"], user.get("enrollmentId")
-                    ),
+                    "year": resolved_year,
+                    "yearOfStudy": resolved_year,
                     "mentorId": mentor_id,
                     "mentorName": mentor_map.get(mentor_id) if mentor_id else None,
                     "acmScore": s["acmScore"],

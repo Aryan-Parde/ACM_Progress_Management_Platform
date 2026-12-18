@@ -24,11 +24,11 @@ VALID_TYPES = {
 # Which years each role may see. "All" for a role means these years together;
 # Core's "All" means everyone, whatever their year.
 YEARS_BY_ROLE = {
-    "core": ("1st", "2nd", "3rd"),
+    "core": ("1st", "2nd", "3rd", "4th"),
     "mentor": ("1st", "2nd"),
     "member": ("1st",),
 }
-_YEAR_NAMES = {"1st": "1st year", "2nd": "2nd year", "3rd": "3rd year"}
+_YEAR_NAMES = {"1st": "1st year", "2nd": "2nd year", "3rd": "3rd year", "4th": "4th year"}
 
 
 @router.get("")

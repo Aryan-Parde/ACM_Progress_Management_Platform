@@ -202,6 +202,7 @@ async def create_user(
             "role": "mentor",
             "branch": body.branch,
             "academicYear": body.academicYear,
+            "year": body.year,
             "specialization": body.specialization or ["DSA", "Competitive Programming"],
             "maxCapacity": 15,
             "joinedAt": today,
@@ -249,6 +250,7 @@ async def create_user(
             "title": body.title or "ACM Core Coordinator",
             "branch": body.branch,
             "academicYear": body.academicYear,
+            "year": body.year,
             "joinedAt": today,
             "platforms": {},
             "status": "active" if body.password else "invited",
@@ -291,6 +293,7 @@ async def create_user(
         "membershipType": _resolve_membership_type(body.membershipType, body.mentorId),
         "branch": body.branch,
         "academicYear": body.academicYear,
+        "year": body.year,
         "semester": body.semester or "Fall 2026",
         "mentorId": body.mentorId,
         "joinedAt": today,
@@ -369,6 +372,7 @@ async def invite_user(
         "membershipType": _resolve_membership_type(body.membershipType, body.mentorId),
         "branch": body.branch,
         "academicYear": body.academicYear,
+        "year": body.year,
         "semester": body.semester or "Fall 2026",
         "mentorId": body.mentorId,
         "joinedAt": _utc_now_iso()[:10],
@@ -415,6 +419,8 @@ async def patch_user(
     if member:
         updated = {**member, **patch_dict}
         await state.repo.save_member(updated)
+        if any(k in patch_dict for k in ("name", "branch", "academicYear", "year", "status")):
+            await state.leaderboard_service.invalidate()
         await state.audit.log(
             auth.user, "users.update", "member", member["id"], patch_dict
         )
@@ -480,6 +486,7 @@ async def promote_member(
         "role": "mentor",
         "branch": member["branch"],
         "academicYear": member["academicYear"],
+        "year": member.get("year"),
         "specialization": (
             existing_mentor.get("specialization")
             if existing_mentor

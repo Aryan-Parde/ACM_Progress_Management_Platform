@@ -401,6 +401,7 @@ async def get_daily_contests(
             "name": m["name"],
             "branch": m.get("branch", "—"),
             "academicYear": m.get("academicYear", "—"),
+            "year": m.get("year"),
             "enrollmentId": m.get("enrollmentId"),
             "mentorId": m.get("mentorId"),
             "platforms": m.get("platforms") or {},
@@ -419,6 +420,7 @@ async def get_daily_contests(
             "name": mt["name"],
             "branch": mt.get("branch", "—"),
             "academicYear": mt.get("academicYear", "—"),
+            "year": mt.get("year"),
             "enrollmentId": mt.get("enrollmentId"),
             "mentorId": None,
             "platforms": mt.get("platforms") or {},
@@ -437,6 +439,7 @@ async def get_daily_contests(
             "name": c_user["name"],
             "branch": c_user.get("branch", "—"),
             "academicYear": c_user.get("academicYear", "—"),
+            "year": c_user.get("year"),
             "enrollmentId": c_user.get("enrollmentId"),
             "mentorId": None,
             "platforms": c_user.get("platforms") or {},
@@ -467,7 +470,15 @@ async def get_daily_contests(
         target = normalize_year_filter(norm_year)
         if target is None:
             return norm_year in str(p.get("academicYear") or "").lower()
-        return year_of_study(p.get("academicYear"), p["id"], p.get("enrollmentId")) == target
+        return (
+            year_of_study(
+                p.get("academicYear"),
+                p["id"],
+                p.get("enrollmentId"),
+                year=p.get("year"),
+            )
+            == target
+        )
 
     active_members = [
         p for p in people_by_id.values() if _matches_scope(p) and _matches_year(p)

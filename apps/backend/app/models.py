@@ -37,6 +37,42 @@ def _normalize_optional_email(value: Optional[str]) -> Optional[str]:
     return _normalize_valid_email(cleaned)
 
 
+_STUDY_YEAR_MAP = {
+    "1": "1st",
+    "1st": "1st",
+    "1st year": "1st",
+    "first": "1st",
+    "first year": "1st",
+    "2": "2nd",
+    "2nd": "2nd",
+    "2nd year": "2nd",
+    "second": "2nd",
+    "second year": "2nd",
+    "3": "3rd",
+    "3rd": "3rd",
+    "3rd year": "3rd",
+    "third": "3rd",
+    "third year": "3rd",
+    "4": "4th",
+    "4th": "4th",
+    "4th year": "4th",
+    "fourth": "4th",
+    "fourth year": "4th",
+}
+
+
+def normalize_study_year(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip().lower()
+    if not cleaned:
+        return None
+    mapped = _STUDY_YEAR_MAP.get(cleaned)
+    if not mapped:
+        raise ValueError("Year must be 1st, 2nd, 3rd, or 4th")
+    return mapped
+
+
 def normalize_enrollment_id(value: Optional[str]) -> Optional[str]:
     """Validate and normalize a student Enrollment ID like BT25CSE027."""
     if value is None:
@@ -174,6 +210,7 @@ class AcceptInviteRequest(JsonModel):
     name: Optional[str] = Field(default=None, min_length=2)
     email: Optional[str] = None
     enrollmentId: Optional[str] = None
+    year: Optional[str] = None
 
     @field_validator("email")
     @classmethod
@@ -184,6 +221,11 @@ class AcceptInviteRequest(JsonModel):
     @classmethod
     def _validate_enrollment_id(cls, v: Optional[str]) -> Optional[str]:
         return normalize_enrollment_id(v)
+
+    @field_validator("year")
+    @classmethod
+    def _validate_year(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_study_year(v)
 
 
 class ForgotPasswordRequest(JsonModel):
@@ -209,6 +251,7 @@ class UpdateOwnProfileRequest(JsonModel):
     email: Optional[str] = None
     branch: Optional[str] = Field(default=None, min_length=2)
     academicYear: Optional[str] = Field(default=None, min_length=2)
+    year: Optional[str] = None
     enrollmentId: Optional[str] = None
     avatarUrl: Optional[str] = None
     currentPassword: Optional[str] = None
@@ -224,6 +267,11 @@ class UpdateOwnProfileRequest(JsonModel):
     def _validate_enrollment_id(cls, v: Optional[str]) -> Optional[str]:
         return normalize_enrollment_id(v)
 
+    @field_validator("year")
+    @classmethod
+    def _validate_year(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_study_year(v)
+
 
 class CreateUserRequest(JsonModel):
     name: str = Field(min_length=2)
@@ -233,6 +281,7 @@ class CreateUserRequest(JsonModel):
     role: UserRole = "member"
     branch: str = Field(min_length=2)
     academicYear: str = Field(min_length=2)
+    year: Optional[str] = None
     semester: Optional[str] = None
     mentorId: Optional[str] = None
     membershipType: Optional[MembershipType] = None
@@ -250,11 +299,17 @@ class CreateUserRequest(JsonModel):
     def _validate_enrollment_id(cls, v: Optional[str]) -> Optional[str]:
         return normalize_enrollment_id(v)
 
+    @field_validator("year")
+    @classmethod
+    def _validate_year(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_study_year(v)
+
 
 class PatchUserRequest(JsonModel):
     name: Optional[str] = Field(default=None, min_length=2)
     branch: Optional[str] = Field(default=None, min_length=2)
     academicYear: Optional[str] = Field(default=None, min_length=2)
+    year: Optional[str] = None
     semester: Optional[str] = None
     rollNumber: Optional[str] = None
     enrollmentId: Optional[str] = None
@@ -266,6 +321,11 @@ class PatchUserRequest(JsonModel):
     @classmethod
     def _validate_enrollment_id(cls, v: Optional[str]) -> Optional[str]:
         return normalize_enrollment_id(v)
+
+    @field_validator("year")
+    @classmethod
+    def _validate_year(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_study_year(v)
 
 
 class DemoteCoreRequest(JsonModel):

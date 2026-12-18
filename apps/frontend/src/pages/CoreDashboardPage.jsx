@@ -13,6 +13,7 @@ import { UserManageModal } from '../components/UserManageModal';
 import { matchesUserQuery } from '../utils/clubHierarchy';
 import { normalizeEnrollmentId, parseEnrollmentId } from '../utils/enrollment';
 import { isMainAdminUser } from '../utils/adminAccess';
+import { STUDY_YEAR_OPTIONS } from '../utils/studyYear';
 export function CoreDashboardPage({ tab }) {
   const { user: currentUser } = useAuth();
   const isMainAdmin = isMainAdminUser(currentUser);
@@ -34,6 +35,7 @@ export function CoreDashboardPage({ tab }) {
   const [newEnrollmentId, setNewEnrollmentId] = useState('');
   const [newBranch, setNewBranch] = useState('CSE');
   const [newYear, setNewYear] = useState('2027');
+  const [newStudyYear, setNewStudyYear] = useState('1st');
   const [newMentorId, setNewMentorId] = useState('mentor-001');
   const [newRole, setNewRole] = useState('member');
   const [newMembershipType, setNewMembershipType] = useState('official');
@@ -137,6 +139,7 @@ export function CoreDashboardPage({ tab }) {
           enrollmentId: cleanedEnrollment || undefined,
           branch: newBranch,
           academicYear: newYear,
+          year: newStudyYear || undefined,
           role: newRole,
           membershipType: newRole === 'member' ? newMembershipType : undefined,
           mentorId: newRole === 'member' && newMentorId ? newMentorId : undefined,
@@ -203,6 +206,21 @@ export function CoreDashboardPage({ tab }) {
     }
     catch (err) {
       setError(err instanceof Error ? err.message : 'Cancel invite failed');
+    }
+  };
+  const handleUpdateUserYear = async (m, year) => {
+    setError(null);
+    setMessage(null);
+    try {
+      await apiRequest(`/users/${m.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ year }),
+      });
+      setMessage(`Updated ${m.name}'s year to ${year} Year.`);
+      await loadAll();
+    }
+    catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update year');
     }
   };
   const handleToggleStatus = async (m) => {
@@ -513,6 +531,11 @@ export function CoreDashboardPage({ tab }) {
             <input type="email" placeholder={newPassword.trim() ? 'College Email' : 'College Email (optional)'} value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none" />
             <input placeholder="Enrollment ID (optional, BT25CSE027)" value={newEnrollmentId} onChange={(e) => setNewEnrollmentId(e.target.value.toUpperCase())} className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm uppercase text-[#1C252E] placeholder:normal-case placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none" />
             <input required placeholder="Branch" value={newBranch} onChange={(e) => setNewBranch(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none" />
+            <select aria-label="Study Year" value={newStudyYear} onChange={(e) => setNewStudyYear(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
+              {STUDY_YEAR_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>))}
+            </select>
             <input required placeholder="Academic Year" value={newYear} onChange={(e) => setNewYear(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none" />
             <select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
               <option value="member">Member</option>
@@ -595,7 +618,7 @@ export function CoreDashboardPage({ tab }) {
                   {m.enrollmentId && (<span className="mr-1.5 rounded bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#1C252E]">
                     {m.enrollmentId}
                   </span>)}
-                  {m.branch} · <span className="font-num">{m.academicYear}</span>
+                  {m.branch} · <span className="font-num">{m.year ? `${m.year} Year` : m.academicYear}</span>
                 </p>
               </div>
               <button type="button" onClick={() => setManagedTarget({ kind: 'member', user: m })} className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C252E] transition hover:border-[#006FEE] hover:text-[#0052CC]">
@@ -652,7 +675,7 @@ export function CoreDashboardPage({ tab }) {
                     {c.enrollmentId && (<span className="mr-1.5 rounded bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#1C252E]">
                       {c.enrollmentId}
                     </span>)}
-                    {c.branch} · <span className="font-num">{c.academicYear}</span>
+                    {c.branch} · <span className="font-num">{c.year ? `${c.year} Year` : c.academicYear}</span>
                   </p>
                 </div>
                 <button type="button" onClick={() => setManagedTarget({ kind: 'core', user: c })} className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C252E] transition hover:border-[#006FEE] hover:text-[#0052CC]">
@@ -668,7 +691,7 @@ export function CoreDashboardPage({ tab }) {
         ? mentors.find((mt) => mt.id === managedTarget.user.mentorId)?.name ?? null
         : null} isSelf={managedTarget?.user?.id === currentUser?.id} isLastActiveCore={managedTarget?.kind === 'core' &&
           (managedTarget?.user?.status ?? 'active') === 'active' &&
-          coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length <= 1} onClose={() => setManagedTarget(null)} onResendInvite={handleResendInvite} onCancelInvite={handleCancelInvite} onResetPassword={handleResetPassword} onPromoteToMentor={handlePromote} onPromoteToCore={handlePromoteToCore} onDemoteCore={handleDemoteCore} onToggleStatus={handleToggleStatus} />
+          coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length <= 1} onClose={() => setManagedTarget(null)} onResendInvite={handleResendInvite} onCancelInvite={handleCancelInvite} onUpdateYear={handleUpdateUserYear} onResetPassword={handleResetPassword} onPromoteToMentor={handlePromote} onPromoteToCore={handlePromoteToCore} onDemoteCore={handleDemoteCore} onToggleStatus={handleToggleStatus} />
     </div>)}
 
     {tab === 'mentors-admin' && (<div className="space-y-6">
