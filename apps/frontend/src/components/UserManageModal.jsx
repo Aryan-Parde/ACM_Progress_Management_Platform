@@ -18,12 +18,14 @@ export function buildUserManageActions({
   onCancelInvite,
   onResetPassword,
   onPromoteToMentor,
+  onDemoteMentor,
   onPromoteToCore,
   onDemoteCore,
   onToggleStatus,
 }) {
   if (!target) return [];
   const isMember = kind === 'member';
+  const isMentor = kind === 'mentor';
   const status = target.status ?? 'active';
   const hasEmail = Boolean(String(target.email ?? '').trim());
   const actions = [];
@@ -86,6 +88,38 @@ export function buildUserManageActions({
           : 'border-emerald-200 bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20',
       run: () => onToggleStatus(target),
     });
+  } else if (isMentor) {
+    if (status !== 'invited') {
+      actions.push({
+        id: 'promote-core',
+        label: 'Promote to ACM Core',
+        confirmText: `Grant ${target.name} full ACM Core administrative authority?`,
+        tone: 'border-[#006FEE]/35 bg-[#006FEE]/10 text-[#0052CC] hover:bg-[#006FEE]/20',
+        run: () => onPromoteToCore(target.id),
+      });
+      if (onDemoteMentor) {
+        actions.push({
+          id: 'demote-member',
+          label: 'Demote to Member',
+          confirmText: `Move ${target.name} from Mentor to Member? Any assigned mentees will become unassigned.`,
+          tone: 'border-[#FFAB00]/35 bg-[#FFAB00]/12 text-[#B76E00] hover:bg-[#FFAB00]/20',
+          run: () => onDemoteMentor(target.id),
+        });
+      }
+    }
+    actions.push({
+      id: 'toggle-status',
+      label: status === 'active' ? 'Deactivate Mentor' : 'Activate Mentor',
+      confirmText:
+        status === 'active'
+          ? `Deactivate ${target.name}'s mentor account? They will no longer be able to log in.`
+          : `Reactivate ${target.name}'s mentor account?`,
+      tone:
+        status === 'active'
+          ? 'border-rose-200 bg-[#FF5630]/10 text-[#B71D18] hover:bg-[#FF5630]/20'
+          : 'border-emerald-200 bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20',
+      run: () => onToggleStatus(target),
+    });
   } else if (!isSelf && !isLastActiveCore) {
     actions.push({
       id: 'demote-mentor',
@@ -131,6 +165,7 @@ export function UserManageModal({
   onUpdateYear,
   onResetPassword,
   onPromoteToMentor,
+  onDemoteMentor,
   onPromoteToCore,
   onDemoteCore,
   onToggleStatus,
@@ -159,6 +194,7 @@ export function UserManageModal({
   if (!target) return null;
 
   const isMember = kind === 'member';
+  const isMentor = kind === 'mentor';
   const tier =
     target.membershipType ?? (target.mentorId ? 'official' : 'unofficial');
   const status = target.status ?? 'active';
@@ -172,6 +208,7 @@ export function UserManageModal({
     onCancelInvite,
     onResetPassword,
     onPromoteToMentor,
+    onDemoteMentor,
     onPromoteToCore,
     onDemoteCore,
     onToggleStatus,
@@ -214,7 +251,7 @@ export function UserManageModal({
               <StatusBadge status={status} />
             </div>
             <p className="mt-0.5 text-xs text-[#637381]">
-              {isMember ? 'Club Member' : target.title ?? 'ACM Core Coordinator'}
+              {isMember ? 'Club Member' : isMentor ? 'Club Mentor' : target.title ?? 'ACM Core Coordinator'}
             </p>
           </div>
           <button
@@ -276,6 +313,27 @@ export function UserManageModal({
                 </dt>
                 <dd className="mt-0.5 font-medium text-[#006C9C]">
                   {mentorName ?? 'Unassigned'}
+                </dd>
+              </div>
+            </>
+          ) : isMentor ? (
+            <>
+              <div>
+                <dt className="text-[11px] font-medium text-[#637381]">
+                  Assigned Mentees
+                </dt>
+                <dd className="mt-0.5 font-num font-semibold text-[#0052CC]">
+                  {target.assignedCount ?? 0}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-medium text-[#637381]">
+                  Specialization
+                </dt>
+                <dd className="mt-0.5 font-medium text-[#1C252E]">
+                  {Array.isArray(target.specialization) && target.specialization.length > 0
+                    ? target.specialization.join(', ')
+                    : 'General'}
                 </dd>
               </div>
             </>

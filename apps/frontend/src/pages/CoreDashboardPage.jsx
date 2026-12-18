@@ -48,6 +48,7 @@ export function CoreDashboardPage({ tab }) {
   const [newPassword, setNewPassword] = useState('');
   const [tierFilter, setTierFilter] = useState('all');
   const [memberSearch, setMemberSearch] = useState('');
+  const [mentorSearch, setMentorSearch] = useState('');
   const [coreSearch, setCoreSearch] = useState('');
   const [managedTarget, setManagedTarget] = useState(null);
   const [lastInviteToken, setLastInviteToken] = useState(null);
@@ -778,6 +779,60 @@ export function CoreDashboardPage({ tab }) {
         })()}
       </GlimpseCard>
 
+      <GlimpseCard delayMs={375} className="p-5">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-[#1C252E]">
+              Mentors
+            </h2>
+            <span className="rounded-full bg-[#F4F6F8] px-2.5 py-0.5 text-xs font-semibold text-[#637381]">
+              {mentors.length}
+            </span>
+          </div>
+          <div className="relative min-w-[200px] sm:flex-initial">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#919EAB]" />
+            <input type="search" aria-label="Search mentors by name" placeholder="Search mentor by name..." value={mentorSearch} onChange={(e) => setMentorSearch(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-8 text-xs text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none sm:w-56" />
+            {mentorSearch && (<button type="button" aria-label="Clear mentor search" onClick={() => setMentorSearch('')} className="absolute right-2 top-2 rounded p-0.5 text-[#919EAB] hover:text-[#1C252E]">
+              <X className="h-3.5 w-3.5" />
+            </button>)}
+          </div>
+        </div>
+        {(() => {
+          const visibleMentors = mentors.filter((mt) => matchesUserQuery(mt, mentorSearch));
+          if (visibleMentors.length === 0) {
+            return (<div className="py-8 text-center text-sm text-[#637381]">
+              {mentorSearch
+                ? `No mentors match “${mentorSearch}”.`
+                : 'No mentors added yet.'}
+            </div>);
+          }
+          return (<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleMentors.map((mt) => (<div key={mt.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3.5 py-3 transition hover:border-[#006FEE]/35 hover:bg-white dark:hover:bg-[#141418]">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="truncate text-sm font-semibold text-[#1C252E]">
+                    {mt.name}
+                  </p>
+                  <StatusBadge status={mt.status ?? 'active'} />
+                </div>
+                <p className="mt-1 truncate text-xs text-[#637381]">
+                  {mt.enrollmentId && (<span className="mr-1.5 rounded bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#1C252E]">
+                    {mt.enrollmentId}
+                  </span>)}
+                  {mt.branch} · <span className="font-num">{mt.year ? `${mt.year} Year` : mt.academicYear}</span>
+                </p>
+                <p className="mt-0.5 truncate text-[11px] font-medium text-[#0052CC]">
+                  <span className="font-num">{mt.assignedCount ?? 0}</span> mentee{(mt.assignedCount ?? 0) === 1 ? '' : 's'} assigned
+                </p>
+              </div>
+              <button type="button" onClick={() => setManagedTarget({ kind: 'mentor', user: mt })} className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C252E] transition hover:border-[#006FEE] hover:text-[#0052CC]">
+                Actions
+              </button>
+            </div>))}
+          </div>);
+        })()}
+      </GlimpseCard>
+
       <GlimpseCard delayMs={450} className="p-5">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -840,7 +895,7 @@ export function CoreDashboardPage({ tab }) {
         ? mentors.find((mt) => mt.id === managedTarget.user.mentorId)?.name ?? null
         : null} isSelf={managedTarget?.user?.id === currentUser?.id} isLastActiveCore={managedTarget?.kind === 'core' &&
           (managedTarget?.user?.status ?? 'active') === 'active' &&
-          coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length <= 1} onClose={() => setManagedTarget(null)} onResendInvite={handleResendInvite} onCancelInvite={handleCancelInvite} onUpdateYear={handleUpdateUserYear} onResetPassword={handleResetPassword} onPromoteToMentor={handlePromote} onPromoteToCore={handlePromoteToCore} onDemoteCore={handleDemoteCore} onToggleStatus={handleToggleStatus} />
+          coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length <= 1} onClose={() => setManagedTarget(null)} onResendInvite={handleResendInvite} onCancelInvite={handleCancelInvite} onUpdateYear={handleUpdateUserYear} onResetPassword={handleResetPassword} onPromoteToMentor={handlePromote} onDemoteMentor={handleDemote} onPromoteToCore={handlePromoteToCore} onDemoteCore={handleDemoteCore} onToggleStatus={handleToggleStatus} />
     </div>)}
 
     {tab === 'mentors-admin' && (<div className="space-y-6">

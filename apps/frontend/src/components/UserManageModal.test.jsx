@@ -96,4 +96,57 @@ describe('UserManageModal', () => {
     cancelAct?.run();
     expect(onCancelInvite).toHaveBeenCalledWith(invitedUser);
   });
+
+  it('renders mentor details and builds confirmation-gated mentor actions', () => {
+    const onDemoteMentor = vi.fn();
+    const onPromoteToCore = vi.fn();
+    const sampleMentor = {
+      id: 'mentor-001',
+      name: 'Vikram Nair',
+      email: 'mentor.a@acm.college.edu',
+      enrollmentId: 'BT24CSE010',
+      branch: 'CSE',
+      academicYear: '2026',
+      year: '3rd',
+      assignedCount: 4,
+      specialization: ['Graphs', 'DP'],
+      status: 'active',
+    };
+    const html = renderToStaticMarkup(
+      <UserManageModal
+        target={sampleMentor}
+        kind="mentor"
+        onClose={vi.fn()}
+        onResendInvite={vi.fn()}
+        onResetPassword={vi.fn()}
+        onPromoteToMentor={vi.fn()}
+        onDemoteMentor={onDemoteMentor}
+        onPromoteToCore={onPromoteToCore}
+        onDemoteCore={vi.fn()}
+        onToggleStatus={vi.fn()}
+      />
+    );
+    const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(text).toContain('Club Mentor');
+    expect(text).toContain('Assigned Mentees');
+    expect(text).toContain('Graphs, DP');
+    expect(text).toContain('Demote to Member');
+    expect(text).toContain('Promote to ACM Core');
+
+    const mentorActions = buildUserManageActions({
+      target: sampleMentor,
+      kind: 'mentor',
+      onResendInvite: vi.fn(),
+      onResetPassword: vi.fn(),
+      onPromoteToMentor: vi.fn(),
+      onDemoteMentor,
+      onPromoteToCore,
+      onDemoteCore: vi.fn(),
+      onToggleStatus: vi.fn(),
+    });
+    const demoteAct = mentorActions.find((a) => a.id === 'demote-member');
+    expect(demoteAct?.confirmText).toContain('Vikram Nair');
+    demoteAct?.run();
+    expect(onDemoteMentor).toHaveBeenCalledWith('mentor-001');
+  });
 });
