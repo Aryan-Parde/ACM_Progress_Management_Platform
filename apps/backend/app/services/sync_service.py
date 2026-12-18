@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
-from ..integrations import CodeChefClient, CodeforcesClient, LeetCodeClient
+from ..integrations import CodeChefClient, CodeforcesClient, GitHubClient, LeetCodeClient
 from ..scoring import compute_club_scores
 from ..streaks import current_streak
 from .audit_service import AuditService
@@ -86,6 +86,7 @@ class SyncService:
         self.leetcode = LeetCodeClient()
         self.codeforces = CodeforcesClient()
         self.codechef = CodeChefClient()
+        self.github = GitHubClient()
         self.auto_detect = PotdAutoDetectService(repo, audit)
 
     async def sync_member(self, member_id: str) -> Dict[str, Any]:
@@ -163,7 +164,7 @@ class SyncService:
             return next_stats
 
         # Fetch all platforms at the same time instead of one after another.
-        next_lc, next_cf, next_cc = await asyncio.gather(
+        next_lc, next_cf, next_cc, next_gh = await asyncio.gather(
             sync_platform(
                 "LeetCode",
                 handles.get("leetcode"),
@@ -191,6 +192,16 @@ class SyncService:
                 self.codechef,
                 "CodeChef sync failed",
             ),
+            # GitHub feeds the Development view only: no contests or scoring.
+            sync_platform(
+                "GitHub",
+                handles.get("github"),
+                bool(integrations.get("github", True)),
+                (ex_handles.get("github") or "") != (handles.get("github") or ""),
+                existing.get("github"),
+                self.github,
+                "GitHub sync failed",
+            ),
         )
 
         updated_profile = {
@@ -199,6 +210,7 @@ class SyncService:
             "leetcode": next_lc,
             "codeforces": next_cf,
             "codechef": next_cc,
+            "github": next_gh,
             "updatedAt": _utc_now_iso(),
         }
 

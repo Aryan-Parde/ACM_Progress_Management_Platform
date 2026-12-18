@@ -7,6 +7,7 @@ import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { ContestRankingsCard, ContestsAttendedCard, contestCounts, mergeTopics, ProblemsSolvedCard, topicTotals } from '../components/ProgressStatsCards';
 import { activityTotals, CodingActivityOverview } from '../components/CodingActivityOverview';
+import { ActivityViewSwitch, DevelopmentOverview, linkedGithub } from '../components/DevelopmentOverview';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { ProfileChangeRequestsPanel } from '../components/ProfileChangeRequestsPanel';
 import { MenteeProfileLinks } from '../components/MenteeProfileLinks';
@@ -17,6 +18,7 @@ export function MentorDashboardPage({ view = 'overview', }) {
     const { user } = useAuth();
     const [data, setData] = useState(null);
     const [selectedMemberId, setSelectedMemberId] = useState('');
+    const [menteeActivityView, setMenteeActivityView] = useState('coding');
     const [menteeAnalytics, setMenteeAnalytics] = useState(null);
     const [noticeComposerOpen, setNoticeComposerOpen] = useState(false);
     const [noticeTitle, setNoticeTitle] = useState('');
@@ -445,10 +447,15 @@ export function MentorDashboardPage({ view = 'overview', }) {
           </div>
 
           <div className="rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-4">
-            <h3 className="mb-3 text-sm font-semibold text-[#1C252E]">
-              Activity Heatmap &amp; POTD History
-            </h3>
-            <CodingActivityOverview key={menteeAnalytics.member.id} menteeView cpProfile={menteeCp} contests={menteeAnalytics.contests} submissions={menteeAnalytics.submissions}/>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#1C252E]">
+                {menteeActivityView === 'development' ? 'Development Stats' : 'Activity Heatmap'} &amp; POTD History
+              </h3>
+              <ActivityViewSwitch value={menteeActivityView} onChange={setMenteeActivityView}/>
+            </div>
+            {menteeActivityView === 'development'
+                ? (<DevelopmentOverview key={menteeAnalytics.member.id} menteeView handle={menteeAnalytics.member.platforms?.github} github={linkedGithub(menteeAnalytics.member.platforms, menteeAnalytics.cpProfile)}/>)
+                : (<CodingActivityOverview key={menteeAnalytics.member.id} menteeView cpProfile={menteeCp} contests={menteeAnalytics.contests} submissions={menteeAnalytics.submissions}/>)}
             <div className="mt-4 space-y-2">
               {menteeAnalytics.submissions.slice(0, 4).map((s) => {
                 const subId = s.submissionId || s.proofUrl?.match(/(?:submissions\/detail|submission|viewsolution)\/(\d+)/i)?.[1];

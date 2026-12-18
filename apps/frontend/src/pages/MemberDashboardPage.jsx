@@ -6,6 +6,7 @@ import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { computeCombinedActivityStats, } from '../components/ActivityHeatmap';
 import { CodingActivityOverview } from '../components/CodingActivityOverview';
+import { ActivityViewSwitch, DevelopmentOverview, linkedGithub } from '../components/DevelopmentOverview';
 import { LinkedPlatformsCard } from '../components/LinkedPlatformsCard';
 import { GlimpseCard } from '../components/GlimpseCard';
 import { PotdRevealControls } from '../components/PotdRevealControls';
@@ -30,6 +31,7 @@ function formatNextContestCountdown(startIso, endIso, nowMs) {
 export function MemberDashboardPage({ onNavigate, }) {
     const { user } = useAuth();
     const isMentor = user?.role === 'mentor';
+    const [activityView, setActivityView] = useState('coding');
     const [menteeCount, setMenteeCount] = useState(null);
     const [profileData, setProfileData] = useState(null);
     const [todayPotd, setTodayPotd] = useState(null);
@@ -180,8 +182,13 @@ export function MemberDashboardPage({ onNavigate, }) {
           {syncError}
         </div>)}
 
-      {/* Coding activity across all connected platforms */}
-      <CodingActivityOverview cpProfile={cp} contests={profileData.contests} submissions={profileData.submissions}/>
+      {/* Coding activity, or GitHub development stats */}
+      <div className="flex justify-end">
+        <ActivityViewSwitch value={activityView} onChange={setActivityView}/>
+      </div>
+      {activityView === 'development'
+            ? (<DevelopmentOverview handle={profileData.member.platforms?.github} github={linkedGithub(profileData.member.platforms, profileData.cpProfile)}/>)
+            : (<CodingActivityOverview cpProfile={cp} contests={profileData.contests} submissions={profileData.submissions}/>)}
 
       {/* Top KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -528,6 +528,24 @@ class TestApiIntegration(unittest.TestCase):
         self.assertFalse(connect({"github": "aarav-gh"}).json()["pendingApproval"])
         self.assertEqual(pending(), [])
 
+    def test_sync_stores_github_dev_stats(self) -> None:
+        async def add_github() -> None:
+            found = await self.storage.read("users/members/member-001.json")
+            member = found.data
+            member["platforms"]["github"] = "aarav-gh"
+            await self.storage.write(
+                "users/members/member-001.json", member, expected_sha=found.sha
+            )
+
+        asyncio.run(add_github())
+        member = {"Authorization": f"Bearer {self.login_as('aarav@college.edu')}"}
+        res = self.client.post("/api/profiles/member-001/sync", headers=member)
+        self.assertEqual(res.status_code, 200, res.text)
+        # Live fetching is off in tests, so GitHub is stored as not refreshed.
+        gh = self.client.get("/api/profiles/member-001", headers=member).json()["cpProfile"]["github"]
+        self.assertEqual(gh["username"], "aarav-gh")
+        self.assertEqual(gh["syncStatus"], "error")
+
     def test_mentor_analytics_follow_linked_profiles(self) -> None:
         async def seed() -> None:
             # LeetCode stats match the linked handle; Codeforces ones are from an old handle.
