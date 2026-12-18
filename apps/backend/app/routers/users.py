@@ -236,6 +236,7 @@ async def create_user(
                 normalized_email or make_pending_email(mentor_id),
                 "mentor",
             )
+        await state.leaderboard_service.invalidate()
         await state.audit.log(
             auth.user, "users.create_mentor", "mentor", mentor_id, {"email": normalized_email}
         )
@@ -343,6 +344,8 @@ async def create_user(
             "Initial member onboarding",
         )
 
+    if body.password:
+        await state.leaderboard_service.invalidate()
     await state.audit.log(
         auth.user,
         "users.create_member",
@@ -1058,6 +1061,7 @@ async def core_reset_password(
             "tokenValidAfter": time.time(),
         },
     )
+    await state.leaderboard_service.invalidate()
     await state.audit.log(
         auth.user, "users.reset_password", user.get("role", "user"), user["id"]
     )
