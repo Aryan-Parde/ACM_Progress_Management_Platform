@@ -163,7 +163,7 @@ describe('Leaderboard platform columns', () => {
         const labels = (role) => getYearFilterOptionsForRole(role).map((o) => o.label);
         expect(labels('core')).toEqual(['All Years', '1st Years', '2nd Years', '3rd Years', '4th Years']);
         expect(labels('mentor')).toEqual(['1st + 2nd Years', '1st Years', '2nd Years']);
-        expect(labels('member')).toEqual(['1st Years']);
+        expect(labels('member')).toEqual(['My Year']);
 
         const mentorHtml = renderToStaticMarkup(<LeaderboardPage userRole="mentor"/>);
         expect(mentorHtml).toMatch(/aria-pressed="true"[^>]*>1st \+ 2nd Years</);
@@ -172,9 +172,9 @@ describe('Leaderboard platform columns', () => {
         expect(mentorHtml).not.toContain('All Years');
     });
 
-    it('shows mentees a fixed 1st Years label instead of buttons', () => {
+    it('shows mentees a fixed label for their own year instead of buttons', () => {
         const html = renderToStaticMarkup(<LeaderboardPage userRole="member"/>);
-        expect(html).toContain('1st Years');
+        expect(html).toContain('My Year');
         expect(html).not.toContain('aria-pressed');
         expect(html).not.toContain('2nd Years');
     });
