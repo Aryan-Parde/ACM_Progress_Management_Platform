@@ -54,6 +54,9 @@ _YEAR_WORDS = (
     ("3rd", ("3rd", "third")),
     ("4th", ("4th", "fourth")),
 )
+# Mentees are 1st years unless their profile says otherwise, so one whose
+# year cannot be worked out still shows on the 1st-year leaderboard.
+MENTEE_DEFAULT_YEAR = "1st"
 _ID_PREFIXES = {"fy-": "1st", "sy-": "2nd", "ty-": "3rd"}
 _JOIN_YEAR_RE = re.compile(r"^(20[1-3]\d)\b")
 _ENROLLMENT_YEAR_RE = re.compile(r"^[A-Z]{2}(\d{2})[A-Z]{2,6}\d{3}$")
@@ -372,7 +375,7 @@ class LeaderboardService:
                 user["id"],
                 user.get("enrollmentId"),
                 year=user.get("year"),
-            )
+            ) or MENTEE_DEFAULT_YEAR
             entries.append(
                 {
                     "rank": 0,

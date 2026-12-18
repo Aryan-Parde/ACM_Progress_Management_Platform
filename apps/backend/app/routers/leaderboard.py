@@ -5,7 +5,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..dependencies import AppState, AuthContext, get_state, require_roles
-from ..services.leaderboard_service import normalize_year_filter, year_of_study
+from ..services.leaderboard_service import (
+    MENTEE_DEFAULT_YEAR,
+    normalize_year_filter,
+    year_of_study,
+)
 
 router = APIRouter(prefix="/api/leaderboard", tags=["leaderboard"])
 
@@ -28,7 +32,6 @@ YEARS_BY_ROLE = {
     "core": ("1st", "2nd", "3rd", "4th"),
     "mentor": ("1st", "2nd"),
 }
-_MEMBER_DEFAULT_YEAR = "1st"
 _YEAR_NAMES = {"1st": "1st year", "2nd": "2nd year", "3rd": "3rd year", "4th": "4th year"}
 
 
@@ -49,7 +52,7 @@ async def get_leaderboard(
             me.get("enrollmentId"),
             year=me.get("year"),
         )
-        allowed = (own_year if own_year in _YEAR_NAMES else _MEMBER_DEFAULT_YEAR,)
+        allowed = (own_year if own_year in _YEAR_NAMES else MENTEE_DEFAULT_YEAR,)
     else:
         allowed = YEARS_BY_ROLE[auth.role]
     requested = normalize_year_filter(year)

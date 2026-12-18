@@ -656,6 +656,25 @@ class TestApiIntegration(unittest.TestCase):
                     "emailVerified": True,
                 },
             )
+            # A mentee of another mentor whose year cannot be worked out
+            # counts as a 1st year.
+            await self.storage.write(
+                "users/members/unk-001.json",
+                {
+                    "id": "unk-001",
+                    "name": "Unknown Year",
+                    "email": "unk1@college.edu",
+                    "role": "member",
+                    "branch": "CSE",
+                    "academicYear": "CSE-A",
+                    "semester": "Fall",
+                    "mentorId": "mentor-002",
+                    "joinedAt": "2026-08-01",
+                    "platforms": {},
+                    "status": "active",
+                    "emailVerified": True,
+                },
+            )
             # Years saved as the joining year, as real data often is.
             for mid, joined in (("new-001", this_intake), ("old-001", this_intake - 1)):
                 await self.storage.write(
@@ -681,7 +700,7 @@ class TestApiIntegration(unittest.TestCase):
         asyncio.run(seed_years())
         # The shared fixture saves member-001/002 with year "2026".
         fixture_first = {"member-001", "member-002"} if year_of_study("2026") == "1st" else set()
-        first_years = {"fy-001", "new-001"} | fixture_first
+        first_years = {"fy-001", "new-001", "unk-001"} | fixture_first
         mentor_headers = {"Authorization": f"Bearer {self.login_as('mentor.a@acm.college.edu')}"}
         core_headers = {"Authorization": f"Bearer {self.login_as('core@acm.college.edu')}"}
         member_headers = {"Authorization": f"Bearer {self.login_as('aarav@college.edu')}"}
