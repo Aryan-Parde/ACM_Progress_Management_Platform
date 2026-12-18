@@ -238,11 +238,16 @@ class LeaderboardService:
         mentor_id_filter: Optional[str] = None,
         sort_by: str = "rating",
         year_filter: Optional[str] = None,
+        include_mentees_of: Optional[str] = None,
     ) -> Dict[str, Any]:
+        """include_mentees_of: a mentor id whose mentees are kept even when the
+        year filter would drop them (their year may be written as a batch such
+        as "2026" rather than "1st Year")."""
         normalized_year = normalize_year_filter(year_filter)
         platform_sort = "solved" if sort_by == "solved" else "rating"
         cache_suffix = (
             f"{lb_type}:{mentor_id_filter or 'all'}:{platform_sort}:{normalized_year or 'all'}"
+            f":{include_mentees_of or '-'}"
         )
         ver: Optional[str] = None
         l1_key: Optional[str] = None
@@ -350,6 +355,7 @@ class LeaderboardService:
                 e
                 for e in entries
                 if _matches_year(e.get("academicYear"), e.get("memberId", ""), normalized_year)
+                or (include_mentees_of and e.get("mentorId") == include_mentees_of)
             ]
 
         def sort_key(e: Dict[str, Any]) -> Any:

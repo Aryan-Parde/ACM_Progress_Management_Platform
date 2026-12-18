@@ -140,14 +140,14 @@ describe('Leaderboard platform columns', () => {
         expect(html).not.toContain('Normalized scoring:');
     });
 
-    it('restricts mentor leaderboard view to First Year only', () => {
+    it('restricts mentor leaderboard view to First Year and own mentees', () => {
         expect(getYearFilterOptionsForRole('mentor')).toEqual([
             { value: '1st', label: 'First Year' },
         ]);
         expect(getYearFilterOptionsForRole('core')).toEqual(YEAR_FILTER_OPTIONS);
 
         const mentorHtml = renderToStaticMarkup(<LeaderboardPage userRole="mentor"/>);
-        expect(mentorHtml).toContain('First Year only');
+        expect(mentorHtml).toContain('First Year + your mentees');
         expect(mentorHtml).not.toContain('Second Year');
         expect(mentorHtml).not.toContain('Third Year');
         expect(mentorHtml).not.toContain('All Years');

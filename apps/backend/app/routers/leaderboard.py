@@ -31,7 +31,10 @@ async def get_leaderboard(
     state: AppState = Depends(get_state),
 ):
     effective_year = year
+    include_mentees_of = None
     if auth.role == "mentor":
+        # Mentors see 1st years plus their own mentees.
+        include_mentees_of = auth.user_id
         if year is not None and year.strip() != "":
             if normalize_year_filter(year) != "1st":
                 raise HTTPException(
@@ -43,5 +46,9 @@ async def get_leaderboard(
     lb_type = type if type in VALID_TYPES else "acm-overall"
     sort_by = "solved" if sortBy == "solved" else "rating"
     return await state.leaderboard_service.get_leaderboard(
-        lb_type, mentorId, sort_by=sort_by, year_filter=effective_year
+        lb_type,
+        mentorId,
+        sort_by=sort_by,
+        year_filter=effective_year,
+        include_mentees_of=include_mentees_of,
     )

@@ -328,7 +328,7 @@ export function LeaderboardPage({ userRole = 'core' }) {
         <div className="flex flex-wrap items-center gap-2.5">
           {isMentor ? (<div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#637381]">
               <span>Year</span>
-              <span className="font-semibold text-[#0052CC]">First Year only</span>
+              <span className="font-semibold text-[#0052CC]">First Year + your mentees</span>
             </div>) : (<label className="flex items-center gap-2 text-xs text-[#637381]">
               <span>Year</span>
               <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none">

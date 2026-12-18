@@ -602,7 +602,9 @@ class TestApiIntegration(unittest.TestCase):
         core_headers = {"Authorization": f"Bearer {self.login_as('core@acm.college.edu')}"}
         member_headers = {"Authorization": f"Bearer {self.login_as('aarav@college.edu')}"}
 
-        # Default and explicit 1st-year queries succeed and return only 1st years
+        # Default and explicit 1st-year queries succeed and return 1st years plus
+        # the mentor's own mentees, whatever their year is written as
+        # (member-001 is mentor-001's mentee with academicYear "2026").
         for url in (
             "/api/leaderboard?type=acm-overall",
             "/api/leaderboard?type=leetcode&year=1st",
@@ -611,7 +613,19 @@ class TestApiIntegration(unittest.TestCase):
             res = self.client.get(url, headers=mentor_headers)
             self.assertEqual(res.status_code, 200, res.text)
             self.assertEqual(res.json()["year"], "1st")
-            self.assertEqual([e["memberId"] for e in res.json()["entries"]], ["fy-001"])
+            self.assertEqual(
+                {e["memberId"] for e in res.json()["entries"]}, {"fy-001", "member-001"}
+            )
+
+        # Another mentor's mentees outside 1st year stay hidden; ranks are 1..n
+        mentor_b = {"Authorization": f"Bearer {self.login_as('mentor.b@acm.college.edu')}"}
+        res_b = self.client.get("/api/leaderboard?type=acm-overall", headers=mentor_b)
+        self.assertEqual(res_b.status_code, 200, res_b.text)
+        entries_b = res_b.json()["entries"]
+        self.assertEqual(
+            {e["memberId"] for e in entries_b}, {"fy-001", "member-002", "sy-001", "ty-001"}
+        )
+        self.assertEqual([e["rank"] for e in entries_b], [1, 2, 3, 4])
 
         # Any attempt by a mentor to query other years or all years is denied
         for forbidden_url in (
