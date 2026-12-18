@@ -14,6 +14,7 @@ from ..dependencies import (
     get_state,
     require_roles,
 )
+from ..scoring import is_submission_verified
 from ..services.leaderboard_service import normalize_year_filter, year_of_study
 from ..streaks import active_dates, current_streak
 
@@ -98,7 +99,7 @@ async def get_member_analytics(
     )
 
     published_count = sum(1 for p in potd_history if p.get("status") == "published")
-    verified_count = sum(1 for s in submissions if s.get("status") == "Verified")
+    verified_count = sum(1 for s in submissions if is_submission_verified(s))
     def_map = {d["id"]: d for d in all_achievements}
 
     return {
@@ -171,7 +172,7 @@ async def get_mentor_analytics(
             + int(cc.get("solvedCount") or 0)
         )
         total_group_solved += solved
-        verified = sum(1 for s in subs if s.get("status") == "Verified")
+        verified = sum(1 for s in subs if is_submission_verified(s))
         total_verified_potds += verified
         streak = current_streak(linked["stats"])
         if streak == 0 and not active_dates(linked["stats"]) and len(subs) == 0:
@@ -262,7 +263,7 @@ async def get_mentor_report(
             "leetcodeRating": stats["leetcode"].get("contestRating") or "",
             "codeforcesRating": stats["codeforces"].get("rating") or "",
             "codechefRating": stats["codechef"].get("rating") or "",
-            "potdsVerified": sum(1 for s in subs if s.get("status") == "Verified"),
+            "potdsVerified": sum(1 for s in subs if is_submission_verified(s)),
         }
 
     rows = [build_row(m) for m in members]
@@ -359,7 +360,7 @@ async def get_club_analytics(
                 1 for p in potds if p.get("status") == "published"
             ),
             "verifiedCompletions": sum(
-                1 for s in all_subs if s.get("status") == "Verified"
+                1 for s in all_subs if is_submission_verified(s)
             ),
             "connectedAccounts": connected,
             "averageAcmScore": avg_acm,

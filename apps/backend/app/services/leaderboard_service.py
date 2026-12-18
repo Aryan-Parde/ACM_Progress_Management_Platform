@@ -6,7 +6,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from ..scoring import compute_club_scores
+from ..scoring import compute_club_scores, is_submission_verified
 from ..storage import MemoryCache
 from .data_repository import DataRepository
 
@@ -205,7 +205,7 @@ def _compute_potd_streak(
     potd_history: List[Dict[str, Any]],
 ) -> int:
     solved_subs = [
-        s for s in submissions if s.get("status") in ("Verified", "Late")
+        s for s in submissions if is_submission_verified(s) or s.get("status") == "Late"
     ]
     if not solved_subs:
         return 0

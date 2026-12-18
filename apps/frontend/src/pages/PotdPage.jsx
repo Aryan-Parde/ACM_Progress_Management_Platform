@@ -80,7 +80,7 @@ export function PotdPage({ mode = 'member', }) {
             setEditingStatusId(null);
             await loadData();
             if (res.detected.length > 0) {
-                setMessage(`Auto-detected your accepted ${res.detected[0].detectedPlatform ?? 'platform'} submission for ${today.potd.date} (Status: Submitted).`);
+                setMessage(`Auto-detected your accepted ${res.detected[0].detectedPlatform ?? 'platform'} submission for ${today.potd.date} (Status: ${res.detected[0].status ?? 'Verified'}).`);
             }
             else if (res.alreadyVerified && res.alreadyVerified.length > 0) {
                 if (!silent) {

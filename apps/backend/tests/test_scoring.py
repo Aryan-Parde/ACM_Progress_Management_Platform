@@ -259,3 +259,15 @@ class TestLeaderboardPlatformSort(unittest.IsolatedAsyncioTestCase):
             *before_subs,
         ]
         self.assertEqual(_compute_potd_streak(after_subs, history), 3)
+
+        # Legacy auto-detected submissions still stored as "Submitted" also count immediately
+        legacy_auto_subs = [
+            {
+                "potdId": "POTD-TOD",
+                "date": today_ist,
+                "status": "Submitted",
+                "autoDetected": True,
+            },
+            *before_subs,
+        ]
+        self.assertEqual(_compute_potd_streak(legacy_auto_subs, history), 3)

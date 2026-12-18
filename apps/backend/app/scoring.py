@@ -11,6 +11,13 @@ def _clamp_100(value: float) -> float:
     return max(0.0, min(100.0, round(value * 100.0) / 100.0))
 
 
+def is_submission_verified(sub: Dict[str, Any]) -> bool:
+    """Return True if verified manually or auto-verified via accepted platform sync."""
+    return sub.get("status") == "Verified" or (
+        bool(sub.get("autoDetected")) and sub.get("status") == "Submitted"
+    )
+
+
 def _normalize_weights(raw: Optional[Dict[str, float]]) -> Dict[str, float]:
     w = raw or DEFAULT_SCORING_WEIGHTS
     ps = float(w.get("problemSolving", 0.35))
@@ -93,7 +100,7 @@ def compute_club_scores(
         consistency_raw = min(100.0, current_streak * 2.5 + active_days * 0.45)
 
         submissions = item.get("submissions") or []
-        verified_count = sum(1 for s in submissions if s.get("status") == "Verified")
+        verified_count = sum(1 for s in submissions if is_submission_verified(s))
         late_count = sum(1 for s in submissions if s.get("status") == "Late")
         denom = max(1, int(item.get("totalPublishedPotds") or 0))
         potd_raw = min(100.0, ((verified_count + late_count * 0.5) / denom) * 100.0)

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from app.services import find_matching_submission_for_potd
+from app.services.potd_auto_detect import PotdAutoDetectService
 
 
 class TestPotdAutoDetect(unittest.TestCase):
@@ -94,3 +95,94 @@ class TestPotdAutoDetect(unittest.TestCase):
         self.assertIsNotNone(cc_match)
         assert cc_match is not None
         self.assertEqual(cc_match["platform"], "CodeChef")
+
+
+class _StubAutoDetectRepo:
+    def __init__(self, potd_history, existing_subs):
+        self._history = potd_history
+        self.subs = existing_subs
+        self.saved = None
+        self.notifications = []
+
+    async def get_potd_history(self):
+        return self._history
+
+    async def get_member_submissions(self, _member_id: str):
+        return list(self.subs)
+
+    async def get_member_by_id(self, member_id: str):
+        return {"id": member_id, "name": "Test Member", "mentorId": "mentor-001"}
+
+    async def save_member_submissions(self, _member_id: str, subs):
+        self.subs = subs
+        self.saved = subs
+
+    async def create_notification(self, payload):
+        self.notifications.append(payload)
+        return payload
+
+
+class TestPotdAutoDetectService(unittest.IsolatedAsyncioTestCase):
+    async def test_auto_detect_verifies_on_time_and_upgrades_legacy_submitted(self) -> None:
+        ist_now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+        today_ist = ist_now.strftime("%Y-%m-%d")
+        yesterday_ist = (ist_now - timedelta(days=1)).strftime("%Y-%m-%d")
+        next_day = (ist_now + timedelta(days=1)).strftime("%Y-%m-%d")
+        sub_ts = int(datetime.now(timezone.utc).timestamp())
+
+        history = [
+            {
+                "id": "POTD-TODAY",
+                "date": today_ist,
+                "title": "Two Sum",
+                "platform": "LeetCode",
+                "url": "https://leetcode.com/problems/two-sum/",
+                "deadline": f"{next_day}T03:00:00",
+                "status": "published",
+            },
+            {
+                "id": "POTD-YEST",
+                "date": yesterday_ist,
+                "title": "Valid Anagram",
+                "platform": "LeetCode",
+                "url": "https://leetcode.com/problems/valid-anagram/",
+                "deadline": f"{today_ist}T03:00:00",
+                "status": "published",
+            },
+        ]
+        legacy_subs = [
+            {
+                "id": "sub-legacy",
+                "potdId": "POTD-YEST",
+                "date": yesterday_ist,
+                "memberId": "m-1",
+                "potdTitle": "Valid Anagram",
+                "status": "Submitted",
+                "autoDetected": True,
+                "detectedPlatform": "LeetCode",
+                "submissionId": "999",
+            }
+        ]
+        repo = _StubAutoDetectRepo(history, legacy_subs)
+        svc = PotdAutoDetectService(repo)  # type: ignore[arg-type]
+        profile = {
+            "leetcode": {
+                "recentSubmissions": [
+                    {
+                        "id": "1001",
+                        "title": "Two Sum",
+                        "titleSlug": "two-sum",
+                        "timestamp": str(sub_ts),
+                        "lang": "python3",
+                    }
+                ]
+            }
+        }
+
+        res = await svc.detect_for_member("m-1", profile)
+        by_potd = {s["potdId"]: s for s in repo.saved or []}
+        self.assertEqual(by_potd["POTD-TODAY"]["status"], "Verified")
+        self.assertEqual(by_potd["POTD-TODAY"]["verifiedBy"], "system:auto-detect")
+        self.assertEqual(by_potd["POTD-YEST"]["status"], "Verified")
+        self.assertEqual(by_potd["POTD-YEST"]["verifiedBy"], "system:auto-detect")
+        self.assertEqual(len(res["detected"]), 2)

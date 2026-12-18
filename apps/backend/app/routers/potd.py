@@ -23,6 +23,7 @@ from ..models import (
     UpdateRotationRequest,
     VerifyPotdRequest,
 )
+from ..scoring import is_submission_verified
 
 router = APIRouter(prefix="/api/potd", tags=["potd"])
 
@@ -592,10 +593,11 @@ async def potd_analytics(
             "name": m["name"],
             "status": (sub_map.get(m["id"]) or {}).get("status", "Not Started"),
             "submittedAt": (sub_map.get(m["id"]) or {}).get("submittedAt"),
+            "autoDetected": bool((sub_map.get(m["id"]) or {}).get("autoDetected")),
         }
         for m in scoped
     ]
-    verified = sum(1 for r in rows if r["status"] == "Verified")
+    verified = sum(1 for r in rows if is_submission_verified(r))
     pending = sum(
         1 for r in rows if r["status"] in ("Submitted", "Submitted Manually", "Late")
     )

@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
 from ..integrations import CodeChefClient, CodeforcesClient, GitHubClient, LeetCodeClient
-from ..scoring import compute_club_scores
+from ..scoring import compute_club_scores, is_submission_verified
 from ..streaks import current_streak
 from .audit_service import AuditService
 from .data_repository import DataRepository
@@ -336,7 +336,7 @@ class SyncService:
                     "codeforcesRating": (profile.get("codeforces") or {}).get("rating"),
                     "codechefRating": (profile.get("codechef") or {}).get("rating"),
                     "acmPotdsVerified": sum(
-                        1 for sub in subs if sub.get("status") == "Verified"
+                        1 for sub in subs if is_submission_verified(sub)
                     ),
                     "acmScore": s.get("acmScore", 0),
                 }
@@ -356,7 +356,7 @@ class SyncService:
             self.repo.get_achievement_definitions(),
             self.repo.get_member_submissions(member_id),
         )
-        verified_potds = sum(1 for s in subs if s.get("status") == "Verified")
+        verified_potds = sum(1 for s in subs if is_submission_verified(s))
         lc = (profile or {}).get("leetcode") or {}
         cf = (profile or {}).get("codeforces") or {}
         cc = (profile or {}).get("codechef") or {}

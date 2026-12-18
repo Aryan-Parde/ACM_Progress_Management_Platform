@@ -18,6 +18,7 @@ from ..dependencies import (
     require_roles,
 )
 from ..models import ConnectProfilesRequest, ReviewProfileRequest
+from ..scoring import is_submission_verified
 
 router = APIRouter(prefix="/api/profiles", tags=["profiles"])
 
@@ -415,7 +416,7 @@ async def get_profile(
         "cpProfile": cp_profile,
         "acmStats": {
             "potdsSubmitted": len(submissions),
-            "potdsVerified": sum(1 for s in submissions if s.get("status") == "Verified"),
+            "potdsVerified": sum(1 for s in submissions if is_submission_verified(s)),
         },
         "contests": contests,
         "submissions": submissions,

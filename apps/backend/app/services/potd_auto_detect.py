@@ -16,6 +16,10 @@ def _normalize_title(title: str) -> str:
     return re.sub(r"[^a-z0-9]", "", title.lower())
 
 
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
 def extract_leetcode_slug(url: str) -> Optional[str]:
     m = re.search(r"leetcode\.com/problems/([^/?#]+)", url, re.I)
     return m.group(1).lower() if m else None
@@ -202,9 +206,23 @@ class PotdAutoDetectService:
             if prev and prev.get("status") == "Verified":
                 already_verified.append(prev)
                 continue
+            if prev and prev.get("autoDetected") and prev.get("status") == "Submitted":
+                upgraded = {
+                    **prev,
+                    "status": "Verified",
+                    "verifiedBy": "system:auto-detect",
+                    "verifiedAt": _utc_now_iso(),
+                    "verifierComment": prev.get("verifierComment")
+                    or f"Auto-detected accepted submission on {prev.get('detectedPlatform') or potd.get('platform')}",
+                }
+                updated_subs = [upgraded] + [
+                    s for s in updated_subs if s.get("potdId") != potd["id"]
+                ]
+                detected.append(upgraded)
+                continue
             if (
                 prev
-                and prev.get("status") in ("Submitted", "Late")
+                and prev.get("status") == "Late"
                 and prev.get("autoDetected")
                 and prev.get("submissionId")
                 and prev.get("detectedPlatform") == potd.get("platform")
@@ -217,13 +235,14 @@ class PotdAutoDetectService:
                 continue
 
             lang_suffix = f" ({match['lang']})" if match.get("lang") else ""
+            status = "Late" if match["isLate"] else "Verified"
             next_sub = {
                 "id": prev["id"] if prev else f"sub-{uuid.uuid4().hex[:8]}",
                 "potdId": potd["id"],
                 "date": potd["date"],
                 "memberId": member_id,
                 "potdTitle": potd["title"],
-                "status": "Late" if match["isLate"] else "Submitted",
+                "status": status,
                 "submissionId": match.get("submissionId"),
                 "proofUrl": match["proofUrl"],
                 "notes": (
@@ -231,9 +250,13 @@ class PotdAutoDetectService:
                     or f"Auto-detected from {match['platform']}{lang_suffix}"
                 ),
                 "submittedAt": match["submittedAt"],
-                "verifiedBy": None,
-                "verifiedAt": None,
-                "verifierComment": None,
+                "verifiedBy": None if match["isLate"] else "system:auto-detect",
+                "verifiedAt": None if match["isLate"] else _utc_now_iso(),
+                "verifierComment": (
+                    None
+                    if match["isLate"]
+                    else f"Auto-detected accepted submission on {match['platform']}"
+                ),
                 "isLate": match["isLate"],
                 "autoDetected": True,
                 "detectedPlatform": match["platform"],
@@ -247,16 +270,16 @@ class PotdAutoDetectService:
             await self.repo.create_notification(
                 {
                     "recipientId": member_id,
-                    "type": "potd_submitted",
+                    "type": "potd_verified" if status == "Verified" else "potd_submitted",
                     "title": f"POTD Auto-Detected: {potd['title']}",
                     "message": (
                         f"Your accepted {match['platform']} submission for "
-                        f"{potd['date']} was automatically detected and marked as Submitted."
+                        f"{potd['date']} was automatically detected and marked as {status}."
                     ),
                     "link": "/potd",
                 }
             )
-            if member and member.get("mentorId"):
+            if status != "Verified" and member and member.get("mentorId"):
                 await self.repo.create_notification(
                     {
                         "recipientId": member["mentorId"],
