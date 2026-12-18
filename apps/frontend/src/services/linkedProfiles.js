@@ -28,9 +28,9 @@ export function linkedCpProfile(platforms, cpProfile) {
     return { profile, needsSync };
 }
 
-/** Whether any LeetCode/CodeChef/Codeforces handle is linked, i.e. there is something to sync. */
+/** Whether a LeetCode/CodeChef/Codeforces or GitHub handle is linked, i.e. there is something to sync. */
 export function hasSyncableProfile(platforms) {
-    return SYNCED.some(({ key }) => norm(platforms?.[key]));
+    return SYNCED.some(({ key }) => norm(platforms?.[key])) || !!norm(platforms?.github);
 }
 
 const STALE_MS = 24 * 60 * 60 * 1000;

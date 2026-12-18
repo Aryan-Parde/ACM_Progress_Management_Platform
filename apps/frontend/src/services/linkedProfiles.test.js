@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkedCpProfile, menteesToSync } from './linkedProfiles';
+import { hasSyncableProfile, linkedCpProfile, menteesToSync } from './linkedProfiles';
 
 describe('linkedCpProfile', () => {
     const cpProfile = {
@@ -32,8 +32,8 @@ describe('menteesToSync', () => {
         { memberId: 'c', platforms: { github: 'c_gh' }, needsSync: [] },
         { memberId: 'd', platforms: {}, needsSync: [] },
     ];
-    it('includes every mentee with a handle that has stats', () => {
-        expect(menteesToSync(mentees).map((m) => m.memberId)).toEqual(['a', 'b']);
+    it('includes every mentee with a handle that has stats (GitHub included)', () => {
+        expect(menteesToSync(mentees).map((m) => m.memberId)).toEqual(['a', 'b', 'c']);
     });
     it('can be limited to new handles and stats over a day old', () => {
         const now = Date.parse('2026-12-11T12:00:00Z');
@@ -44,5 +44,14 @@ describe('menteesToSync', () => {
         ];
         expect(menteesToSync(due, { onlyDue: true, now }).map((m) => m.memberId)).toEqual(['b', 'old']);
         expect(menteesToSync(undefined)).toEqual([]);
+    });
+});
+
+describe('hasSyncableProfile', () => {
+    it('counts GitHub as syncable, but not link-only platforms', () => {
+        expect(hasSyncableProfile({ github: 'octo' })).toBe(true);
+        expect(hasSyncableProfile({ leetcode: 'lc' })).toBe(true);
+        expect(hasSyncableProfile({ kaggle: 'kg', hackerrank: 'hr' })).toBe(false);
+        expect(hasSyncableProfile(undefined)).toBe(false);
     });
 });
