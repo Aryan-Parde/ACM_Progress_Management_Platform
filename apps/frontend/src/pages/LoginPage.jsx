@@ -6,13 +6,6 @@ import { apiRequest } from '../services/api';
 // All four contributed equally: the order is shuffled on every visit, so no
 // name is always first or last.
 const DEVELOPERS = ['Aryan Parde', 'Garv Khatri', 'Netralochan Bhoi', 'Sahil Soni'];
-// The names sit evenly around the ring (every 90 degrees) and the ring
-// turns slowly; each name turns back the other way so it stays upright.
-const RING_RADIUS = 48;
-const NAME_RADIUS = 82;
-function ringSpot(angle, radius) {
-    return { transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-${radius}px) rotate(${-angle}deg)` };
-}
 function shuffled(list) {
     const out = [...list];
     for (let i = out.length - 1; i > 0; i--) {
@@ -109,33 +102,15 @@ export function LoginPage() {
             </p>
           </div>
 
-          {/* Equal credit: the four names sit evenly on a ring, so there is no
-              first or last, and their places are shuffled on every visit. */}
+          {/* Equal credit: same style for every name, in a random order each visit. */}
           <div className="relative border-t border-white/10 pt-4 text-center">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-[#637381]">
               Developed by
             </p>
-            <div className="relative mx-auto mt-2 h-52 w-full max-w-[18rem]">
-              <div className="absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#60A5FA]/35 bg-[#006FEE]/5"/>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-[9px] uppercase tracking-wider text-[#637381]">Batch of</span>
-                <span className="font-num text-lg font-bold leading-tight text-[#60A5FA]">2029</span>
-              </div>
-              <div className="credits-orbit absolute inset-0">
-                {[0, 90, 180, 270].map((angle) => (<span key={angle} aria-hidden="true" className="absolute left-1/2 top-1/2 h-2 w-2 rounded-full bg-[#60A5FA]" style={ringSpot(angle, RING_RADIUS)}/>))}
-                <ul>
-                  {developers.map((name, i) => {
-                const [first, ...rest] = name.split(' ');
-                return (<li key={name} className="absolute left-1/2 top-1/2" style={ringSpot(i * 90, NAME_RADIUS)}>
-                        <span className="credits-upright block whitespace-nowrap text-[11px] font-medium leading-tight text-[#C4CDD5]">
-                          <span className="block">{first}</span>
-                          <span className="block">{rest.join(' ')}</span>
-                        </span>
-                      </li>);
-            })}
-                </ul>
-              </div>
-            </div>
+            <p className="mt-1.5 text-xs font-medium text-[#C4CDD5]">
+              {developers.join(' · ')}
+            </p>
+            <p className="mt-1.5 text-[11px] text-[#919EAB]">Batch of 2029</p>
           </div>
         </div>
 
