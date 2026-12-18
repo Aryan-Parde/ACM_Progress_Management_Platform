@@ -14,6 +14,7 @@ from ..dependencies import (
     get_state,
     require_roles,
 )
+from ..services.leaderboard_service import normalize_year_filter, year_of_study
 from ..streaks import active_dates, current_streak
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
@@ -400,6 +401,7 @@ async def get_daily_contests(
             "name": m["name"],
             "branch": m.get("branch", "—"),
             "academicYear": m.get("academicYear", "—"),
+            "enrollmentId": m.get("enrollmentId"),
             "mentorId": m.get("mentorId"),
             "platforms": m.get("platforms") or {},
             "isMember": m.get("role") == "member",
@@ -417,6 +419,7 @@ async def get_daily_contests(
             "name": mt["name"],
             "branch": mt.get("branch", "—"),
             "academicYear": mt.get("academicYear", "—"),
+            "enrollmentId": mt.get("enrollmentId"),
             "mentorId": None,
             "platforms": mt.get("platforms") or {},
             "isMember": False,
@@ -434,6 +437,7 @@ async def get_daily_contests(
             "name": c_user["name"],
             "branch": c_user.get("branch", "—"),
             "academicYear": c_user.get("academicYear", "—"),
+            "enrollmentId": c_user.get("enrollmentId"),
             "mentorId": None,
             "platforms": c_user.get("platforms") or {},
             "isMember": False,
@@ -460,14 +464,10 @@ async def get_daily_contests(
     def _matches_year(p: Dict[str, Any]) -> bool:
         if norm_year == "all" or not norm_year:
             return True
-        ay = str(p.get("academicYear") or "").lower()
-        if norm_year == "1st":
-            return "1st" in ay or "first" in ay
-        if norm_year == "2nd":
-            return "2nd" in ay or "second" in ay
-        if norm_year == "3rd":
-            return "3rd" in ay or "third" in ay
-        return norm_year in ay
+        target = normalize_year_filter(norm_year)
+        if target is None:
+            return norm_year in str(p.get("academicYear") or "").lower()
+        return year_of_study(p.get("academicYear"), p["id"], p.get("enrollmentId")) == target
 
     active_members = [
         p for p in people_by_id.values() if _matches_scope(p) and _matches_year(p)

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from ..scoring import compute_club_scores
@@ -38,7 +39,65 @@ _YEAR_ALIASES = {
     "third year": "3rd",
     "te": "3rd",
     "ty": "3rd",
+    "4": "4th",
+    "4th": "4th",
+    "4th year": "4th",
+    "fourth": "4th",
+    "fourth year": "4th",
+    "be": "4th",
 }
+
+_YEAR_LABELS = ("1st", "2nd", "3rd", "4th")
+_YEAR_WORDS = (
+    ("1st", ("1st", "first")),
+    ("2nd", ("2nd", "second")),
+    ("3rd", ("3rd", "third")),
+    ("4th", ("4th", "fourth")),
+)
+_ID_PREFIXES = {"fy-": "1st", "sy-": "2nd", "ty-": "3rd"}
+_JOIN_YEAR_RE = re.compile(r"^(20[1-3]\d)\b")
+_ENROLLMENT_YEAR_RE = re.compile(r"^[A-Z]{2}(\d{2})[A-Z]{2,6}\d{3}$")
+# The academic year starts on 1 July: a student who joined in 2026 is in
+# 1st year until 30 June 2027 and in 2nd year from 1 July 2027.
+_ACADEMIC_YEAR_START_MONTH = 7
+
+
+def _year_from_joining(joined: int, today: date) -> Optional[str]:
+    n = today.year - joined + (1 if today.month >= _ACADEMIC_YEAR_START_MONTH else 0)
+    if 1 <= n <= len(_YEAR_LABELS):
+        return _YEAR_LABELS[n - 1]
+    return None
+
+
+def year_of_study(
+    academic_year: Any,
+    member_id: str = "",
+    enrollment_id: Optional[str] = None,
+    today: Optional[date] = None,
+) -> Optional[str]:
+    """Return "1st".."4th" for a user, or None when it cannot be told.
+
+    The academic year may be written out ("1st Year", "SY") or saved as the
+    year the student joined ("2026"). An Enrollment ID like BT25CSE027 (joined
+    2025) and demo ids such as "fy-001" are used when the year says nothing.
+    """
+    today = today or datetime.now(timezone.utc).date()
+    raw = str(academic_year or "").strip().lower()
+    if raw in _YEAR_ALIASES:
+        return _YEAR_ALIASES[raw]
+    for label, words in _YEAR_WORDS:
+        if any(w in raw for w in words):
+            return label
+    joined = _JOIN_YEAR_RE.match(raw)
+    if joined:
+        return _year_from_joining(int(joined.group(1)), today)
+    enrolled = _ENROLLMENT_YEAR_RE.match(str(enrollment_id or "").strip().upper())
+    if enrolled:
+        return _year_from_joining(2000 + int(enrolled.group(1)), today)
+    for prefix, label in _ID_PREFIXES.items():
+        if member_id.startswith(prefix):
+            return label
+    return None
 
 
 def normalize_year_filter(raw: Optional[str]) -> Optional[str]:
@@ -48,19 +107,6 @@ def normalize_year_filter(raw: Optional[str]) -> Optional[str]:
     if cleaned in ("", "all", "all years"):
         return None
     return _YEAR_ALIASES.get(cleaned)
-
-
-def _matches_year(academic_year: Any, member_id: str, target: str) -> bool:
-    raw = str(academic_year or "").strip().lower()
-    if raw in _YEAR_ALIASES:
-        return _YEAR_ALIASES[raw] == target
-    if target == "1st":
-        return "1st" in raw or "first" in raw or member_id.startswith("fy-")
-    if target == "2nd":
-        return "2nd" in raw or "second" in raw or member_id.startswith("sy-")
-    if target == "3rd":
-        return "3rd" in raw or "third" in raw or member_id.startswith("ty-")
-    return False
 
 
 def _to_utc_date_str(raw: Any) -> Optional[str]:
@@ -314,6 +360,9 @@ class LeaderboardService:
                     "name": user["name"],
                     "branch": user["branch"],
                     "academicYear": user["academicYear"],
+                    "yearOfStudy": year_of_study(
+                        user.get("academicYear"), user["id"], user.get("enrollmentId")
+                    ),
                     "mentorId": mentor_id,
                     "mentorName": mentor_map.get(mentor_id) if mentor_id else None,
                     "acmScore": s["acmScore"],
@@ -354,7 +403,7 @@ class LeaderboardService:
             entries = [
                 e
                 for e in entries
-                if _matches_year(e.get("academicYear"), e.get("memberId", ""), normalized_year)
+                if e.get("yearOfStudy") == normalized_year
                 or (include_mentees_of and e.get("mentorId") == include_mentees_of)
             ]
 

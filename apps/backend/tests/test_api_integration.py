@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.config import AppConfig, GitHubConfig
 from app.main import create_app
+from app.services.leaderboard_service import year_of_study
 from app.storage import LocalFileStorageService
 
 
@@ -596,8 +597,32 @@ class TestApiIntegration(unittest.TestCase):
                     "emailVerified": True,
                 },
             )
+            # Years saved as the joining year, as real data often is.
+            for mid, joined in (("new-001", this_intake), ("old-001", this_intake - 1)):
+                await self.storage.write(
+                    f"users/members/{mid}.json",
+                    {
+                        "id": mid,
+                        "name": f"Batch {joined}",
+                        "email": f"{mid}@college.edu",
+                        "role": "member",
+                        "branch": "CSE",
+                        "academicYear": str(joined),
+                        "semester": "Fall",
+                        "mentorId": None,
+                        "joinedAt": f"{joined}-08-01",
+                        "platforms": {},
+                        "status": "active",
+                        "emailVerified": True,
+                    },
+                )
 
+        now = datetime.now(timezone.utc)
+        this_intake = now.year if now.month >= 7 else now.year - 1
         asyncio.run(seed_years())
+        # The shared fixture saves member-001/002 with year "2026".
+        fixture_first = {"member-001", "member-002"} if year_of_study("2026") == "1st" else set()
+        first_years = {"fy-001", "new-001"} | fixture_first
         mentor_headers = {"Authorization": f"Bearer {self.login_as('mentor.a@acm.college.edu')}"}
         core_headers = {"Authorization": f"Bearer {self.login_as('core@acm.college.edu')}"}
         member_headers = {"Authorization": f"Bearer {self.login_as('aarav@college.edu')}"}
@@ -614,18 +639,18 @@ class TestApiIntegration(unittest.TestCase):
             self.assertEqual(res.status_code, 200, res.text)
             self.assertEqual(res.json()["year"], "1st")
             self.assertEqual(
-                {e["memberId"] for e in res.json()["entries"]}, {"fy-001", "member-001"}
+                {e["memberId"] for e in res.json()["entries"]}, first_years | {"member-001"}
             )
 
-        # Another mentor's mentees outside 1st year stay hidden; ranks are 1..n
+        # Mentor B sees every 1st year plus all of their own mentees; ranks are 1..n
         mentor_b = {"Authorization": f"Bearer {self.login_as('mentor.b@acm.college.edu')}"}
         res_b = self.client.get("/api/leaderboard?type=acm-overall", headers=mentor_b)
         self.assertEqual(res_b.status_code, 200, res_b.text)
         entries_b = res_b.json()["entries"]
-        self.assertEqual(
-            {e["memberId"] for e in entries_b}, {"fy-001", "member-002", "sy-001", "ty-001"}
-        )
-        self.assertEqual([e["rank"] for e in entries_b], [1, 2, 3, 4])
+        expected_b = first_years | {"member-002", "sy-001", "ty-001"}
+        self.assertEqual({e["memberId"] for e in entries_b}, expected_b)
+        self.assertEqual([e["rank"] for e in entries_b], list(range(1, len(expected_b) + 1)))
+        self.assertNotIn("old-001", {e["memberId"] for e in entries_b})
 
         # Any attempt by a mentor to query other years or all years is denied
         for forbidden_url in (
@@ -641,7 +666,20 @@ class TestApiIntegration(unittest.TestCase):
         core_all = self.client.get("/api/leaderboard?type=acm-overall", headers=core_headers)
         self.assertEqual(core_all.status_code, 200)
         core_ids = {e["memberId"] for e in core_all.json()["entries"]}
-        self.assertTrue({"fy-001", "sy-001", "ty-001"} <= core_ids)
+        self.assertTrue({"fy-001", "sy-001", "ty-001", "new-001", "old-001"} <= core_ids)
+
+        # Core can view each year on its own; joining years count too
+        def core_year(y: str) -> set:
+            r = self.client.get(f"/api/leaderboard?type=acm-overall&year={y}", headers=core_headers)
+            self.assertEqual(r.status_code, 200, r.text)
+            return {e["memberId"] for e in r.json()["entries"]}
+
+        self.assertEqual(core_year("1st"), first_years)
+        self.assertEqual(core_year("2nd"), {"sy-001", "old-001"})
+        self.assertEqual(core_year("3rd"), {"ty-001"})
+        by_id = {e["memberId"]: e for e in core_all.json()["entries"]}
+        self.assertEqual(by_id["new-001"]["yearOfStudy"], "1st")
+        self.assertEqual(by_id["old-001"]["yearOfStudy"], "2nd")
         self.assertEqual(
             self.client.get("/api/leaderboard?type=acm-overall", headers=member_headers).status_code,
             403,

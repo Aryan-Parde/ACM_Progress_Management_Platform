@@ -15,9 +15,9 @@ const PLATFORM_RANK_OPTIONS = [
 ];
 export const YEAR_FILTER_OPTIONS = [
     { value: 'all', label: 'All Years' },
-    { value: '1st', label: 'First Year' },
-    { value: '2nd', label: 'Second Year' },
-    { value: '3rd', label: 'Third Year' },
+    { value: '1st', label: '1st Years' },
+    { value: '2nd', label: '2nd Years' },
+    { value: '3rd', label: '3rd Years' },
 ];
 export function getYearFilterOptionsForRole(role) {
     if (role === 'mentor') {
@@ -50,7 +50,7 @@ const RANK_AND_MEMBER_COLS = [
         render: (row) => (<>
             <p className="font-medium text-[#1C252E]">{row.name}</p>
             <p className="text-xs text-[#637381]">
-              {row.branch} · {row.academicYear}
+              {row.branch} · {row.yearOfStudy ? `${row.yearOfStudy} Year` : row.academicYear}
             </p>
           </>),
     },
@@ -329,14 +329,11 @@ export function LeaderboardPage({ userRole = 'core' }) {
           {isMentor ? (<div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#637381]">
               <span>Year</span>
               <span className="font-semibold text-[#0052CC]">First Year + your mentees</span>
-            </div>) : (<label className="flex items-center gap-2 text-xs text-[#637381]">
-              <span>Year</span>
-              <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none">
-                {getYearFilterOptionsForRole(userRole).map((opt) => (<option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>))}
-              </select>
-            </label>)}
+            </div>) : (<div role="group" aria-label="Filter by year" className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1">
+              {getYearFilterOptionsForRole(userRole).map((opt) => (<button key={opt.value} type="button" aria-pressed={yearFilter === opt.value} onClick={() => setYearFilter(opt.value)} className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${yearFilter === opt.value
+                    ? 'bg-[#006FEE] text-white'
+                    : 'text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]'}`}>{opt.label}</button>))}
+            </div>)}
 
           {isPlatformTab && (<label className="flex items-center gap-2 text-xs text-[#637381]">
               <span>Rank by</span>

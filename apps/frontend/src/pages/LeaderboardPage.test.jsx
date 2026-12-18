@@ -112,13 +112,30 @@ describe('Leaderboard platform columns', () => {
         }
     });
 
-    it('provides First, Second, Third, and All Years filter options', () => {
+    it('provides All Years, 1st Years, 2nd Years and 3rd Years filter options', () => {
         expect(YEAR_FILTER_OPTIONS).toEqual([
             { value: 'all', label: 'All Years' },
-            { value: '1st', label: 'First Year' },
-            { value: '2nd', label: 'Second Year' },
-            { value: '3rd', label: 'Third Year' },
+            { value: '1st', label: '1st Years' },
+            { value: '2nd', label: '2nd Years' },
+            { value: '3rd', label: '3rd Years' },
         ]);
+    });
+
+    it('shows Core the year filter as buttons, with All Years selected', () => {
+        const html = renderToStaticMarkup(<LeaderboardPage userRole="core"/>);
+        for (const label of ['All Years', '1st Years', '2nd Years', '3rd Years']) {
+            expect(html).toContain(`>${label}</button>`);
+        }
+        expect(html).toMatch(/aria-pressed="true"[^>]*>All Years</);
+    });
+
+    it('shows the year of study under the member name when known', () => {
+        const member = getColumnsForLeaderboardType('acm-overall')[1];
+        const known = renderToStaticMarkup(member.render({ ...sampleRow, academicYear: '2026', yearOfStudy: '1st' }));
+        expect(known).toContain('1st Year');
+        expect(known).not.toContain('2026');
+        const unknown = renderToStaticMarkup(member.render({ ...sampleRow, academicYear: 'CSE-A', yearOfStudy: null }));
+        expect(unknown).toContain('CSE-A');
     });
 
     it('shows only Mentor, POTDs Solved, and POTD Streak for acm-potd filter', () => {
@@ -142,14 +159,14 @@ describe('Leaderboard platform columns', () => {
 
     it('restricts mentor leaderboard view to First Year and own mentees', () => {
         expect(getYearFilterOptionsForRole('mentor')).toEqual([
-            { value: '1st', label: 'First Year' },
+            { value: '1st', label: '1st Years' },
         ]);
         expect(getYearFilterOptionsForRole('core')).toEqual(YEAR_FILTER_OPTIONS);
 
         const mentorHtml = renderToStaticMarkup(<LeaderboardPage userRole="mentor"/>);
         expect(mentorHtml).toContain('First Year + your mentees');
-        expect(mentorHtml).not.toContain('Second Year');
-        expect(mentorHtml).not.toContain('Third Year');
+        expect(mentorHtml).not.toContain('2nd Years');
+        expect(mentorHtml).not.toContain('3rd Years');
         expect(mentorHtml).not.toContain('All Years');
     });
 });
