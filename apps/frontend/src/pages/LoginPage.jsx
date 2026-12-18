@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lock, Mail, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
@@ -9,6 +9,9 @@ export function LoginPage() {
     const [mode, setMode] = useState('login');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [inviteToken, setInviteToken] = useState('');
     const [name, setName] = useState('');
     const [error, setError] = useState(null);
@@ -24,6 +27,11 @@ export function LoginPage() {
                 await login(email, password);
             }
             else if (mode === 'invite') {
+                if (password !== confirmPassword) {
+                    setError('Passwords do not match.');
+                    setSubmitting(false);
+                    return;
+                }
                 await acceptInvite(inviteToken, password, name || undefined);
             }
             else {
@@ -100,12 +108,12 @@ export function LoginPage() {
             </div>
 
             <div className="flex gap-1.5 rounded-xl bg-[#F4F6F8] p-1">
-              <button type="button" onClick={() => { setMode('login'); setError(null); setInfo(null); }} className={`flex-1 rounded-lg py-2 text-xs font-semibold transition ${mode === 'login'
+              <button type="button" onClick={() => { setMode('login'); setConfirmPassword(''); setShowPassword(false); setShowConfirmPassword(false); setError(null); setInfo(null); }} className={`flex-1 rounded-lg py-2 text-xs font-semibold transition ${mode === 'login'
             ? 'bg-white text-[#1C252E] shadow-xs'
             : 'text-[#637381] hover:text-[#1C252E]'}`}>
                 Sign In
               </button>
-              <button type="button" onClick={() => { setMode('invite'); setError(null); setInfo(null); }} className={`flex-1 rounded-lg py-2 text-xs font-semibold transition ${mode === 'invite'
+              <button type="button" onClick={() => { setMode('invite'); setConfirmPassword(''); setShowPassword(false); setShowConfirmPassword(false); setError(null); setInfo(null); }} className={`flex-1 rounded-lg py-2 text-xs font-semibold transition ${mode === 'invite'
             ? 'bg-white text-[#1C252E] shadow-xs'
             : 'text-[#637381] hover:text-[#1C252E]'}`}>
                 Accept Invite
@@ -138,11 +146,27 @@ export function LoginPage() {
 
               {mode !== 'forgot' && (<div>
                 <label className="mb-1.5 block text-xs font-semibold text-[#1C252E]">
-                  Password
+                  {mode === 'invite' ? 'Set Password' : 'Password'}
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#919EAB]"/>
-                  <input type="password" required placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+                  <input type={showPassword ? 'text' : 'password'} required minLength={mode === 'invite' ? 6 : undefined} placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-10 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+                  <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-2.5 top-2 rounded-md p-1 text-[#919EAB] transition hover:text-[#1C252E]">
+                    {showPassword ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}
+                  </button>
+                </div>
+              </div>)}
+
+              {mode === 'invite' && (<div>
+                <label className="mb-1.5 block text-xs font-semibold text-[#1C252E]">
+                  Confirm Password
+                </label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#919EAB]"/>
+                  <input type={showConfirmPassword ? 'text' : 'password'} required minLength={6} placeholder="••••••••" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-10 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+                  <button type="button" onClick={() => setShowConfirmPassword((v) => !v)} aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'} className="absolute right-2.5 top-2 rounded-md p-1 text-[#919EAB] transition hover:text-[#1C252E]">
+                    {showConfirmPassword ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}
+                  </button>
                 </div>
               </div>)}
 

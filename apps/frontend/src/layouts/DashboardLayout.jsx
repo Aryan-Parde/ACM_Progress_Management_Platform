@@ -54,6 +54,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     const [unreadCount, setUnreadCount] = useState(0);
     const [currentPw, setCurrentPw] = useState('');
     const [newPw, setNewPw] = useState('');
+    const [confirmNewPw, setConfirmNewPw] = useState('');
     const [emailInput, setEmailInput] = useState('');
     const [enrollmentIdInput, setEnrollmentIdInput] = useState('');
     const [pwError, setPwError] = useState(null);
@@ -103,6 +104,10 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
         setPwError(null);
         const payload = {};
         if (user.mustChangePassword) {
+            if (newPw !== confirmNewPw) {
+                setPwError('New password and confirm password do not match.');
+                return;
+            }
             payload.currentPassword = currentPw;
             payload.newPassword = newPw;
         }
@@ -129,6 +134,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
             });
             setCurrentPw('');
             setNewPw('');
+            setConfirmNewPw('');
             setEmailInput('');
             setEnrollmentIdInput('');
             await refreshUser();
@@ -301,7 +307,8 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
                   </div>)}
                 {user.mustChangePassword && (<>
                     <input type="password" required placeholder="Current (Temporary) Password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
-                    <input type="password" required minLength={6} placeholder="New Password (min 6 chars)" value={newPw} onChange={(e) => setNewPw(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+                    <input type="password" required minLength={6} placeholder="Set New Password (min 6 chars)" value={newPw} onChange={(e) => setNewPw(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
+                    <input type="password" required minLength={6} placeholder="Confirm New Password" value={confirmNewPw} onChange={(e) => setConfirmNewPw(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#1C252E] placeholder:text-[#919EAB] focus:border-[#006FEE] focus:outline-none"/>
                   </>)}
                 {pwError && <p className="text-xs text-[#B71D18]">{pwError}</p>}
                 <button type="submit" disabled={pwSaving} className="w-full rounded-lg bg-[#006FEE] py-2 text-sm font-semibold text-white hover:bg-[#0052CC] disabled:opacity-50">
