@@ -324,3 +324,22 @@ html.dark [class~="border-rose-200"] {
 html.dark [class~="border-violet-200"] {
   border-color: rgba(139, 92, 246, 0.35);
 }
+
+/* Sign-in page credits: the names circle slowly around the ring. */
+@keyframes creditsOrbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.credits-orbit {
+  animation: creditsOrbit 60s linear infinite;
+}
+.credits-upright {
+  animation: creditsOrbit 60s linear infinite reverse;
+}
+@media (prefers-reduced-motion: reduce) {
+  .credits-orbit,
+  .credits-upright {
+    animation: none;
+  }
+}
