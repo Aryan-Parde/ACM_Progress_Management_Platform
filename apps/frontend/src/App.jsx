@@ -1,4 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { DashboardLayout } from './layouts/DashboardLayout';
@@ -116,5 +117,6 @@ export default function App() {
           <AppShell />
         </AuthProvider>
       </ThemeProvider>
+      <Analytics />
     </ErrorBoundary>);
 }
