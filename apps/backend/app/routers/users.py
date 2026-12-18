@@ -165,7 +165,7 @@ async def get_user(
         and user.get("mentorId") != auth.user_id
     ):
         raise HTTPException(
-            status_code=403, detail="Cannot access another mentor’s member"
+            status_code=403, detail="Cannot access another mentorâ€™s member"
         )
     return {"user": user}
 
@@ -283,6 +283,7 @@ async def create_user(
                 normalized_email or make_pending_email(core_id),
                 "core",
             )
+        await state.leaderboard_service.invalidate()
         await state.audit.log(auth.user, "users.create_core", "core", core_id)
         return JSONResponse(
             status_code=201, content={"user": core, "inviteToken": invite_token}
@@ -412,6 +413,7 @@ async def invite_user(
             member["academicYear"],
             "Invited onboarding",
         )
+    await state.leaderboard_service.invalidate()
     await state.audit.log(
         auth.user, "users.invite", "member", member_id, {"email": member["email"]}
     )

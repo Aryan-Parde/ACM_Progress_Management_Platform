@@ -40,6 +40,9 @@ class _FakeRepo:
     async def get_mentors(self):
         return []
 
+    async def get_ranked_users(self):
+        return await self.get_members()
+
     async def get_potd_history(self):
         return [
             {"id": "POTD-3", "date": "2026-12-03", "status": "published"},

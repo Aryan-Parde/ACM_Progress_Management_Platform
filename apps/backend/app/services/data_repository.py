@@ -50,6 +50,35 @@ class DataRepository:
             for _path, data in items
         ]
 
+    async def get_ranked_users(self) -> List[Dict[str, Any]]:
+        """Everyone on the leaderboard: all members, plus mentors and Core users
+        who have no member record (created directly, not promoted). A promoted
+        member keeps their member record, so they are counted once, as a member."""
+        members, mentors, cores = await asyncio.gather(
+            self.get_members(), self.get_mentors(), self.get_core_users()
+        )
+        seen_ids = {m["id"] for m in members}
+        seen_emails = {
+            (m.get("email") or "").strip().lower() for m in members if m.get("email")
+        }
+        staff: List[Dict[str, Any]] = []
+        for role, group in (("mentor", mentors), ("core", cores)):
+            for user in group:
+                email = (user.get("email") or "").strip().lower()
+                if user.get("id") in seen_ids or (email and email in seen_emails):
+                    continue
+                seen_ids.add(user["id"])
+                if email:
+                    seen_emails.add(email)
+                staff.append(
+                    {
+                        **user,
+                        "role": user.get("role") or role,
+                        "status": user.get("status", "active"),
+                    }
+                )
+        return members + staff
+
     async def get_member_by_id(self, member_id: str) -> Optional[Dict[str, Any]]:
         res = await self.storage.read_json(f"users/members/{member_id}.json")
         if not res or not res.data:

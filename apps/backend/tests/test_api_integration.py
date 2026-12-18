@@ -788,3 +788,53 @@ class TestApiIntegration(unittest.TestCase):
         by_id = {e["memberId"]: e for e in core_all.json()["entries"]}
         self.assertEqual(by_id["new-001"]["yearOfStudy"], "1st")
         self.assertEqual(by_id["old-001"]["yearOfStudy"], "2nd")
+
+    def test_new_users_appear_on_leaderboard(self) -> None:
+        core = {"Authorization": f"Bearer {self.login_as('core@acm.college.edu')}"}
+        mentor = {"Authorization": f"Bearer {self.login_as('mentor.a@acm.college.edu')}"}
+
+        def entries(headers: dict, query: str = "") -> dict:
+            r = self.client.get(f"/api/leaderboard?type=acm-overall{query}", headers=headers)
+            self.assertEqual(r.status_code, 200, r.text)
+            return {e["memberId"]: e for e in r.json()["entries"]}
+
+        entries(core)  # load once, so a stale result would show up below
+
+        def create(body: dict) -> str:
+            r = self.client.post(
+                "/api/users",
+                json={"branch": "CSE", "academicYear": "2026", "password": "Secret@123", **body},
+                headers=core,
+            )
+            self.assertEqual(r.status_code, 201, r.text)
+            return r.json()["user"]["id"]
+
+        mentee_id = create({"name": "New Mentee", "email": "new.mentee@college.edu"})
+        mentor_id = create(
+            {"name": "New Mentor", "email": "new.mentor@college.edu", "role": "mentor", "year": "2nd"}
+        )
+        core_id = create({"name": "New Core", "email": "new.core@college.edu", "role": "core"})
+
+        everyone = entries(core)
+        self.assertIn(mentee_id, everyone)
+        self.assertIn(mentor_id, everyone)
+        self.assertIn(core_id, everyone)
+        self.assertEqual(everyone[mentor_id]["role"], "mentor")
+        self.assertEqual(everyone[mentor_id]["yearOfStudy"], "2nd")
+        # Core's academicYear is the session, not a joining year: no year, "All" only
+        self.assertIsNone(everyone[core_id]["yearOfStudy"])
+        # Mentors are never placed among the 1st years by their session year
+        self.assertIsNone(everyone["mentor-002"]["yearOfStudy"])
+
+        self.assertIn(mentee_id, entries(core, "&year=1st"))
+        self.assertIn(mentor_id, entries(core, "&year=2nd"))
+        self.assertNotIn(core_id, entries(core, "&year=1st"))
+        self.assertNotIn("mentor-002", entries(core, "&year=1st"))
+        mentor_view = entries(mentor)
+        self.assertIn(mentee_id, mentor_view)
+        self.assertIn(mentor_id, mentor_view)
+        self.assertNotIn(core_id, mentor_view)
+        # Each person is listed once
+        r = self.client.get("/api/leaderboard?type=acm-overall", headers=core)
+        ids = [e["memberId"] for e in r.json()["entries"]]
+        self.assertEqual(len(ids), len(set(ids)))

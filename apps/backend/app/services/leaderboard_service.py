@@ -345,7 +345,7 @@ class LeaderboardService:
             subs_map,
             snaps_map,
         ) = await asyncio.gather(
-            self.repo.get_members(),
+            self.repo.get_ranked_users(),
             self.repo.get_mentors(),
             self.repo.get_potd_history(),
             self.repo.get_platform_settings(),
@@ -379,19 +379,31 @@ class LeaderboardService:
             cf = prof.get("codeforces") or {}
             cc = prof.get("codechef") or {}
             mentor_id = user.get("mentorId")
-            resolved_year = year_of_study(
-                user.get("academicYear"),
-                user["id"],
-                user.get("enrollmentId"),
-                year=user.get("year"),
-            ) or MENTEE_DEFAULT_YEAR
+            is_staff = user.get("role") in ("mentor", "core") and not user.get("alsoMember")
+            if is_staff:
+                # Mentor/Core records keep the session ("2026") in academicYear,
+                # not a joining year, so only the profile year or Enrollment ID
+                # place them. A mentor is never a 1st year. Unknown: Core's "All" only.
+                resolved_year = year_of_study(
+                    None, "", user.get("enrollmentId"), year=user.get("year")
+                )
+                if user.get("role") == "mentor" and resolved_year == "1st":
+                    resolved_year = None
+            else:
+                resolved_year = year_of_study(
+                    user.get("academicYear"),
+                    user["id"],
+                    user.get("enrollmentId"),
+                    year=user.get("year"),
+                ) or MENTEE_DEFAULT_YEAR
             entries.append(
                 {
                     "rank": 0,
                     "memberId": user["id"],
                     "name": user["name"],
-                    "branch": user["branch"],
-                    "academicYear": user["academicYear"],
+                    "role": user.get("role") or "member",
+                    "branch": user.get("branch"),
+                    "academicYear": user.get("academicYear"),
                     "year": resolved_year,
                     "yearOfStudy": resolved_year,
                     "mentorId": mentor_id,

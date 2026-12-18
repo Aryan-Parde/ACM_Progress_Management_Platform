@@ -250,8 +250,9 @@ class SyncService:
         }
 
     async def sync_all_members(self) -> Dict[str, Any]:
+        # Mentors and Core users are ranked too, so their stats are synced daily.
         members = [
-            m for m in await self.repo.get_members() if m.get("status") == "active"
+            m for m in await self.repo.get_ranked_users() if m.get("status") == "active"
         ]
         results = []
         for i, m in enumerate(members):
@@ -282,7 +283,7 @@ class SyncService:
             subs_map,
             snaps_map,
         ) = await asyncio.gather(
-            self.repo.get_members(),
+            self.repo.get_ranked_users(),
             self.repo.get_potd_history(),
             self.repo.get_platform_settings(),
             self.repo.get_all_cp_profiles_map(),

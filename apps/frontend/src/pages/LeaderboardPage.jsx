@@ -46,6 +46,8 @@ export function isPlatformLeaderboardType(type) {
     return type === 'leetcode' || type === 'codeforces' || type === 'codechef';
 }
 const fmtNum = (val) => (val != null ? Math.round(val) : '—');
+// Mentors and Core users are ranked too; their row says so instead of naming a mentor.
+const STAFF_LABELS = { mentor: 'Mentor', core: 'Core' };
 const RANK_AND_MEMBER_COLS = [
     {
         key: 'rank',
@@ -67,7 +69,11 @@ const RANK_AND_MEMBER_COLS = [
         render: (row) => (<>
             <p className="font-medium text-[#1C252E]">{row.name}</p>
             <p className="text-xs text-[#637381]">
-              {row.branch} · {row.yearOfStudy ? `${row.yearOfStudy} Year` : row.academicYear}
+              {[
+                row.branch,
+                STAFF_LABELS[row.role],
+                row.yearOfStudy ? `${row.yearOfStudy} Year` : STAFF_LABELS[row.role] ? null : row.academicYear,
+            ].filter(Boolean).join(' · ')}
             </p>
           </>),
     },
@@ -76,7 +82,7 @@ const MENTOR_COL = {
     key: 'mentor',
     label: 'Mentor',
     className: 'py-3 pr-4 text-xs text-[#637381]',
-    render: (row) => row.mentorName ?? 'Unassigned',
+    render: (row) => (STAFF_LABELS[row.role] ? '—' : row.mentorName ?? 'Unassigned'),
 };
 const PLATFORM_COLUMNS = {
     leetcode: [
