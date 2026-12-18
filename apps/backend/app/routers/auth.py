@@ -5,7 +5,13 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..dependencies import AppState, AuthContext, get_current_auth, get_state
+from ..dependencies import (
+    AppState,
+    AuthContext,
+    get_current_auth,
+    get_state,
+    is_main_admin,
+)
 from ..models import (
     AcceptInviteRequest,
     ForgotPasswordRequest,
@@ -75,6 +81,7 @@ async def login(body: LoginRequest, state: AppState = Depends(get_state)):
     return {
         "token": token,
         "user": user,
+        "isMainAdmin": is_main_admin(user),
         "mustChangePassword": bool(user.get("mustChangePassword", False)),
         "needsEmail": is_pending_email(user.get("email")),
         "needsEnrollmentId": not bool(user.get("enrollmentId")),
@@ -95,6 +102,7 @@ async def logout(
 async def get_me(auth: AuthContext = Depends(get_current_auth)):
     return {
         "user": auth.user,
+        "isMainAdmin": is_main_admin(auth.user),
         "needsEmail": is_pending_email(auth.user.get("email")),
         "needsEnrollmentId": not bool(auth.user.get("enrollmentId")),
     }
@@ -153,6 +161,7 @@ async def register_invite(
     return {
         "token": token,
         "user": user,
+        "isMainAdmin": is_main_admin(user),
         "needsEmail": is_pending_email(user.get("email")),
         "needsEnrollmentId": not bool(user.get("enrollmentId")),
     }

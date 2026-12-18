@@ -7,7 +7,13 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, Response
 
-from ..dependencies import AppState, AuthContext, get_state, require_roles
+from ..dependencies import (
+    AppState,
+    AuthContext,
+    get_state,
+    require_main_admin,
+    require_roles,
+)
 from ..models import (
     AssignMentorRequest,
     BatchRequest,
@@ -20,7 +26,7 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 @router.get("/overview")
 async def admin_overview(
-    _auth: AuthContext = Depends(require_roles("core")),
+    _auth: AuthContext = Depends(require_main_admin()),
     state: AppState = Depends(get_state),
 ):
     (
@@ -81,7 +87,7 @@ async def admin_assign_mentor(
 @router.get("/audit-logs")
 async def get_audit_logs(
     limit: int = Query(100, ge=1, le=200),
-    _auth: AuthContext = Depends(require_roles("core")),
+    _auth: AuthContext = Depends(require_main_admin()),
     state: AppState = Depends(get_state),
 ):
     return {"logs": await state.repo.get_audit_logs(limit)}
@@ -89,7 +95,7 @@ async def get_audit_logs(
 
 @router.get("/settings")
 async def get_settings(
-    _auth: AuthContext = Depends(require_roles("core")),
+    _auth: AuthContext = Depends(require_main_admin()),
     state: AppState = Depends(get_state),
 ):
     return {"settings": await state.repo.get_platform_settings()}
@@ -98,7 +104,7 @@ async def get_settings(
 @router.patch("/settings")
 async def patch_settings(
     patch: SettingsPatchRequest,
-    auth: AuthContext = Depends(require_roles("core")),
+    auth: AuthContext = Depends(require_main_admin()),
     state: AppState = Depends(get_state),
 ):
     patch_dict = patch.model_dump(exclude_none=True)
@@ -113,7 +119,7 @@ async def patch_settings(
 
 @router.get("/batches")
 async def get_batches(
-    _auth: AuthContext = Depends(require_roles("core")),
+    _auth: AuthContext = Depends(require_main_admin()),
     state: AppState = Depends(get_state),
 ):
     settings = await state.repo.get_platform_settings()
@@ -126,7 +132,7 @@ async def get_batches(
 @router.post("/batches")
 async def create_batch(
     body: BatchRequest,
-    auth: AuthContext = Depends(require_roles("core")),
+    auth: AuthContext = Depends(require_main_admin()),
     state: AppState = Depends(get_state),
 ):
     settings = await state.repo.get_platform_settings()

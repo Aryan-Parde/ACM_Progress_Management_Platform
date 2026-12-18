@@ -82,6 +82,16 @@ async def get_current_auth(
     )
 
 
+MAIN_ADMIN_EMAIL = "core@acm.college.edu"
+
+
+def is_main_admin(user: Dict[str, Any]) -> bool:
+    return (
+        user.get("role") == "core"
+        and (user.get("email") or "").strip().lower() == MAIN_ADMIN_EMAIL
+    )
+
+
 def require_roles(*roles: str) -> Callable[[AuthContext], AuthContext]:
     allowed = set(roles)
 
@@ -90,6 +100,18 @@ def require_roles(*roles: str) -> Callable[[AuthContext], AuthContext]:
             raise HTTPException(
                 status_code=403,
                 detail=f"Forbidden: requires role {' or '.join(roles)}",
+            )
+        return auth
+
+    return _guard
+
+
+def require_main_admin() -> Callable[[AuthContext], AuthContext]:
+    async def _guard(auth: AuthContext = Depends(get_current_auth)) -> AuthContext:
+        if auth.role != "core" or (auth.email or "").strip().lower() != MAIN_ADMIN_EMAIL:
+            raise HTTPException(
+                status_code=403,
+                detail="Forbidden: restricted to main ACM administrator account",
             )
         return auth
 

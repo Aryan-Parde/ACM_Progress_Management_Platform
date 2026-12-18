@@ -4,6 +4,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { DashboardLayout } from './layouts/DashboardLayout';
 import { LoginPage } from './pages/LoginPage';
 import { MemberDashboardPage } from './pages/MemberDashboardPage';
+import { isMainAdminUser, MAIN_ADMIN_ONLY_TABS } from './utils/adminAccess';
 // Pages other than the member dashboard are loaded on demand so the first
 // screen doesn't wait for every page's code to download.
 const lazyNamed = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
@@ -61,12 +62,11 @@ function AppShell() {
             if (activeNav === 'contest-attendance') {
                 return <ContestAttendancePage />;
             }
+            const allowRestricted = isMainAdminUser(user);
             const coreTab = activeNav === 'members-admin' ||
                 activeNav === 'mentors-admin' ||
                 activeNav === 'club-analytics' ||
-                activeNav === 'batches' ||
-                activeNav === 'integrations' ||
-                activeNav === 'audit-logs'
+                (allowRestricted && MAIN_ADMIN_ONLY_TABS.has(activeNav))
                 ? activeNav
                 : 'overview';
             return <CoreDashboardPage tab={coreTab}/>;

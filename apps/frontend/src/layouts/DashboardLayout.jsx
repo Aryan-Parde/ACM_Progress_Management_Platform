@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
 import { parseEnrollmentId } from '../utils/enrollment';
+import { filterNavItemsForUser } from '../utils/adminAccess';
 const NAV_BY_ROLE = {
     member: [
         { key: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4"/> },
@@ -38,9 +39,9 @@ const NAV_BY_ROLE = {
         { key: 'contest-calendar', label: 'Contest Calendar', icon: <Calendar className="h-4 w-4"/> },
         { key: 'contest-attendance', label: 'Contest Attendance', icon: <CalendarDays className="h-4 w-4"/> },
         { key: 'leaderboard', label: 'Leaderboards', icon: <Trophy className="h-4 w-4"/> },
-        { key: 'batches', label: 'Academic Batches', icon: <GraduationCap className="h-4 w-4"/> },
-        { key: 'integrations', label: 'Integrations & Scoring', icon: <Sliders className="h-4 w-4"/> },
-        { key: 'audit-logs', label: 'Audit Logs', icon: <ScrollText className="h-4 w-4"/> },
+        { key: 'batches', label: 'Academic Batches', icon: <GraduationCap className="h-4 w-4"/>, mainAdminOnly: true },
+        { key: 'integrations', label: 'Integrations & Scoring', icon: <Sliders className="h-4 w-4"/>, mainAdminOnly: true },
+        { key: 'audit-logs', label: 'Audit Logs', icon: <ScrollText className="h-4 w-4"/>, mainAdminOnly: true },
         { key: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4"/> },
     ],
 };
@@ -148,7 +149,7 @@ export function DashboardLayout({ activeNav, onNavigate, children, }) {
     };
     if (!user)
         return null;
-    const navItems = NAV_BY_ROLE[user.role];
+    const navItems = filterNavItemsForUser(NAV_BY_ROLE[user.role], user);
     return (<div className="flex min-h-screen bg-[#F9FAFB] text-[#1C252E]">
       {/* Mobile backdrop */}
       {sidebarOpen && (<div className="fixed inset-0 z-30 bg-[#1C252E]/50 backdrop-blur-xs lg:hidden" onClick={() => setSidebarOpen(false)}/>)}

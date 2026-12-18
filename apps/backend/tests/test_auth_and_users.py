@@ -571,3 +571,66 @@ class TestAuthAndUserManagement(unittest.TestCase):
             },
         )
         self.assertEqual(reinvited.status_code, 201, reinvited.text)
+
+    def test_main_admin_only_endpoints_blocked_for_other_core_members(self) -> None:
+        main_login = self.login_as("core@acm.college.edu")
+        self.assertTrue(main_login["isMainAdmin"])
+        main_headers = {"Authorization": f"Bearer {main_login['token']}"}
+
+        # Promote mentor.a to secondary Core member
+        prom = self.client.post(
+            "/api/users/mentor-001/promote-core",
+            headers=main_headers,
+        )
+        self.assertEqual(prom.status_code, 200, prom.text)
+
+        secondary_login = self.login_as("mentor.a@acm.college.edu")
+        self.assertFalse(secondary_login["isMainAdmin"])
+        secondary_headers = {"Authorization": f"Bearer {secondary_login['token']}"}
+
+        # Main admin accesses batches, settings, audit-logs, overview
+        for path in (
+            "/api/admin/overview",
+            "/api/admin/batches",
+            "/api/admin/settings",
+            "/api/admin/audit-logs",
+        ):
+            self.assertEqual(
+                self.client.get(path, headers=main_headers).status_code,
+                200,
+                f"Expected 200 for main admin on {path}",
+            )
+            self.assertEqual(
+                self.client.get(path, headers=secondary_headers).status_code,
+                403,
+                f"Expected 403 for secondary core on {path}",
+            )
+
+        self.assertEqual(
+            self.client.post(
+                "/api/admin/batches",
+                headers=secondary_headers,
+                json={
+                    "name": "Unauthorized Batch",
+                    "academicYear": "2028",
+                    "semester": "Spring 2028",
+                    "startDate": "2028-01-10",
+                    "endDate": "2028-05-10",
+                    "active": False,
+                },
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.patch(
+                "/api/admin/settings",
+                headers=secondary_headers,
+                json={},
+            ).status_code,
+            403,
+        )
+        # Secondary Core still retains general Core capabilities (e.g. /api/analytics/club)
+        self.assertEqual(
+            self.client.get("/api/analytics/club", headers=secondary_headers).status_code,
+            200,
+        )
