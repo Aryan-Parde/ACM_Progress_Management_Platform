@@ -112,6 +112,29 @@ async def get_me(auth: AuthContext = Depends(get_current_auth)):
 async def register_invite(
     body: AcceptInviteRequest, state: AppState = Depends(get_state)
 ):
+    invite_cred = await state.auth_store.find_by_invite_token(body.inviteToken)
+    if not invite_cred:
+        raise HTTPException(status_code=400, detail="Invalid or expired invite token")
+
+    target_user_id = invite_cred["userId"]
+    if body.email:
+        existing_user = await state.repo.get_user_by_email(body.email)
+        existing_cred = await state.auth_store.find_by_email(body.email)
+        if (existing_user and existing_user["id"] != target_user_id) or (
+            existing_cred and existing_cred["userId"] != target_user_id
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Email is already registered to another user",
+            )
+    if body.enrollmentId and await state.repo.is_enrollment_id_taken(
+        body.enrollmentId, exclude_user_id=target_user_id
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Enrollment ID is already registered to another user",
+        )
+
     cred = await state.auth_store.accept_invite(body.inviteToken, body.password)
     if not cred:
         raise HTTPException(status_code=400, detail="Invalid or expired invite token")
@@ -124,15 +147,6 @@ async def register_invite(
     if body.name:
         invite_updates["name"] = body.name
     if body.email:
-        existing_user = await state.repo.get_user_by_email(body.email)
-        existing_cred = await state.auth_store.find_by_email(body.email)
-        if (existing_user and existing_user["id"] != cred["userId"]) or (
-            existing_cred and existing_cred["userId"] != cred["userId"]
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail="Email is already registered to another user",
-            )
         await state.auth_store.upsert_credential(
             {
                 **cred,
@@ -142,13 +156,6 @@ async def register_invite(
         )
         invite_updates["email"] = body.email
     if body.enrollmentId:
-        if await state.repo.is_enrollment_id_taken(
-            body.enrollmentId, exclude_user_id=cred["userId"]
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail="Enrollment ID is already registered to another user",
-            )
         invite_updates["enrollmentId"] = body.enrollmentId
     if body.year:
         invite_updates["year"] = body.year
@@ -200,9 +207,12 @@ async def forgot_password(
 async def reset_password(
     body: ResetPasswordRequest, state: AppState = Depends(get_state)
 ):
-    ok = await state.auth_store.reset_password(body.token, body.password)
-    if not ok:
+    user_id = await state.auth_store.reset_password_with_user(
+        body.token, body.password
+    )
+    if not user_id:
         raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    await _update_user_record(state, user_id, {"mustChangePassword": False})
     return {"ok": True}
 
 

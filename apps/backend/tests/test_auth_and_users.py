@@ -768,3 +768,72 @@ class TestAuthAndUserManagement(unittest.TestCase):
                     for n in feed.json()["notifications"]
                 )
             )
+
+    def test_register_invite_conflict_preserves_token_and_reset_clears_temp_flag(self) -> None:
+        core_headers = {
+            "Authorization": f"Bearer {self.login_as('core@acm.college.edu')['token']}"
+        }
+        # 1) Create invited user with pending email, try registering with already-taken email
+        inv = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "Pending Email Member",
+                "role": "member",
+                "branch": "CSE",
+                "academicYear": "2028",
+            },
+        )
+        self.assertEqual(inv.status_code, 201, inv.text)
+        invite_token = inv.json()["inviteToken"]
+
+        conflict = self.client.post(
+            "/api/auth/register-invite",
+            json={
+                "inviteToken": invite_token,
+                "password": "UserPass@123",
+                "email": "core@acm.college.edu",
+            },
+        )
+        self.assertEqual(conflict.status_code, 409, conflict.text)
+
+        # Invite token must still be valid for retry with a unique email
+        ok = self.client.post(
+            "/api/auth/register-invite",
+            json={
+                "inviteToken": invite_token,
+                "password": "UserPass@123",
+                "email": "pending.fixed@college.edu",
+            },
+        )
+        self.assertEqual(ok.status_code, 200, ok.text)
+
+        # 2) Temp-password user who resets via token has mustChangePassword cleared
+        temp_user = self.client.post(
+            "/api/users",
+            headers=core_headers,
+            json={
+                "name": "Temp Reset User",
+                "email": "tempreset@college.edu",
+                "role": "member",
+                "branch": "CSE",
+                "academicYear": "2028",
+                "password": "TempInit@1",
+            },
+        )
+        self.assertEqual(temp_user.status_code, 201, temp_user.text)
+
+        forgot = self.client.post(
+            "/api/auth/forgot-password", json={"email": "tempreset@college.edu"}
+        )
+        self.assertEqual(forgot.status_code, 200)
+        reset_token = forgot.json()["devResetToken"]
+
+        reset = self.client.post(
+            "/api/auth/reset-password",
+            json={"token": reset_token, "password": "BrandNew@123"},
+        )
+        self.assertEqual(reset.status_code, 200, reset.text)
+
+        after_login = self.login_as("tempreset@college.edu", "BrandNew@123")
+        self.assertFalse(after_login["mustChangePassword"])

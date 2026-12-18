@@ -183,6 +183,10 @@ class BaseAuthStore(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    async def find_by_invite_token(self, invite_token: str) -> Optional[Dict[str, Any]]:
+        raise NotImplementedError
+
+    @abstractmethod
     async def upsert_credential(self, record: Dict[str, Any]) -> None:
         raise NotImplementedError
 
@@ -205,8 +209,13 @@ class BaseAuthStore(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def reset_password(self, token: str, new_password: str) -> bool:
+    async def reset_password_with_user(
+        self, token: str, new_password: str
+    ) -> Optional[str]:
         raise NotImplementedError
+
+    async def reset_password(self, token: str, new_password: str) -> bool:
+        return (await self.reset_password_with_user(token, new_password)) is not None
 
     @abstractmethod
     async def revoke_token(self, jti: str) -> None:
@@ -251,6 +260,13 @@ class AuthStore(BaseAuthStore):
         data = self._load()
         return next(
             (c for c in data["credentials"] if c["userId"] == user_id), None
+        )
+
+    async def find_by_invite_token(self, invite_token: str) -> Optional[Dict[str, Any]]:
+        data = self._load()
+        return next(
+            (c for c in data["credentials"] if c.get("inviteToken") == invite_token),
+            None,
         )
 
     async def upsert_credential(self, record: Dict[str, Any]) -> None:
@@ -358,28 +374,30 @@ class AuthStore(BaseAuthStore):
 
         return await self.write_queue.enqueue("auth-store", _task)
 
-    async def reset_password(self, token: str, new_password: str) -> bool:
-        async def _task() -> bool:
+    async def reset_password_with_user(
+        self, token: str, new_password: str
+    ) -> Optional[str]:
+        async def _task() -> Optional[str]:
             data = self._load()
             rec = next(
                 (c for c in data["credentials"] if c.get("resetToken") == token),
                 None,
             )
             if not rec:
-                return False
+                return None
             exp = rec.get("resetExpiresAt")
             if (
                 exp
                 and time.time()
                 > datetime.fromisoformat(exp.replace("Z", "+00:00")).timestamp()
             ):
-                return False
+                return None
             rec["passwordHash"] = hash_password(new_password)
             rec.pop("resetToken", None)
             rec.pop("resetExpiresAt", None)
             rec["updatedAt"] = _utc_now_iso()
             self._save(data)
-            return True
+            return str(rec["userId"])
 
         return await self.write_queue.enqueue("auth-store", _task)
 
@@ -509,6 +527,18 @@ class SqlAlchemyAuthStore(BaseAuthStore):
 
         return await asyncio.to_thread(_query)
 
+    async def find_by_invite_token(self, invite_token: str) -> Optional[Dict[str, Any]]:
+        def _query() -> Optional[Dict[str, Any]]:
+            with Session(self.engine) as session:
+                row = session.execute(
+                    select(AuthCredentialRow).where(
+                        AuthCredentialRow.invite_token == invite_token
+                    )
+                ).scalar_one_or_none()
+                return self._to_dict(row)
+
+        return await asyncio.to_thread(_query)
+
     async def upsert_credential(self, record: Dict[str, Any]) -> None:
         def _write() -> None:
             with Session(self.engine) as session:
@@ -630,8 +660,10 @@ class SqlAlchemyAuthStore(BaseAuthStore):
 
         return await asyncio.to_thread(_write)
 
-    async def reset_password(self, token: str, new_password: str) -> bool:
-        def _write() -> bool:
+    async def reset_password_with_user(
+        self, token: str, new_password: str
+    ) -> Optional[str]:
+        def _write() -> Optional[str]:
             with Session(self.engine) as session:
                 with session.begin():
                     row = session.execute(
@@ -640,7 +672,7 @@ class SqlAlchemyAuthStore(BaseAuthStore):
                         )
                     ).scalar_one_or_none()
                     if row is None:
-                        return False
+                        return None
                     if (
                         row.reset_expires_at
                         and time.time()
@@ -648,12 +680,12 @@ class SqlAlchemyAuthStore(BaseAuthStore):
                             row.reset_expires_at.replace("Z", "+00:00")
                         ).timestamp()
                     ):
-                        return False
+                        return None
                     row.password_hash = hash_password(new_password)
                     row.reset_token = None
                     row.reset_expires_at = None
                     row.updated_at = _utc_now_iso()
-                    return True
+                    return str(row.user_id)
 
         return await asyncio.to_thread(_write)
 
