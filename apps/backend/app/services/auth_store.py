@@ -429,7 +429,7 @@ class SqlAlchemyAuthStore(BaseAuthStore):
         *,
         redis_client: Optional[Any] = None,
         enable_cache: bool = True,
-        revoked_ttl_seconds: int = 60,
+        revoked_ttl_seconds: int = 300,
     ) -> None:
         super().__init__(jwt_secret)
         self.engine = engine

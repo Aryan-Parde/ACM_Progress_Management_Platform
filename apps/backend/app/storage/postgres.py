@@ -29,10 +29,10 @@ class SqlAlchemyStorageService(StorageService):
     def __init__(
         self,
         engine: Engine,
-        cache_ttl_ms: int = 5_000,
+        cache_ttl_ms: int = 15_000,
         create_tables: bool = True,
         redis_client: Optional[Any] = None,
-        redis_ttl_seconds: int = 30,
+        redis_ttl_seconds: int = 300,
         enable_cache: bool = True,
     ) -> None:
         self.engine = engine
@@ -55,13 +55,11 @@ class SqlAlchemyStorageService(StorageService):
         keys = [
             self.redis.key("doc", normalized),
             self.redis.key("list"),
-            self.redis.key("prefix"),
         ]
         parts = normalized.split("/")[:-1]
         for idx in range(1, len(parts) + 1):
             prefix_dir = "/".join(parts[:idx])
             keys.append(self.redis.key("list", prefix_dir))
-            keys.append(self.redis.key("prefix", prefix_dir))
         if normalized.startswith(
             (
                 "users/",
@@ -276,33 +274,18 @@ class SqlAlchemyStorageService(StorageService):
 
     async def read_prefix_json(self, dir_path: str) -> List[tuple]:
         normalized = normalize_storage_path(dir_path) if dir_path else ""
-        rows: Optional[List[Any]] = None
-        from_redis = False
-        if self._redis_cache_active:
-            l2 = await self.redis.get_json(self.redis.key("prefix", normalized))
-            if isinstance(l2, list):
-                rows = l2
-                from_redis = True
-
-        if rows is None:
-            rows = await asyncio.to_thread(self._read_prefix_sync, normalized)
+        # Skip caching full-collection prefix bundles in Redis (high bandwidth/churn);
+        # fetch via single SQL query and hydrate L1 per-file & list caches instead.
+        rows = await asyncio.to_thread(self._read_prefix_sync, normalized)
 
         out = []
         file_paths = []
-        bundle: List[List[str]] = []
         for path, content, sha in rows:
             file_paths.append(path)
-            bundle.append([path, content, sha])
             self.cache.set(f"file:{path}", StorageReadResult(data=content, sha=sha))
             if path.endswith(".json"):
                 out.append((path, json.loads(content)))
         self.cache.set(f"list:{normalized}", file_paths)
-        if not from_redis and self._redis_cache_active:
-            await self.redis.set_json(
-                self.redis.key("prefix", normalized),
-                bundle,
-                ttl_seconds=max(10, self.redis_ttl_seconds // 2),
-            )
         return out
 
     def _exists_sync(self, normalized: str) -> bool:

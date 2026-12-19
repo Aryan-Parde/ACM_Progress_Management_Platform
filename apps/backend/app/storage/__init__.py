@@ -27,8 +27,9 @@ def create_storage_service(
         engine = create_db_engine(config.database_url)
         return SqlAlchemyStorageService(
             engine,
-            cache_ttl_ms=5_000 if config.enable_cache else 0,
+            cache_ttl_ms=15_000 if config.enable_cache else 0,
             redis_client=redis_client,
+            redis_ttl_seconds=300,
             enable_cache=config.enable_cache,
         )
     if config.storage_driver == "github":
