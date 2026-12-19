@@ -490,7 +490,7 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
         </GlimpseCard>)}
 
       {/* Contest, problem, topic and badge stats (Progress tab only) */}
-      {tab === 'progress' && (<div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      {tab === 'progress' && (<div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           <div className="min-w-0 space-y-6">
             <ContestsAttendedCard contests={data.contests} linkedKeys={linkedKeys} delayMs={200}/>
             <ContestRankingsCard cpProfile={linkedCp} contests={data.contests} linkedKeys={linkedKeys} delayMs={400}/>
@@ -499,7 +499,7 @@ export function ProgressAndProfilesPage({ tab = 'progress', onNavigate, }) {
             <ProblemsSolvedCard cpProfile={linkedCp} linkedKeys={linkedKeys} delayMs={300}/>
             <AwardsCard cpProfile={linkedCp} linkedKeys={linkedKeys} delayMs={500}/>
           </div>
-          <div className="min-w-0 space-y-6">
+          <div className="min-w-0 space-y-6 md:col-span-2 lg:col-span-1">
             <TopicAnalysisCard cpProfile={linkedCp} linkedKeys={linkedKeys} delayMs={400}/>
           </div>
         </div>)}

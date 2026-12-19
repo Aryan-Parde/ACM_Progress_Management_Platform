@@ -33,7 +33,8 @@ export const PLATFORM_GROUPS = [
                 profileHandleField: 'username',
             },
             link('codestudio', 'CodeStudio', 'https://www.naukri.com/code360/profile/', 'CS', 'bg-orange-500/15 text-orange-700 ring-orange-400/40'),
-            link('geeksforgeeks', 'GeeksforGeeks', 'https://www.geeksforgeeks.org/user/', 'GfG', 'bg-[#006FEE]/15 text-[#0052CC] ring-blue-400/40'),
+            // GeeksforGeeks: stats integration not yet available — hidden until backend support is added.
+            // link('geeksforgeeks', 'GeeksforGeeks', 'https://www.geeksforgeeks.org/user/', 'GfG', 'bg-[#006FEE]/15 text-[#0052CC] ring-blue-400/40'),
             link('interviewbit', 'InterviewBit', 'https://www.interviewbit.com/profile/', 'IB', 'bg-blue-500/15 text-blue-700 ring-blue-400/40'),
             {
                 ...link('codechef', 'CodeChef', 'https://www.codechef.com/users/', 'CC', 'bg-[#006FEE]/15 text-[#0052CC] ring-blue-400/40'),
@@ -305,7 +306,7 @@ export function PlatformHandlesPanel({ user, platforms, cpProfile, syncErrors, l
 
       <p className="mt-5 flex items-center gap-2 text-xs text-[#637381]">
         <AlertCircle className="h-4 w-4 shrink-0 text-[#FFAB00]"/>
-        Press Sync (top right) to refresh LeetCode, Codeforces and CodeChef stats. Amber means not synced yet; red means the last sync failed, so check the handle spelling and that the profile is public. Other platforms are saved as links.
+        Press Sync (top right) to refresh LeetCode, Codeforces and CodeChef stats. Amber means not synced yet; red means the last sync failed — check the handle spelling and that the profile is public. All other platforms are saved as profile links only.
       </p>
     </GlimpseCard>);
 }

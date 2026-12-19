@@ -34,17 +34,17 @@ export function contestCounts(contests, linkedKeys) {
 export function ContestsAttendedCard({ contests, linkedKeys, delayMs = 0, menteeView = false }) {
     const { rows, total } = contestCounts(contests, linkedKeys);
     return (<GlimpseCard delayMs={delayMs} className="p-5">
-      <div className="flex items-center gap-5">
-        <div className="min-w-[7rem] text-center">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+        <div className="shrink-0 text-center sm:min-w-[7rem]">
           <p className="text-xs font-semibold text-[#637381]">Contests Attended</p>
           <p className="font-num mt-1 text-5xl font-black text-[#1C252E]">{total}</p>
         </div>
-        <ul className="flex-1 space-y-1.5">
+        <ul className="min-w-0 flex-1 space-y-1.5">
           {rows.length === 0 && (<li className="text-xs text-[#919EAB]">{menteeView ? 'No contest platform linked.' : 'Link a contest platform in My Profiles.'}</li>)}
           {rows.map((r) => (<li key={r.key} className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-[#F9FAFB] px-3 py-1.5">
               <PlatformLogo platform={PLATFORM_BY_KEY[r.key]} size="sm"/>
-              <span className="flex-1 text-sm font-semibold text-[#1C252E]">{r.name}</span>
-              <span className="font-num text-sm font-bold text-[#1C252E]">{r.count}</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#1C252E]">{r.name}</span>
+              <span className="font-num shrink-0 text-sm font-bold text-[#1C252E]">{r.count}</span>
             </li>))}
         </ul>
       </div>
@@ -107,9 +107,9 @@ export function ProblemsSolvedCard({ cpProfile, linkedKeys, delayMs = 0, menteeV
       <section>
         <p className="text-center text-sm font-bold text-[#1C252E]">DSA</p>
         <p className="mb-3 text-center text-[11px] text-[#919EAB]">Based on difficulty · LeetCode</p>
-        {lc ? (<div className="flex items-center gap-4">
+        {lc ? (<div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
             <Ring label={dsaTotal} parts={DIFFICULTY.map((d) => ({ value: lc[d.key] ?? 0, color: d.color }))}/>
-            <ul className="flex-1 space-y-1.5">
+            <ul className="w-full flex-1 space-y-1.5">
               {DIFFICULTY.map((d) => (<StatRow key={d.key} label={d.label} value={lc[d.key] ?? 0} className={d.text}/>))}
             </ul>
           </div>) : (<p className="text-center text-xs text-[#919EAB]">{menteeView ? 'LeetCode is not linked or synced yet.' : 'Link LeetCode in My Profiles.'}</p>)}
@@ -117,9 +117,9 @@ export function ProblemsSolvedCard({ cpProfile, linkedKeys, delayMs = 0, menteeV
 
       <section className="mt-5 border-t border-slate-200/80 pt-4">
         <p className="mb-3 text-center text-sm font-bold text-[#1C252E]">Competitive Programming</p>
-        {cp.length > 0 ? (<div className="flex items-center gap-4">
+        {cp.length > 0 ? (<div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
             <Ring label={cpTotal} parts={cp.map((p) => ({ value: p.value, color: p.key === 'codechef' ? '#006FEE' : '#00B8D9' }))}/>
-            <ul className="flex-1 space-y-1.5">
+            <ul className="w-full flex-1 space-y-1.5">
               {cp.map((p) => (<StatRow key={p.key} label={p.label} value={p.value} className={p.className}/>))}
             </ul>
           </div>) : (<p className="text-center text-xs text-[#919EAB]">{menteeView ? 'CodeChef and Codeforces are not linked or synced yet.' : 'Link CodeChef or Codeforces in My Profiles.'}</p>)}
