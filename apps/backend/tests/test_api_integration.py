@@ -433,7 +433,7 @@ class TestApiIntegration(unittest.TestCase):
         self.assertEqual(req_res.status_code, 202)
         req_id = req_res.json()["request"]["id"]
 
-        for bad_tok in (member_token, mentor_b, core_token):
+        for bad_tok in (member_token, mentor_b):
             self.assertEqual(
                 self.client.post(
                     f"/api/profiles/change-requests/{req_id}/review",
@@ -442,6 +442,16 @@ class TestApiIntegration(unittest.TestCase):
                 ).status_code,
                 403,
             )
+
+        # Main admin (core@acm.college.edu) also sees member requests in pendingApprovals
+        main_pending = self.client.get(
+            "/api/profiles/change-requests",
+            headers={"Authorization": f"Bearer {core_token}"},
+        )
+        self.assertEqual(main_pending.status_code, 200)
+        self.assertTrue(
+            any(r["id"] == req_id for r in main_pending.json()["pendingApprovals"])
+        )
 
         app_res = self.client.post(
             f"/api/profiles/change-requests/{req_id}/review",

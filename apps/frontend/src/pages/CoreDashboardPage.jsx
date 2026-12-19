@@ -619,7 +619,7 @@ export function CoreDashboardPage({ tab }) {
 
     {(tab === 'overview' ||
       tab === 'mentors-admin' ||
-      tab === 'members-admin') && (<ProfileChangeRequestsPanel title="Profile Change Requests" subtitle="Review pending CP profile handle updates requiring ACM Core approval." requests={pendingProfileRequests} onReviewed={async (msg) => {
+      tab === 'members-admin') && (<ProfileChangeRequestsPanel title="Profile Change Requests" subtitle={isMainAdmin ? "Review all pending CP profile handle updates across members and mentors." : "Review pending CP profile handle updates requiring ACM Core approval."} requests={pendingProfileRequests} onReviewed={async (msg) => {
         setError(null);
         setMessage(msg);
         await loadAll();

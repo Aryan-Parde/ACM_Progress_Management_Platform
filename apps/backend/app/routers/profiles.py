@@ -15,6 +15,7 @@ from ..dependencies import (
     AuthContext,
     get_current_auth,
     get_state,
+    is_main_admin,
     require_roles,
 )
 from ..models import ConnectProfilesRequest, ReviewProfileRequest
@@ -274,11 +275,18 @@ async def list_change_requests(
             )
         ]
     elif auth.role == "core":
-        pending_approvals = [
-            r
-            for r in all_reqs
-            if r.get("status") == "pending" and r.get("approverRole") == "core"
-        ]
+        if is_main_admin(auth.user):
+            pending_approvals = [
+                r
+                for r in all_reqs
+                if r.get("status") == "pending" and r.get("userId") != auth.user_id
+            ]
+        else:
+            pending_approvals = [
+                r
+                for r in all_reqs
+                if r.get("status") == "pending" and r.get("approverRole") == "core"
+            ]
         history = [r for r in all_reqs if r.get("status") != "pending"]
 
     return {
@@ -309,14 +317,15 @@ async def review_change_request(
 
     if item.get("approverRole") == "mentor":
         current_member = await state.repo.get_member_by_id(item["userId"])
-        if (
-            auth.role != "mentor"
-            or not current_member
-            or current_member.get("mentorId") != auth.user_id
-        ):
+        is_assigned_mentor = (
+            auth.role == "mentor"
+            and current_member is not None
+            and current_member.get("mentorId") == auth.user_id
+        )
+        if not is_assigned_mentor and not is_main_admin(auth.user):
             raise HTTPException(
                 status_code=403,
-                detail="Only the currently assigned mentor can approve this member profile change",
+                detail="Only the assigned mentor or ACM Main Admin can approve this member profile change",
             )
     elif auth.role != "core":
         raise HTTPException(
