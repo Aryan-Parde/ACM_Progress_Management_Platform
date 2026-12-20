@@ -157,12 +157,14 @@ export function UserManageModal({
   target,
   kind,
   mentorName,
+  mentors = [],
   isSelf = false,
   isLastActiveCore = false,
   onClose,
   onResendInvite,
   onCancelInvite,
   onUpdateYear,
+  onAssignMentor,
   onResetPassword,
   onPromoteToMentor,
   onDemoteMentor,
@@ -172,15 +174,17 @@ export function UserManageModal({
 }) {
   const [pendingAction, setPendingAction] = useState(null);
   const [draftYear, setDraftYear] = useState(() => inferStudyYear(target));
+  const [draftMentorId, setDraftMentorId] = useState(() => target?.mentorId ?? '');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
 
   useEffect(() => {
     setPendingAction(null);
     setDraftYear(inferStudyYear(target));
+    setDraftMentorId(target?.mentorId ?? '');
     setBusy(false);
     setActionError(null);
-  }, [target?.id, target?.year, target?.academicYear, kind]);
+  }, [target?.id, target?.year, target?.academicYear, target?.mentorId, kind]);
 
   useEffect(() => {
     if (!target) return;
@@ -397,6 +401,48 @@ export function UserManageModal({
             <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#637381]">
               <KeyRound className="h-3 w-3" /> Actions
             </p>
+            {isMember && onAssignMentor && (() => {
+              const activeMentors = mentors.filter(
+                (mt) => (mt.status ?? 'active') === 'active' && mt.id !== target.id
+              );
+              const selectedMentor = activeMentors.find((mt) => mt.id === draftMentorId);
+              const hasChanged = Boolean(draftMentorId) && draftMentorId !== (target.mentorId ?? '');
+              const actionLabel = target.mentorId ? 'Change Mentor' : 'Assign Mentor';
+              return (
+                <div className="mb-3 flex items-center gap-2 rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-2.5">
+                  <select
+                    aria-label="Assign Mentor"
+                    value={draftMentorId}
+                    onChange={(e) => setDraftMentorId(e.target.value)}
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#1C252E] focus:border-[#006FEE] focus:outline-none"
+                  >
+                    <option value="">Select Mentor</option>
+                    {activeMentors.map((mt) => (
+                      <option key={mt.id} value={mt.id}>
+                        {mt.name}{mt.year ? ` (${mt.year} Year)` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!hasChanged}
+                    onClick={() =>
+                      setPendingAction({
+                        id: 'assign-mentor',
+                        label: actionLabel,
+                        confirmText: target.mentorId
+                          ? `Reassign ${target.name} from ${mentorName ?? 'current mentor'} to ${selectedMentor?.name ?? 'selected mentor'}?`
+                          : `Assign ${target.name} to mentor ${selectedMentor?.name ?? 'selected mentor'}? Their tier will become Official.`,
+                        run: () => onAssignMentor(target, draftMentorId),
+                      })
+                    }
+                    className="shrink-0 rounded-lg border border-[#006FEE]/35 bg-[#006FEE]/10 px-3 py-1.5 text-xs font-semibold text-[#0052CC] hover:bg-[#006FEE]/20 disabled:opacity-45"
+                  >
+                    {actionLabel}
+                  </button>
+                </div>
+              );
+            })()}
             {onUpdateYear && (
               <div className="mb-3 flex items-center gap-2 rounded-xl border border-slate-200/80 bg-[#F9FAFB] p-2.5">
                 <select

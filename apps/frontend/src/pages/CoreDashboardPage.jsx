@@ -249,6 +249,28 @@ export function CoreDashboardPage({ tab }) {
       return false;
     }
   };
+  const handleAssignMentorForUser = async (m, mentorId) => {
+    setError(null);
+    setMessage(null);
+    try {
+      await apiRequest('/mentors/assign', {
+        method: 'POST',
+        body: JSON.stringify({
+          memberId: m.id,
+          mentorId,
+          reason: m.mentorId ? 'Mentor changed via member actions' : 'Mentor assigned via member actions',
+        }),
+      });
+      const targetMentor = mentors.find((mt) => mt.id === mentorId);
+      setMessage(`Assigned ${m.name} to ${targetMentor?.name ?? 'mentor'} and preserved assignment history.`);
+      await loadAll();
+      return true;
+    }
+    catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to assign mentor');
+      return false;
+    }
+  };
   const handleToggleStatus = async (m) => {
     setError(null);
     setMessage(null);
@@ -893,9 +915,9 @@ export function CoreDashboardPage({ tab }) {
 
       <UserManageModal target={managedTarget?.user ?? null} kind={managedTarget?.kind ?? 'member'} mentorName={managedTarget?.user?.mentorId
         ? mentors.find((mt) => mt.id === managedTarget.user.mentorId)?.name ?? null
-        : null} isSelf={managedTarget?.user?.id === currentUser?.id} isLastActiveCore={managedTarget?.kind === 'core' &&
+        : null} mentors={mentors} isSelf={managedTarget?.user?.id === currentUser?.id} isLastActiveCore={managedTarget?.kind === 'core' &&
           (managedTarget?.user?.status ?? 'active') === 'active' &&
-          coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length <= 1} onClose={() => setManagedTarget(null)} onResendInvite={handleResendInvite} onCancelInvite={handleCancelInvite} onUpdateYear={handleUpdateUserYear} onResetPassword={handleResetPassword} onPromoteToMentor={handlePromote} onDemoteMentor={handleDemote} onPromoteToCore={handlePromoteToCore} onDemoteCore={handleDemoteCore} onToggleStatus={handleToggleStatus} />
+          coreMembers.filter((cm) => (cm.status ?? 'active') === 'active').length <= 1} onClose={() => setManagedTarget(null)} onResendInvite={handleResendInvite} onCancelInvite={handleCancelInvite} onUpdateYear={handleUpdateUserYear} onAssignMentor={handleAssignMentorForUser} onResetPassword={handleResetPassword} onPromoteToMentor={handlePromote} onDemoteMentor={handleDemote} onPromoteToCore={handlePromoteToCore} onDemoteCore={handleDemoteCore} onToggleStatus={handleToggleStatus} />
     </div>)}
 
     {tab === 'mentors-admin' && (<div className="space-y-6">
