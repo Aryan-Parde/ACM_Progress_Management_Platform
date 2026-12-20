@@ -8,12 +8,12 @@
   ],
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,green \"npm run dev:backend\" \"npm run dev:frontend\"",
-    "dev:backend": "python3 -m uvicorn main:app --app-dir apps/backend --host 0.0.0.0 --port 4000 --reload",
+    "dev:backend": "python -m uvicorn main:app --app-dir apps/backend --host 0.0.0.0 --port 4000 --reload",
     "dev:frontend": "npm run dev --workspace=@acm-codehub/frontend",
-    "dev:worker": "python3 apps/worker/scheduler.py",
+    "dev:worker": "python apps/worker/scheduler.py",
     "build": "npm run build --workspace=@acm-codehub/frontend",
     "test": "npm run test:backend && npm run test:frontend",
-    "test:backend": "python3 -m unittest discover -s apps/backend/tests -t apps/backend -v",
+    "test:backend": "python -m unittest discover -s apps/backend/tests -t apps/backend -v",
     "test:frontend": "npm run test --workspace=@acm-codehub/frontend"
   },
   "devDependencies": {

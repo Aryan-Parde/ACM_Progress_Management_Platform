@@ -40,8 +40,17 @@ const sampleRow = {
 };
 
 describe('Leaderboard platform columns', () => {
+    it('hides platform handles from mentors and members', () => {
+        for (const role of ['mentor', 'member']) {
+            for (const type of ['leetcode', 'codeforces', 'codechef']) {
+                const labels = getColumnsForLeaderboardType(type, role).map((c) => c.label);
+                expect(labels).not.toContain('Handle');
+            }
+        }
+    });
+
     it('shows only LeetCode details for leetcode filter', () => {
-        const cols = getColumnsForLeaderboardType('leetcode');
+        const cols = getColumnsForLeaderboardType('leetcode', 'core');
         expect(cols.map((c) => c.label)).toEqual([
             'Rank',
             'Member',
@@ -56,7 +65,7 @@ describe('Leaderboard platform columns', () => {
     });
 
     it('shows only Codeforces details for codeforces filter', () => {
-        const cols = getColumnsForLeaderboardType('codeforces');
+        const cols = getColumnsForLeaderboardType('codeforces', 'core');
         expect(cols.map((c) => c.label)).toEqual([
             'Rank',
             'Member',
@@ -71,7 +80,7 @@ describe('Leaderboard platform columns', () => {
     });
 
     it('shows only CodeChef details for codechef filter', () => {
-        const cols = getColumnsForLeaderboardType('codechef');
+        const cols = getColumnsForLeaderboardType('codechef', 'core');
         expect(cols.map((c) => c.label)).toEqual([
             'Rank',
             'Member',

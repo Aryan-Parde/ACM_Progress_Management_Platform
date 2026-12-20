@@ -90,6 +90,7 @@ const PLATFORM_COLUMNS = {
         {
             key: 'handle',
             label: 'Handle',
+            coreOnly: true,
             className: 'py-3 pr-4 text-xs text-[#637381]',
             render: (row) => row.leetcodeHandle || '—',
         },
@@ -126,6 +127,7 @@ const PLATFORM_COLUMNS = {
         {
             key: 'handle',
             label: 'Handle',
+            coreOnly: true,
             className: 'py-3 pr-4 text-xs text-[#637381]',
             render: (row) => row.codeforcesHandle || '—',
         },
@@ -162,6 +164,7 @@ const PLATFORM_COLUMNS = {
         {
             key: 'handle',
             label: 'Handle',
+            coreOnly: true,
             className: 'py-3 pr-4 text-xs text-[#637381]',
             render: (row) => row.codechefHandle || '—',
         },
@@ -234,8 +237,10 @@ const OVERALL_COLUMNS = [
         render: (row) => `${row.overallStreak ?? row.currentStreak ?? 0}d`,
     },
 ];
-export function getColumnsForLeaderboardType(type) {
-    return PLATFORM_COLUMNS[type] ?? OVERALL_COLUMNS;
+// Platform handles (usernames) are shown to Core only.
+export function getColumnsForLeaderboardType(type, role) {
+    const cols = PLATFORM_COLUMNS[type] ?? OVERALL_COLUMNS;
+    return role === 'core' ? cols : cols.filter((c) => !c.coreOnly);
 }
 const OVERALL_SCORE_BREAKDOWN = [
     {
@@ -314,7 +319,7 @@ export function LeaderboardPage({ userRole = 'core', currentUserId }) {
             cancelled = true;
         };
     }, [activeType, rankBy, effectiveYearFilter, isPlatformTab]);
-    const columns = getColumnsForLeaderboardType(activeType);
+    const columns = getColumnsForLeaderboardType(activeType, userRole);
     return (<div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-2">

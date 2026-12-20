@@ -32,6 +32,7 @@ YEARS_BY_ROLE = {
     "core": ("1st", "2nd", "3rd", "4th"),
     "mentor": ("1st", "2nd"),
 }
+HANDLE_FIELDS = frozenset({"leetcodeHandle", "codeforcesHandle", "codechefHandle"})
 _YEAR_NAMES = {"1st": "1st year", "2nd": "2nd year", "3rd": "3rd year", "4th": "4th year"}
 
 
@@ -75,10 +76,21 @@ async def get_leaderboard(
 
     lb_type = type if type in VALID_TYPES else "acm-overall"
     sort_by = "solved" if sortBy == "solved" else "rating"
-    return await state.leaderboard_service.get_leaderboard(
+    payload = await state.leaderboard_service.get_leaderboard(
         lb_type,
         mentorId if auth.role == "core" else None,
         sort_by=sort_by,
         years=years,
         include_mentees_of=include_mentees_of,
     )
+    if auth.role == "core":
+        return payload
+    # Platform handles (usernames) are for Core only. Copy the entries: the
+    # payload may be the cached object shared with Core requests.
+    return {
+        **payload,
+        "entries": [
+            {k: v for k, v in e.items() if k not in HANDLE_FIELDS}
+            for e in payload.get("entries", [])
+        ],
+    }
