@@ -15,6 +15,7 @@ from ..dependencies import (
     AuthContext,
     get_current_auth,
     get_state,
+    is_main_admin,
     require_roles,
 )
 from ..models import (
@@ -79,7 +80,13 @@ async def get_rotation(
         d = (today_dt + timedelta(days=i)).strftime("%Y-%m-%d")
         mentor_id = _resolve_assigned_mentor(d, rotation) or ""
         potd_entry = potd_by_date.get(d)
-        if auth.role == "member" and potd_entry and (
+        if (
+            potd_entry
+            and potd_entry.get("status") == "cancelled"
+            and not is_main_admin(auth.user)
+        ):
+            potd_entry = None
+        elif auth.role == "member" and potd_entry and (
             d > today_str or potd_entry.get("status") != "published"
         ):
             potd_entry = None
@@ -308,11 +315,15 @@ async def get_potd_history(
         state.repo.get_potd_history(),
         state.repo.get_member_submissions(auth.user_id),
     )
+    show_cancelled = is_main_admin(auth.user)
     visible_history = [
         p
         for p in history
-        if auth.role != "member"
-        or (p.get("date", "") <= today and p.get("status") != "scheduled")
+        if (show_cancelled or p.get("status") != "cancelled")
+        and (
+            auth.role != "member"
+            or (p.get("date", "") <= today and p.get("status") != "scheduled")
+        )
     ]
     sub_map = {s["potdId"]: s for s in my_subs}
     return {

@@ -848,3 +848,62 @@ class TestApiIntegration(unittest.TestCase):
         r = self.client.get("/api/leaderboard?type=acm-overall", headers=core)
         ids = [e["memberId"] for e in r.json()["entries"]]
         self.assertEqual(len(ids), len(set(ids)))
+
+    def test_cancelled_potds_visible_only_to_main_admin(self) -> None:
+        main_admin = {"Authorization": f"Bearer {self.login_as('core@acm.college.edu')}"}
+        mentor = {"Authorization": f"Bearer {self.login_as('mentor.a@acm.college.edu')}"}
+        member = {"Authorization": f"Bearer {self.login_as('aarav@college.edu')}"}
+
+        other_core_res = self.client.post(
+            "/api/users",
+            json={
+                "name": "Other Core",
+                "email": "other.core@college.edu",
+                "role": "core",
+                "branch": "CSE",
+                "academicYear": "2026",
+                "password": "CodeHub@123",
+            },
+            headers=main_admin,
+        )
+        self.assertEqual(other_core_res.status_code, 201, other_core_res.text)
+        other_core = {"Authorization": f"Bearer {self.login_as('other.core@college.edu')}"}
+
+        from datetime import timedelta
+
+        today = (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d")
+        created = self.client.post(
+            "/api/potd",
+            headers=main_admin,
+            json={
+                "date": today,
+                "title": "Cancelled Test POTD",
+                "platform": "LeetCode",
+                "difficulty": "Medium",
+                "topics": ["Graphs"],
+                "url": "https://leetcode.com/problems/number-of-islands/",
+                "status": "published",
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        potd_id = created.json()["potd"]["id"]
+
+        cancelled = self.client.patch(
+            f"/api/potd/{potd_id}",
+            headers=main_admin,
+            json={"status": "cancelled"},
+        )
+        self.assertEqual(cancelled.status_code, 200, cancelled.text)
+
+        # Main admin sees cancelled POTD in both history and rotation
+        main_hist = self.client.get("/api/potd/history", headers=main_admin).json()["potds"]
+        self.assertTrue(any(p["id"] == potd_id for p in main_hist))
+        main_rot = self.client.get("/api/potd/rotation?days=3", headers=main_admin).json()["schedule"]
+        self.assertEqual((main_rot[0].get("potd") or {}).get("id"), potd_id)
+
+        # Other core, mentor, and member do NOT see cancelled POTD
+        for hdrs in (other_core, mentor, member):
+            hist = self.client.get("/api/potd/history", headers=hdrs).json()["potds"]
+            self.assertFalse(any(p["id"] == potd_id for p in hist))
+            rot = self.client.get("/api/potd/rotation?days=3", headers=hdrs).json()["schedule"]
+            self.assertIsNone(rot[0].get("potd"))
