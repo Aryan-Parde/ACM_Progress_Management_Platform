@@ -324,3 +324,64 @@ html.dark [class~="border-rose-200"] {
 html.dark [class~="border-violet-200"] {
   border-color: rgba(139, 92, 246, 0.35);
 }
+
+/* ── Christmas touch on the login page (shown 1 Dec – 6 Jan) ── */
+@keyframes xmasSnowFall {
+  0%   { transform: translate3d(0, -12px, 0); opacity: 0; }
+  10%  { opacity: var(--flake-opacity, 0.8); }
+  90%  { opacity: var(--flake-opacity, 0.8); }
+  100% { transform: translate3d(var(--flake-drift, 20px), 110vh, 0); opacity: 0; }
+}
+@keyframes xmasTwinkle {
+  0%, 100% {
+    filter: brightness(1.15) saturate(1.1);
+    box-shadow: 0 0 6px 2px color-mix(in srgb, var(--bulb-color) 70%, transparent),
+                0 0 16px 4px color-mix(in srgb, var(--bulb-color) 35%, transparent);
+  }
+  50% {
+    filter: brightness(0.75) saturate(0.9);
+    box-shadow: 0 0 3px 1px color-mix(in srgb, var(--bulb-color) 40%, transparent);
+  }
+}
+.xmas-flake {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  background: #fff;
+  /* The blue-grey rim keeps flakes visible on the light page as well. */
+  box-shadow: 0 0 0 0.5px rgba(110, 140, 180, 0.35),
+              0 0 4px 1px rgba(110, 140, 180, 0.35),
+              0 0 6px rgba(255, 255, 255, 0.6);
+  animation: xmasSnowFall linear infinite;
+  will-change: transform;
+}
+/* A hanging bulb: dark cap on top, glass body below, hung from (left, top). */
+.xmas-bulb {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  margin-left: -4px;
+  margin-top: 3px;
+  border-radius: 50% 50% 50% 50% / 40% 40% 62% 62%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--bulb-color) 45%,
+              color-mix(in srgb, var(--bulb-color) 70%, #000) 100%);
+  animation: xmasTwinkle 2.4s ease-in-out infinite;
+}
+.xmas-bulb::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 5px;
+  height: 4px;
+  margin-left: -2.5px;
+  border-radius: 1px 1px 0 0;
+  background: linear-gradient(#5b6670, #2b333b);
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-flake { display: none; }
+  .xmas-bulb {
+    animation: none;
+    box-shadow: 0 0 6px 2px color-mix(in srgb, var(--bulb-color) 60%, transparent);
+  }
+}
