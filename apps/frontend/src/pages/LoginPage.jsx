@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Lock, Mail, Moon, ShieldCheck, Sun, TreePine } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
@@ -14,74 +14,10 @@ function shuffled(list) {
     }
     return out;
 }
-// Christmas touch: on from 1 December to 6 January, then off by itself.
-export function isChristmasSeason(today = new Date()) {
-    const month = today.getMonth();
-    return month === 11 || (month === 0 && today.getDate() <= 6);
-}
-const BULB_COLORS = ['#FF4D4F', '#22C55E', '#FFC53D', '#4DA3FF', '#F472B6'];
-// Three swags of wire across the panel top; bulbs hang straight down from it.
-const SWAGS = 3;
-const SAG = 24; // how far each swag dips, in viewBox units (height 40)
-const STRAND_HEIGHT = 52; // px
-const BULBS = Array.from({ length: SWAGS }, (_, swag) => [0.18, 0.39, 0.61, 0.82].map((t) => ({
-    x: (swag + t) / SWAGS,
-    y: 3 + 2 * SAG * t * (1 - t),
-}))).flat().map((b, i) => ({
-    ...b,
-    color: BULB_COLORS[i % BULB_COLORS.length],
-    delay: `${-((i * 0.37) % 2.4).toFixed(2)}s`,
-    duration: `${2.2 + (i % 3) * 0.5}s`,
-}));
-const WIRE_PATH = Array.from({ length: SWAGS }, (_, i) => `Q${(i + 0.5) * 100} ${3 + SAG} ${(i + 1) * 100} 3`).join(' ');
-function ChristmasLights() {
-    return (<div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-10" style={{ height: STRAND_HEIGHT }}>
-      <svg viewBox={`0 0 ${SWAGS * 100} 40`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
-        <path d={`M0 3 ${WIRE_PATH}`} fill="none" stroke="#1F3326" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
-        <path d={`M0 3 ${WIRE_PATH}`} fill="none" stroke="#4E6B57" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
-      </svg>
-      {BULBS.map((b, i) => (<span key={i} className="xmas-bulb" style={{
-                left: `${b.x * 100}%`,
-                top: (b.y / 40) * STRAND_HEIGHT,
-                '--bulb-color': b.color,
-                animationDelay: b.delay,
-                animationDuration: b.duration,
-            }}/>))}
-    </div>);
-}
-const FLAKE_COUNT = 40;
-// Fixed pseudo-random layout so flakes don't jump around on re-render.
-const FLAKES = Array.from({ length: FLAKE_COUNT }, (_, i) => {
-    const r = (n) => ((Math.sin((i + 1) * n) * 10000) % 1 + 1) % 1;
-    const size = 1.5 + r(12.9) * 2;
-    return {
-        left: `${r(78.2) * 100}%`,
-        size,
-        duration: 14 + r(39.4) * 10,
-        delay: -r(93.7) * 24,
-        drift: `${(r(17.3) - 0.5) * 50}px`,
-        opacity: 0.25 + ((size - 1.5) / 2) * 0.35,
-    };
-});
-function Snowfall() {
-    // Covers the whole login page; clicks pass straight through to the form.
-    return (<div aria-hidden="true" className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
-      {FLAKES.map((f, i) => (<span key={i} className="xmas-flake" style={{
-                left: f.left,
-                width: f.size,
-                height: f.size,
-                animationDuration: `${f.duration}s`,
-                animationDelay: `${f.delay}s`,
-                '--flake-drift': f.drift,
-                '--flake-opacity': f.opacity,
-            }}/>))}
-    </div>);
-}
 export function LoginPage() {
     const { login, acceptInvite } = useAuth();
     const { isDark, toggleTheme } = useTheme();
     const [developers] = useState(() => shuffled(DEVELOPERS));
-    const [festive] = useState(() => isChristmasSeason());
     const [mode, setMode] = useState('login');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -126,7 +62,6 @@ export function LoginPage() {
         }
     };
     return (<div className="relative flex min-h-screen items-center justify-center bg-[#F4F6F8] px-4 py-10 text-[#1C252E]">
-      {festive && <Snowfall/>}
       <button
         type="button"
         onClick={toggleTheme}
@@ -142,10 +77,6 @@ export function LoginPage() {
         <div className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#141A21] via-[#1C252E] to-[#0B2545] p-8 text-white dark:from-[#050507] dark:via-[#0A0B0F] dark:to-[#071936] lg:col-span-5 lg:p-10">
           <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-[#006FEE]/20 blur-3xl"/>
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-20 -left-16 h-64 w-64 rounded-full bg-[#00B8D9]/15 blur-3xl"/>
-          {festive && (<>
-              <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-0 h-56 w-56 rounded-full bg-[#FF5630]/10 blur-3xl"/>
-              <ChristmasLights/>
-            </>)}
 
           <div className="relative flex items-center gap-3">
             <img src={`${import.meta.env.BASE_URL}acm-logo.png`} alt="ACM" className="h-10 w-10 object-contain drop-shadow-[0_0_10px_rgba(0,111,238,0.45)]"/>
@@ -161,10 +92,6 @@ export function LoginPage() {
 
           <div className="relative my-auto py-8 space-y-3">
             <div className="flex flex-wrap gap-2">
-            {festive && (<span className="inline-flex items-center gap-1.5 rounded-full border border-[#22C55E]/30 bg-[#22C55E]/10 px-3 py-1 text-[11px] font-semibold text-[#86EFAC]">
-                <TreePine className="h-3.5 w-3.5"/>
-                Merry Christmas from ACM
-              </span>)}
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#006FEE]/15 px-3 py-1 text-[11px] font-semibold text-[#60A5FA]">
               Club Progress &amp; Analytics
             </span>
