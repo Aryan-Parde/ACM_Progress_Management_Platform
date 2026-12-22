@@ -156,11 +156,16 @@ class TestRedisStorageAndApiIntegration(unittest.IsolatedAsyncioTestCase):
         assert second is not None
         self.assertEqual(second.data["name"], "Alice")
 
-        # List & prefix reads hydrate L2 and write invalidates them
+        # List & prefix reads hydrate L2 (compressed for prefix) and write invalidates them
         self.assertEqual(
             await self.storage.list("users/members"), ["users/members/m1.json"]
         )
         self.assertIn("acm:list:users/members", self.transport.store)
+        pref_rows = await self.storage.read_prefix_json("users/members")
+        self.assertEqual(len(pref_rows), 1)
+        self.assertTrue(
+            str(self.transport.store.get("acm:prefix:users/members", "")).startswith("z:")
+        )
         await self.storage.write(
             "users/members/m1.json",
             {"name": "Alice Updated"},
@@ -168,6 +173,7 @@ class TestRedisStorageAndApiIntegration(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotIn("acm:doc:users/members/m1.json", self.transport.store)
         self.assertNotIn("acm:list:users/members", self.transport.store)
+        self.assertNotIn("acm:prefix:users/members", self.transport.store)
 
     def test_health_and_rate_limit_middleware(self) -> None:
         data_dir = os.path.join(self.tmp_dir, "data")
@@ -192,12 +198,13 @@ class TestRedisStorageAndApiIntegration(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res.json()["redis"], "connected")
             self.assertNotIn("redisProvider", res.json())
 
-            # Simulate 300 prior hits in current window for testclient IP
-            rl_keys = [k for k in self.transport.store if k.startswith("acm:rl:ip:")]
+            # Auth / write endpoints use distributed Redis rate limiting
+            client.post("/api/auth/login", json={"email": "x@y.com", "password": "bad"})
+            rl_keys = [k for k in self.transport.store if k.startswith("acm:rl:auth:")]
             self.assertTrue(rl_keys)
-            self.transport.store[rl_keys[0]] = "300"
+            self.transport.store[rl_keys[0]] = "20"
 
-            blocked = client.get("/api/health")
+            blocked = client.post("/api/auth/login", json={"email": "x@y.com", "password": "bad"})
             self.assertEqual(blocked.status_code, 429)
             self.assertIn("Retry-After", blocked.headers)
 

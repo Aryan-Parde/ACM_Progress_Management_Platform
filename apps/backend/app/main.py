@@ -217,9 +217,10 @@ def create_app(
         if request.url.path.startswith("/api"):
             client_ip = _extract_client_ip(request)
             is_auth_sensitive = request.url.path in strict_auth_paths
+            is_write_req = request.method not in ("GET", "HEAD", "OPTIONS")
             bucket_scope = f"auth:{client_ip}" if is_auth_sensitive else f"ip:{client_ip}"
             req_limit = 20 if is_auth_sensitive else 300
-            if redis.enabled:
+            if redis.enabled and (is_auth_sensitive or is_write_req):
                 allowed, _remaining, reset_in = await redis.check_rate_limit(
                     bucket_scope, limit=req_limit, window_seconds=60
                 )
