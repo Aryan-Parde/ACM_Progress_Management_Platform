@@ -108,6 +108,98 @@ class _FakeRepo:
 
 
 class TestScoring(unittest.TestCase):
+    def test_staff_scores_skip_potd_and_weight_rating_first(self) -> None:
+        scores = compute_club_scores(
+            [
+                {
+                    # Core staff: high rating, moderate solves, no POTD duty.
+                    "user": {"id": "core-1", "role": "core"},
+                    "profile": {
+                        "leetcode": {
+                            "totalSolved": 100,
+                            "easySolved": 100,
+                            "mediumSolved": 0,
+                            "hardSolved": 0,
+                            "contestRating": 2000,
+                            "contestsAttended": 0,
+                            "activeDays": 50,
+                            "currentStreak": 10,
+                        }
+                    },
+                    "submissions": [],
+                    "snapshots": [],
+                    "totalPublishedPotds": 4,
+                },
+                {
+                    # Member anchor: heavier weighted solves so staff P < 100.
+                    "user": {"id": "mem-1", "role": "member"},
+                    "profile": {
+                        "leetcode": {
+                            "totalSolved": 200,
+                            "easySolved": 0,
+                            "mediumSolved": 0,
+                            "hardSolved": 200,
+                            "contestRating": 0,
+                            "contestsAttended": 0,
+                            "activeDays": 0,
+                            "currentStreak": 0,
+                        }
+                    },
+                    "submissions": [
+                        {"status": "Verified"},
+                        {"status": "Late"},
+                    ],
+                    "snapshots": [],
+                    "totalPublishedPotds": 4,
+                },
+            ]
+        )
+
+        staff = scores["core-1"]
+        member = scores["mem-1"]
+        # Staff rows carry no POTD component at all.
+        self.assertIsNone(staff["A"])
+        # Staff rating component is the absolute normalization, not curved:
+        # LC 2000 -> (2000 - 1200) / 1000 * 100 = 80.
+        self.assertEqual(staff["C"], 80.0)
+        # Staff P is solved-volume-based: 100 weighted / 700 club max.
+        self.assertEqual(staff["P"], round(100.0 / 700.0 * 100.0, 2))
+        # Staff D stays the consistency scale: 10*2.5 + 50*0.45 = 47.5.
+        self.assertEqual(staff["D"], 47.5)
+        # Overall = 0.5*80 + 0.3*P + 0.2*47.5 with no A term.
+        self.assertEqual(
+            staff["acmScore"],
+            round(0.5 * staff["C"] + 0.3 * staff["P"] + 0.2 * staff["D"], 2),
+        )
+        # Members keep the POTD-inclusive formula: (1 + 0.5) / 4 -> 37.5.
+        self.assertEqual(member["A"], 37.5)
+
+    def test_also_member_staff_keeps_member_formula(self) -> None:
+        scores = compute_club_scores(
+            [
+                {
+                    "user": {"id": "mentor-1", "role": "mentor", "alsoMember": True},
+                    "profile": {
+                        "leetcode": {
+                            "totalSolved": 10,
+                            "easySolved": 10,
+                            "mediumSolved": 0,
+                            "hardSolved": 0,
+                            "contestRating": 0,
+                            "contestsAttended": 0,
+                            "activeDays": 0,
+                            "currentStreak": 0,
+                        }
+                    },
+                    "submissions": [{"status": "Verified"}],
+                    "snapshots": [],
+                    "totalPublishedPotds": 2,
+                }
+            ]
+        )
+        # A participating member flagged alsoMember is scored like a member.
+        self.assertEqual(scores["mentor-1"]["A"], 50.0)
+
     def test_compute_club_scores_normalization(self) -> None:
         scores = compute_club_scores(
             [

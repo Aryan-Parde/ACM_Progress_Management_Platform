@@ -180,6 +180,15 @@ DEFAULT_SCORING_WEIGHTS: Dict[str, float] = {
     "potdParticipation": 0.15,
 }
 
+# Mentors and Core do not solve the club POTD (that is a 1st-year member
+# duty), so their overall score drops the POTD component and re-weights the
+# rest around rating first, then solved volume, then consistency.
+STAFF_SCORING_WEIGHTS: Dict[str, float] = {
+    "contest": 0.5,
+    "problemSolving": 0.3,
+    "consistency": 0.2,
+}
+
 ROLE_PERMISSIONS: Dict[str, List[str]] = {
     "core": [
         "users:create",

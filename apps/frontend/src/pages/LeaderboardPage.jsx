@@ -227,7 +227,10 @@ const OVERALL_COLUMNS = [
         key: 'components',
         label: 'P / C / D / A',
         className: 'font-num py-3 pr-4 text-[11px] text-[#637381]',
-        render: (row) => `${Math.round(row.components.P)}/${Math.round(row.components.C)}/${Math.round(row.components.D)}/${Math.round(row.components.A)}`,
+        render: (row) => {
+            const a = row.components.A == null ? '—' : Math.round(row.components.A);
+            return `${Math.round(row.components.P)}/${Math.round(row.components.C)}/${Math.round(row.components.D)}/${a}`;
+        },
     },
     {
         key: 'overallStreak',
@@ -260,10 +263,13 @@ const OVERALL_SCORE_BREAKDOWN = [
     },
     {
         code: 'A',
-        title: 'ACM POTD Participation (15%)',
-        detail: 'Share of published club POTDs solved (Verified = 1.0, Late = 0.5), capped at 100.',
+        title: 'ACM POTD Participation (15%, members only)',
+        detail: 'Share of published club POTDs solved (Verified = 1.0, Late = 0.5), capped at 100. Applies to member rows; Mentors and Core are exempt because the POTD track is a 1st-year member duty.',
     },
 ];
+// Mentors and Core are ranked without the POTD component: rating carries the
+// most weight, then solved volume, then consistency/streak.
+const STAFF_SCORE_FORMULA = 'Staff S = 0.5C + 0.3P + 0.2D';
 export function LeaderboardPage({ userRole = 'core', currentUserId }) {
     const yearOptions = getYearFilterOptionsForRole(userRole);
     const [activeType, setActiveType] = useState('acm-overall');
@@ -339,7 +345,10 @@ export function LeaderboardPage({ userRole = 'core', currentUserId }) {
                   How ACM Score Is Calculated
                 </h2>
                 <p className="font-num mt-1 text-xs font-semibold text-[#0052CC]">
-                  S = 0.35P + 0.25C + 0.25D + 0.15A
+                  Members: S = 0.35P + 0.25C + 0.25D + 0.15A
+                </p>
+                <p className="font-num mt-1 text-xs font-semibold text-[#B76E00]">
+                  Mentors / Core: {STAFF_SCORE_FORMULA} (no POTD)
                 </p>
               </div>
               <button type="button" aria-label="Close score calculation info" onClick={() => setScoreInfoOpen(false)} className="rounded-lg p-1 text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]">

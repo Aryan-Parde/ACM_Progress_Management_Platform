@@ -107,6 +107,16 @@ describe('Leaderboard platform columns', () => {
         expect(cols[5].render({ ...sampleRow, overallStreak: 15 })).toBe('15d');
     });
 
+    it('renders staff rows without a POTD component value', () => {
+        const cols = getColumnsForLeaderboardType('acm-overall');
+        const staffRow = {
+            ...sampleRow,
+            role: 'mentor',
+            components: { P: 40, C: 80, D: 47.5, A: null },
+        };
+        expect(String(cols[4].render(staffRow))).toBe('40/80/48/—');
+    });
+
     it('enables Rating / Questions Solved toggle only for platform filters', () => {
         expect(isPlatformLeaderboardType('leetcode')).toBe(true);
         expect(isPlatformLeaderboardType('codeforces')).toBe(true);

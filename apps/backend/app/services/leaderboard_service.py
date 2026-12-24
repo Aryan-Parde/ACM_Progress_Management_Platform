@@ -410,6 +410,9 @@ class LeaderboardService:
                     "mentorName": mentor_map.get(mentor_id) if mentor_id else None,
                     "acmScore": s["acmScore"],
                     "components": {"P": s["P"], "C": s["C"], "D": s["D"], "A": s["A"]},
+                    "bestRating": s["bestRating"],
+                    "totalSolved": s["totalSolved"],
+                    "weightedSolved": s["weightedSolved"],
                     "leetcodeRating": lc.get("contestRating"),
                     "leetcodeSolved": lc.get("totalSolved") or 0,
                     "leetcodeHandle": lc.get("username"),
@@ -470,7 +473,14 @@ class LeaderboardService:
                 return (e.get("improvementDelta") or 0, e.get("acmScore") or 0)
             if lb_type == "most-consistent":
                 return (e.get("currentStreak") or 0, e["components"]["D"])
-            return e.get("acmScore") or 0
+            # Overall board: ACM score first, then the staff-priority ordering
+            # (rating, solved volume, streak) as tie-breakers.
+            return (
+                e.get("acmScore") or 0,
+                e.get("bestRating") or 0,
+                e.get("totalSolved") or 0,
+                e.get("overallStreak") or e.get("currentStreak") or 0,
+            )
 
         entries.sort(key=sort_key, reverse=True)
         for idx, entry in enumerate(entries):

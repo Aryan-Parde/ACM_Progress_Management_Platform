@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Optional
 
-from .models import DEFAULT_SCORING_WEIGHTS
+from .models import DEFAULT_SCORING_WEIGHTS, STAFF_SCORING_WEIGHTS
 from .streaks import current_streak as profile_streak
 
 
@@ -18,6 +18,14 @@ def is_submission_verified(sub: Dict[str, Any]) -> bool:
     return sub.get("status") == "Verified" or (
         bool(sub.get("autoDetected")) and sub.get("status") == "Submitted"
     )
+
+
+def is_staff_member(user: Dict[str, Any]) -> bool:
+    """Mentors and Core who are not simultaneously club members.
+
+    Only these staff records are exempt from the POTD component; a member
+    flagged ``alsoMember`` keeps the full member formula."""
+    return user.get("role") in ("mentor", "core") and not user.get("alsoMember")
 
 
 def _normalize_weights(raw: Optional[Dict[str, float]]) -> Dict[str, float]:
@@ -47,12 +55,17 @@ def compute_club_scores(
     inputs: List[Dict[str, Any]],
     raw_weights: Optional[Dict[str, float]] = None,
 ) -> Dict[str, Dict[str, Any]]:
-    """Computes normalized 0-100 P, C, D, A components and overall ACM score."""
+    """Computes normalized 0-100 P, C, D, A components and overall ACM score.
+
+    Members (1st-year POTD track included) use the weighted member formula.
+    Mentors and Core records are scored without the POTD component, with
+    rating weighted first, then solved volume, then consistency."""
     weights = _normalize_weights(raw_weights)
     raw_metrics: List[Dict[str, Any]] = []
 
     for item in inputs:
         user = item["user"]
+        staff = is_staff_member(user)
         profile = item.get("profile") or {}
         lc = profile.get("leetcode") or {}
         cf = profile.get("codeforces") or {}
@@ -127,8 +140,11 @@ def compute_club_scores(
         raw_metrics.append(
             {
                 "memberId": user["id"],
+                "isStaff": staff,
                 "totalSolved": total_solved,
                 "weightedSolved": round(difficulty_weighted),
+                "weightedSolvedRaw": difficulty_weighted,
+                "contestPeakNorm": peak_norm,
                 "bestRating": best_rating,
                 "contestsAttended": contests_attended,
                 "potdsVerified": verified_count,
@@ -144,9 +160,43 @@ def compute_club_scores(
 
     max_problem = max([1.0] + [m["problemRaw"] for m in raw_metrics])
     max_contest = max([1.0] + [m["contestRaw"] for m in raw_metrics])
+    max_weighted_solved = max([1.0] + [m["weightedSolvedRaw"] for m in raw_metrics])
 
     results: Dict[str, Dict[str, Any]] = {}
     for m in raw_metrics:
+        if m["isStaff"]:
+            # Staff leaderboard formula: no POTD (a member/1st-year duty) and
+            # rating-first priority, then solved volume, then consistency.
+            # Rating strength stays on its absolute 0-100 normalization while
+            # solved volume is scaled against the club's top solver, so a
+            # long-standing staff profile cannot be beaten by a recent joiner's
+            # snapshot "growth" bonus the way member P can.
+            p_val = _clamp_100((m["weightedSolvedRaw"] / max_weighted_solved) * 100.0)
+            c_val = _clamp_100(m["contestPeakNorm"])
+            d_val = _clamp_100(m["consistencyRaw"])
+            acm_score = _clamp_100(
+                STAFF_SCORING_WEIGHTS["contest"] * c_val
+                + STAFF_SCORING_WEIGHTS["problemSolving"] * p_val
+                + STAFF_SCORING_WEIGHTS["consistency"] * d_val
+            )
+            results[m["memberId"]] = {
+                "memberId": m["memberId"],
+                "P": p_val,
+                "C": c_val,
+                "D": d_val,
+                "A": None,
+                "acmScore": acm_score,
+                "totalSolved": m["totalSolved"],
+                "weightedSolved": m["weightedSolved"],
+                "bestRating": m["bestRating"],
+                "contestsAttended": m["contestsAttended"],
+                "potdsVerified": m["potdsVerified"],
+                "currentStreak": m["currentStreak"],
+                "activeDays": m["activeDays"],
+                "improvementDelta": m["improvementDelta"],
+            }
+            continue
+
         p_val = _clamp_100((m["problemRaw"] / max_problem) * 100.0)
         c_val = _clamp_100(
             (m["contestRaw"] / max(70.0, max_contest)) * 100.0
