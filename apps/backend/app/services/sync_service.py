@@ -12,7 +12,7 @@ from ..scoring import compute_club_scores, is_submission_verified
 from ..streaks import current_streak
 from .audit_service import AuditService
 from .data_repository import DataRepository
-from .leaderboard_service import LeaderboardService
+from .leaderboard_service import LeaderboardService, resolve_leaderboard_year
 from .potd_auto_detect import PotdAutoDetectService
 
 
@@ -296,6 +296,9 @@ class SyncService:
         member_data = [
             {
                 "user": user,
+                # Same year rule as the leaderboard so snapshot ACM scores and
+                # the live board agree on who carries the POTD component.
+                "yearOfStudy": resolve_leaderboard_year(user),
                 "profile": profiles_map.get(user["id"]),
                 "submissions": subs_map.get(user["id"], []),
                 "snapshots": snaps_map.get(user["id"], []),
@@ -315,6 +318,7 @@ class SyncService:
             if extra_user:
                 extra_entry = {
                     "user": extra_user,
+                    "yearOfStudy": resolve_leaderboard_year(extra_user),
                     "profile": profiles_map.get(only_member_id),
                     "submissions": subs_map.get(only_member_id, []),
                     "snapshots": snaps_map.get(only_member_id, []),

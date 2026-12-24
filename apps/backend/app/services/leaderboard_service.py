@@ -111,6 +111,29 @@ def year_of_study(
     return None
 
 
+def resolve_leaderboard_year(user: Dict[str, Any]) -> Optional[str]:
+    """Year of study for a leaderboard row, or None when it cannot be told.
+
+    Pure Mentor/Core records keep the session ("2026") in academicYear, not a
+    joining year, so only the profile year or Enrollment ID place them, and a
+    mentor is never a 1st year; unknown staff show on Core's "All" view only.
+    Member rows (including promoted student staff flagged ``alsoMember``)
+    default to the mentee year so they always appear on a year board."""
+    if user.get("role") in ("mentor", "core") and not user.get("alsoMember"):
+        resolved = year_of_study(
+            None, "", user.get("enrollmentId"), year=user.get("year")
+        )
+        if user.get("role") == "mentor" and resolved == "1st":
+            return None
+        return resolved
+    return year_of_study(
+        user.get("academicYear"),
+        user.get("id", ""),
+        user.get("enrollmentId"),
+        year=user.get("year"),
+    ) or MENTEE_DEFAULT_YEAR
+
+
 def normalize_year_filter(raw: Optional[str]) -> Optional[str]:
     if not raw:
         return None
@@ -358,9 +381,13 @@ class LeaderboardService:
         mentor_map = {m["id"]: m["name"] for m in mentors}
         published_count = sum(1 for p in potd_history if p.get("status") == "published")
 
+        # Resolve each row's year once: it drives both the year filter and the
+        # scoring rule that restricts the POTD component to 1st-year rows.
+        year_by_user = {user["id"]: resolve_leaderboard_year(user) for user in active_members}
         score_inputs = [
             {
                 "user": user,
+                "yearOfStudy": year_by_user[user["id"]],
                 "profile": profiles_map.get(user["id"]),
                 "submissions": subs_map.get(user["id"], []),
                 "snapshots": snaps_map.get(user["id"], []),
@@ -379,23 +406,7 @@ class LeaderboardService:
             cf = prof.get("codeforces") or {}
             cc = prof.get("codechef") or {}
             mentor_id = user.get("mentorId")
-            is_staff = user.get("role") in ("mentor", "core") and not user.get("alsoMember")
-            if is_staff:
-                # Mentor/Core records keep the session ("2026") in academicYear,
-                # not a joining year, so only the profile year or Enrollment ID
-                # place them. A mentor is never a 1st year. Unknown: Core's "All" only.
-                resolved_year = year_of_study(
-                    None, "", user.get("enrollmentId"), year=user.get("year")
-                )
-                if user.get("role") == "mentor" and resolved_year == "1st":
-                    resolved_year = None
-            else:
-                resolved_year = year_of_study(
-                    user.get("academicYear"),
-                    user["id"],
-                    user.get("enrollmentId"),
-                    year=user.get("year"),
-                ) or MENTEE_DEFAULT_YEAR
+            resolved_year = year_by_user[user["id"]]
             entries.append(
                 {
                     "rank": 0,

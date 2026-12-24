@@ -248,28 +248,28 @@ export function getColumnsForLeaderboardType(type, role) {
 const OVERALL_SCORE_BREAKDOWN = [
     {
         code: 'P',
-        title: 'Problem Solving (35%)',
-        detail: 'Difficulty-weighted solves across LeetCode (Easy ×1, Med ×2, Hard ×3.5), Codeforces (×1.8), and CodeChef (×1.4) plus recent snapshot growth, scaled against the club top solver.',
+        title: 'Problem Solving',
+        detail: 'Difficulty-weighted solved volume across LeetCode (Easy ×1, Med ×2, Hard ×3.5), Codeforces (×1.8), and CodeChef (×1.4), scaled against the club top solver. More weighted solves always mean a higher P.',
     },
     {
         code: 'C',
-        title: 'Contest Performance (25%)',
-        detail: 'Highest normalized rating across LeetCode, Codeforces, and CodeChef plus contest attendance bonus, scaled against the club ceiling.',
+        title: 'Contest Rating',
+        detail: 'Highest normalized rating across LeetCode, Codeforces, and CodeChef on a fixed 0–100 scale, plus a small contest attendance bonus.',
     },
     {
         code: 'D',
-        title: 'Daily Consistency (25%)',
+        title: 'Consistency',
         detail: 'Active coding habit scored directly as min(100, currentStreak × 2.5 + activeDays × 0.45).',
     },
     {
         code: 'A',
-        title: 'ACM POTD Participation (15%, members only)',
-        detail: 'Share of published club POTDs solved (Verified = 1.0, Late = 0.5), capped at 100. Applies to member rows; Mentors and Core are exempt because the POTD track is a 1st-year member duty.',
+        title: 'ACM POTD Participation (1st-year members only)',
+        detail: 'Share of published club POTDs solved (Verified = 1.0, Late = 0.5), capped at 100. Shown as — for Mentors, Core, and 2nd/3rd/4th-year rows, since the POTD track is a 1st-year duty.',
     },
 ];
-// Mentors and Core are ranked without the POTD component: rating carries the
-// most weight, then solved volume, then consistency/streak.
-const STAFF_SCORE_FORMULA = 'Staff S = 0.5C + 0.3P + 0.2D';
+// Rows without the POTD duty — Mentor/Core staff and senior members — are
+// ranked rating first, then solved volume, then consistency.
+const STAFF_SCORE_FORMULA = 'No-POTD rows: S = 0.5C + 0.3P + 0.2D';
 export function LeaderboardPage({ userRole = 'core', currentUserId }) {
     const yearOptions = getYearFilterOptionsForRole(userRole);
     const [activeType, setActiveType] = useState('acm-overall');
@@ -345,10 +345,10 @@ export function LeaderboardPage({ userRole = 'core', currentUserId }) {
                   How ACM Score Is Calculated
                 </h2>
                 <p className="font-num mt-1 text-xs font-semibold text-[#0052CC]">
-                  Members: S = 0.35P + 0.25C + 0.25D + 0.15A
+                  1st-year rows: S = 0.35P + 0.25C + 0.25D + 0.15A
                 </p>
                 <p className="font-num mt-1 text-xs font-semibold text-[#B76E00]">
-                  Mentors / Core: {STAFF_SCORE_FORMULA} (no POTD)
+                  {STAFF_SCORE_FORMULA}
                 </p>
               </div>
               <button type="button" aria-label="Close score calculation info" onClick={() => setScoreInfoOpen(false)} className="rounded-lg p-1 text-[#637381] hover:bg-[#F4F6F8] hover:text-[#1C252E]">

@@ -159,9 +159,9 @@ class TestScoring(unittest.TestCase):
         member = scores["mem-1"]
         # Staff rows carry no POTD component at all.
         self.assertIsNone(staff["A"])
-        # Staff rating component is the absolute normalization, not curved:
-        # LC 2000 -> (2000 - 1200) / 1000 * 100 = 80.
-        self.assertEqual(staff["C"], 80.0)
+        # Staff rating component uses the absolute scale incl. attendance
+        # bonus: LC 2000 -> (2000 - 1200) / 1000 * 100 = 80 peak, ×0.75.
+        self.assertEqual(staff["C"], 60.0)
         # Staff P is solved-volume-based: 100 weighted / 700 club max.
         self.assertEqual(staff["P"], round(100.0 / 700.0 * 100.0, 2))
         # Staff D stays the consistency scale: 10*2.5 + 50*0.45 = 47.5.
@@ -199,6 +199,97 @@ class TestScoring(unittest.TestCase):
         )
         # A participating member flagged alsoMember is scored like a member.
         self.assertEqual(scores["mentor-1"]["A"], 50.0)
+
+    def test_potd_component_only_for_first_year_rows(self) -> None:
+        def _row(uid, year):
+            return {
+                "user": {"id": uid, "role": "member"},
+                "yearOfStudy": year,
+                "profile": {
+                    "leetcode": {
+                        "totalSolved": 120,
+                        "easySolved": 120,
+                        "mediumSolved": 0,
+                        "hardSolved": 0,
+                        "contestRating": 1500,
+                        "contestsAttended": 4,
+                        "activeDays": 20,
+                        "currentStreak": 2,
+                    }
+                },
+                "submissions": [{"status": "Verified"}],
+                "snapshots": [],
+                "totalPublishedPotds": 2,
+            }
+
+        scores = compute_club_scores(
+            [_row("fy-1", "1st"), _row("sy-1", "2nd"), _row("ty-1", "3rd")]
+        )
+        # 1st-year member rows keep the POTD component: 1 verified of 2.
+        self.assertEqual(scores["fy-1"]["A"], 50.0)
+        # Senior member rows never carry a POTD score, matching staff rows.
+        self.assertIsNone(scores["sy-1"]["A"])
+        self.assertIsNone(scores["ty-1"]["A"])
+        # Identical stats therefore score identically across senior years.
+        self.assertEqual(scores["sy-1"]["acmScore"], scores["ty-1"]["acmScore"])
+        # And a senior row uses the no-POTD rating-first weights.
+        sy = scores["sy-1"]
+        self.assertEqual(
+            sy["acmScore"],
+            round(0.5 * sy["C"] + 0.3 * sy["P"] + 0.2 * sy["D"], 2),
+        )
+
+    def test_problem_component_tracks_weighted_solve_volume(self) -> None:
+        scores = compute_club_scores(
+            [
+                {
+                    "user": {"id": "many", "role": "member"},
+                    "yearOfStudy": "1st",
+                    "profile": {
+                        "leetcode": {
+                            "totalSolved": 400,
+                            "easySolved": 0,
+                            "mediumSolved": 0,
+                            "hardSolved": 400,
+                            "contestRating": 0,
+                            "contestsAttended": 0,
+                            "activeDays": 0,
+                            "currentStreak": 0,
+                        }
+                    },
+                    "submissions": [],
+                    "snapshots": [],
+                    "totalPublishedPotds": 1,
+                },
+                {
+                    "user": {"id": "few", "role": "member"},
+                    "yearOfStudy": "1st",
+                    "profile": {
+                        "leetcode": {
+                            "totalSolved": 50,
+                            "easySolved": 0,
+                            "mediumSolved": 0,
+                            "hardSolved": 50,
+                            "contestRating": 0,
+                            "contestsAttended": 0,
+                            "activeDays": 0,
+                            "currentStreak": 0,
+                        }
+                    },
+                    "submissions": [],
+                    # A large solve-count increase inside snapshots must not
+                    # inflate this row past the heavier solver any more.
+                    "snapshots": [
+                        {"date": "2026-12-01", "totalSolvedAllPlatforms": 0},
+                        {"date": "2026-12-24", "totalSolvedAllPlatforms": 50},
+                    ],
+                    "totalPublishedPotds": 1,
+                },
+            ]
+        )
+        self.assertEqual(scores["many"]["P"], 100.0)
+        self.assertEqual(scores["few"]["P"], round(50 * 3.5 / (400 * 3.5) * 100.0, 2))
+        self.assertGreater(scores["many"]["acmScore"], scores["few"]["acmScore"])
 
     def test_compute_club_scores_normalization(self) -> None:
         scores = compute_club_scores(
@@ -301,6 +392,16 @@ class TestLeaderboardPlatformSort(unittest.IsolatedAsyncioTestCase):
 
         second = await svc.get_leaderboard("acm-overall", year_filter="2nd")
         self.assertEqual(second["entries"], [])
+
+    async def test_overall_board_limits_potd_component_to_first_years(self) -> None:
+        svc = LeaderboardService(_FakeRepo())  # type: ignore[arg-type]
+        overall = await svc.get_leaderboard("acm-overall")
+        by_id = {e["memberId"]: e for e in overall["entries"]}
+        # m1 is the 1st year: the POTD component applies.
+        self.assertIsNotNone(by_id["m1"]["components"]["A"])
+        # m2/m3 are 2nd/3rd years: no POTD score on their rows.
+        self.assertIsNone(by_id["m2"]["components"]["A"])
+        self.assertIsNone(by_id["m3"]["components"]["A"])
 
     async def test_acm_potd_streak_calculation(self) -> None:
         svc = LeaderboardService(_FakeRepo())  # type: ignore[arg-type]

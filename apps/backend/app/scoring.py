@@ -23,9 +23,23 @@ def is_submission_verified(sub: Dict[str, Any]) -> bool:
 def is_staff_member(user: Dict[str, Any]) -> bool:
     """Mentors and Core who are not simultaneously club members.
 
-    Only these staff records are exempt from the POTD component; a member
-    flagged ``alsoMember`` keeps the full member formula."""
+    Pure staff records never solve the club POTD. A member promoted to
+    mentor/core keeps ``alsoMember`` and is still a member first."""
     return user.get("role") in ("mentor", "core") and not user.get("alsoMember")
+
+
+def potd_applies_to(user: Dict[str, Any], year_of_study: Any = None) -> bool:
+    """Whether the ACM POTD component applies to this leaderboard row.
+
+    The POTD track is a 1st-year duty. It therefore applies to member rows
+    (including promoted student mentors/core flagged ``alsoMember``) only
+    while they are 1st years, and never to pure Mentor/Core records. Rows
+    without a year default to the 1st-year rule, matching how the leaderboard
+    resolves unknown mentee years."""
+    if is_staff_member(user):
+        return False
+    year = str(year_of_study or "").strip().lower()
+    return year in ("", "1st", "1", "first", "1st year", "first year", "fy")
 
 
 def _normalize_weights(raw: Optional[Dict[str, float]]) -> Dict[str, float]:
@@ -57,15 +71,21 @@ def compute_club_scores(
 ) -> Dict[str, Dict[str, Any]]:
     """Computes normalized 0-100 P, C, D, A components and overall ACM score.
 
-    Members (1st-year POTD track included) use the weighted member formula.
-    Mentors and Core records are scored without the POTD component, with
-    rating weighted first, then solved volume, then consistency."""
+    Every row shares the same explainable component scales: P is
+    difficulty-weighted solved volume scaled against the club's top solver
+    (no log compression and no snapshot growth bonus), C is the absolute
+    normalized contest rating strength plus an attendance bonus, D is the
+    streak/active-days scale. The POTD component A exists only for rows the
+    POTD track applies to (1st-year member rows); those use the member
+    weights (0.35P + 0.25C + 0.25D + 0.15A). Every other row — Mentor/Core
+    staff and 2nd/3rd/4th-year members — is scored without POTD with rating
+    first, then solved volume, then consistency (0.5C + 0.3P + 0.2D)."""
     weights = _normalize_weights(raw_weights)
     raw_metrics: List[Dict[str, Any]] = []
 
     for item in inputs:
         user = item["user"]
-        staff = is_staff_member(user)
+        potd_row = potd_applies_to(user, item.get("yearOfStudy"))
         profile = item.get("profile") or {}
         lc = profile.get("leetcode") or {}
         cf = profile.get("codeforces") or {}
@@ -101,8 +121,6 @@ def compute_club_scores(
             if earliest and latest
             else 0
         )
-
-        problem_raw = math.log1p(difficulty_weighted) * 12.0 + recent_growth * 0.9
 
         lc_rating = float(lc.get("contestRating") or 0)
         cf_rating = float(cf.get("rating") or 0)
@@ -140,80 +158,33 @@ def compute_club_scores(
         raw_metrics.append(
             {
                 "memberId": user["id"],
-                "isStaff": staff,
+                "potdRow": potd_row,
                 "totalSolved": total_solved,
                 "weightedSolved": round(difficulty_weighted),
                 "weightedSolvedRaw": difficulty_weighted,
-                "contestPeakNorm": peak_norm,
+                "contestRaw": contest_raw,
                 "bestRating": best_rating,
                 "contestsAttended": contests_attended,
                 "potdsVerified": verified_count,
                 "currentStreak": current_streak,
                 "activeDays": active_days,
                 "improvementDelta": improvement_delta,
-                "problemRaw": problem_raw,
-                "contestRaw": contest_raw,
                 "consistencyRaw": consistency_raw,
                 "potdRaw": potd_raw,
             }
         )
 
-    max_problem = max([1.0] + [m["problemRaw"] for m in raw_metrics])
-    max_contest = max([1.0] + [m["contestRaw"] for m in raw_metrics])
     max_weighted_solved = max([1.0] + [m["weightedSolvedRaw"] for m in raw_metrics])
 
-    results: Dict[str, Dict[str, Any]] = {}
-    for m in raw_metrics:
-        if m["isStaff"]:
-            # Staff leaderboard formula: no POTD (a member/1st-year duty) and
-            # rating-first priority, then solved volume, then consistency.
-            # Rating strength stays on its absolute 0-100 normalization while
-            # solved volume is scaled against the club's top solver, so a
-            # long-standing staff profile cannot be beaten by a recent joiner's
-            # snapshot "growth" bonus the way member P can.
-            p_val = _clamp_100((m["weightedSolvedRaw"] / max_weighted_solved) * 100.0)
-            c_val = _clamp_100(m["contestPeakNorm"])
-            d_val = _clamp_100(m["consistencyRaw"])
-            acm_score = _clamp_100(
-                STAFF_SCORING_WEIGHTS["contest"] * c_val
-                + STAFF_SCORING_WEIGHTS["problemSolving"] * p_val
-                + STAFF_SCORING_WEIGHTS["consistency"] * d_val
-            )
-            results[m["memberId"]] = {
-                "memberId": m["memberId"],
-                "P": p_val,
-                "C": c_val,
-                "D": d_val,
-                "A": None,
-                "acmScore": acm_score,
-                "totalSolved": m["totalSolved"],
-                "weightedSolved": m["weightedSolved"],
-                "bestRating": m["bestRating"],
-                "contestsAttended": m["contestsAttended"],
-                "potdsVerified": m["potdsVerified"],
-                "currentStreak": m["currentStreak"],
-                "activeDays": m["activeDays"],
-                "improvementDelta": m["improvementDelta"],
-            }
-            continue
-
-        p_val = _clamp_100((m["problemRaw"] / max_problem) * 100.0)
-        c_val = _clamp_100(
-            (m["contestRaw"] / max(70.0, max_contest)) * 100.0
-            if m["contestRaw"] > 0
-            else 0.0
-        )
-        d_val = _clamp_100(m["consistencyRaw"])
-        a_val = _clamp_100(m["potdRaw"])
-
-        acm_score = _clamp_100(
-            weights["problemSolving"] * p_val
-            + weights["contest"] * c_val
-            + weights["consistency"] * d_val
-            + weights["potdParticipation"] * a_val
-        )
-
-        results[m["memberId"]] = {
+    def _row_payload(
+        m: Dict[str, Any],
+        p_val: float,
+        c_val: float,
+        d_val: float,
+        a_val: Optional[float],
+        acm_score: float,
+    ) -> Dict[str, Any]:
+        return {
             "memberId": m["memberId"],
             "P": p_val,
             "C": c_val,
@@ -229,5 +200,35 @@ def compute_club_scores(
             "activeDays": m["activeDays"],
             "improvementDelta": m["improvementDelta"],
         }
+
+    results: Dict[str, Dict[str, Any]] = {}
+    for m in raw_metrics:
+        # Uniform scales for every row: solved volume against the club top
+        # solver, and contest strength on the absolute rating normalization.
+        p_val = _clamp_100((m["weightedSolvedRaw"] / max_weighted_solved) * 100.0)
+        c_val = _clamp_100(m["contestRaw"])
+        d_val = _clamp_100(m["consistencyRaw"])
+
+        if m["potdRow"]:
+            a_val = _clamp_100(m["potdRaw"])
+            acm_score = _clamp_100(
+                weights["problemSolving"] * p_val
+                + weights["contest"] * c_val
+                + weights["consistency"] * d_val
+                + weights["potdParticipation"] * a_val
+            )
+            results[m["memberId"]] = _row_payload(
+                m, p_val, c_val, d_val, a_val, acm_score
+            )
+            continue
+
+        # Rows with no POTD duty (Mentor/Core staff and senior members) are
+        # ranked rating first, then solved volume, then consistency.
+        acm_score = _clamp_100(
+            STAFF_SCORING_WEIGHTS["contest"] * c_val
+            + STAFF_SCORING_WEIGHTS["problemSolving"] * p_val
+            + STAFF_SCORING_WEIGHTS["consistency"] * d_val
+        )
+        results[m["memberId"]] = _row_payload(m, p_val, c_val, d_val, None, acm_score)
 
     return results
