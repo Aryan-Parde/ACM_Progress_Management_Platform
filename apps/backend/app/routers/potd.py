@@ -32,7 +32,7 @@ router = APIRouter(prefix="/api/potd", tags=["potd"])
 
 # No mentor turn on these IST dates; the rotation pauses and resumes after them.
 # shortcut: a new holiday needs a deploy, move to rotation.json if they become regular.
-POTD_HOLIDAYS = frozenset({"2026-12-31", "2027-01-01"})
+POTD_HOLIDAYS = frozenset({"2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"})
 
 
 def _utc_now_iso() -> str:
