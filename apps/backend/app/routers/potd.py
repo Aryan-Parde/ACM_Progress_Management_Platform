@@ -30,6 +30,10 @@ from ..scoring import is_submission_verified
 
 router = APIRouter(prefix="/api/potd", tags=["potd"])
 
+# No mentor turn on these IST dates; the rotation pauses and resumes after them.
+# shortcut: a new holiday needs a deploy, move to rotation.json if they become regular.
+POTD_HOLIDAYS = frozenset({"2026-12-31", "2027-01-01"})
+
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -40,6 +44,8 @@ def _ist_now() -> datetime:
 
 
 def _resolve_assigned_mentor(date_str: str, rotation: Dict[str, Any]) -> Optional[str]:
+    if date_str in POTD_HOLIDAYS:
+        return None
     overrides = rotation.get("overrides") or {}
     if date_str in overrides:
         return overrides[date_str]
@@ -49,6 +55,7 @@ def _resolve_assigned_mentor(date_str: str, rotation: Dict[str, Any]) -> Optiona
     anchor_dt = datetime.fromisoformat(f"{rotation['anchorDate']}T00:00:00+00:00")
     target_dt = datetime.fromisoformat(f"{date_str}T00:00:00+00:00")
     diff_days = int((target_dt - anchor_dt).total_seconds() // 86400)
+    diff_days -= sum(rotation["anchorDate"] <= h < date_str for h in POTD_HOLIDAYS)
     idx = diff_days % len(order)
     return order[idx]
 
@@ -79,6 +86,7 @@ async def get_rotation(
     for i in range(days):
         d = (today_dt + timedelta(days=i)).strftime("%Y-%m-%d")
         mentor_id = _resolve_assigned_mentor(d, rotation) or ""
+        is_holiday = d in POTD_HOLIDAYS
         potd_entry = potd_by_date.get(d)
         if (
             potd_entry
@@ -94,7 +102,12 @@ async def get_rotation(
             {
                 "date": d,
                 "mentorId": mentor_id,
-                "mentorName": mentor_map.get(mentor_id) or mentor_id or "Unassigned",
+                "mentorName": (
+                    "Holiday"
+                    if is_holiday
+                    else mentor_map.get(mentor_id) or mentor_id or "Unassigned"
+                ),
+                "holiday": is_holiday,
                 "potd": potd_entry,
             }
         )
@@ -188,7 +201,8 @@ async def get_today_potd(
     today_turn = {
         "date": today,
         "mentorId": assigned_id,
-        "mentorName": assigned_name,
+        "mentorName": "Holiday" if today in POTD_HOLIDAYS else assigned_name,
+        "holiday": today in POTD_HOLIDAYS,
     }
     if not potd:
         return {"potd": None, "mySubmission": None, "todayTurn": today_turn}
@@ -394,6 +408,10 @@ async def create_potd(
         ):
             raise HTTPException(
                 status_code=403, detail="Mentor POTD publishing is disabled by Core"
+            )
+        if body.date in POTD_HOLIDAYS:
+            raise HTTPException(
+                status_code=403, detail=f"{body.date} is a POTD holiday"
             )
         if not assigned_mentor_id or assigned_mentor_id != auth.user_id:
             turn_name = (

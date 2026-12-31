@@ -363,7 +363,7 @@ export function PotdPage({ mode = 'member', }) {
                       Your Turn
                     </span>)}
                   <p className="mt-2 truncate text-[11px] text-[#637381]">
-                    {day.potd ? `Posted: ${day.potd.title}` : 'Not posted yet'}
+                    {day.potd ? `Posted: ${day.potd.title}` : day.holiday ? 'No POTD' : 'Not posted yet'}
                   </p>
                 </div>);
             })}
@@ -530,7 +530,7 @@ export function PotdPage({ mode = 'member', }) {
           </div>
 
           {!isMyTurnOnSelectedDate && (<div className="mb-4 rounded-xl border border-[#FFAB00]/30 bg-[#FFAB00]/10 px-3.5 py-2 text-xs font-medium text-[#B76E00]">
-              It is {selectedDateTurn?.mentorName}&apos;s turn for {newDate}. Select one of your turn dates in the schedule above to post.
+              {selectedDateTurn?.holiday ? `${newDate} is a POTD holiday.` : `It is ${selectedDateTurn?.mentorName}'s turn for ${newDate}.`} Select one of your turn dates in the schedule above to post.
             </div>)}
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -637,14 +637,16 @@ export function PotdPage({ mode = 'member', }) {
             <StatusBadge status="Not Started"/>
           </div>
           <h2 className="mt-2 text-lg font-semibold text-[#1C252E]">
-            No POTD Posted for Today Yet
+            {today?.todayTurn?.holiday ? 'POTD Holiday Today' : 'No POTD Posted for Today Yet'}
           </h2>
           <p className="mt-1 text-sm text-[#637381]">
+            {today?.todayTurn?.holiday ? 'No problem today. The mentor rotation resumes after the holiday.' : (<>
             Previous POTDs expire after their 24-hour window. Today&apos;s turn belongs to{' '}
             <span className="font-semibold text-[#0052CC]">
               {today?.todayTurn?.mentorName ?? 'the assigned mentor'}
             </span>
             .
+            </>)}
           </p>
         </GlimpseCard>
       )}
